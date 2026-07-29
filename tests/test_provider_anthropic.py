@@ -55,6 +55,8 @@ from chatlas._provider_anthropic import (
     anthropic_fetch_result,
     serving_model,
 )
+from chatlas._content import ContentAudio, ContentUploaded
+from chatlas._provider_anthropic import _ANTHROPIC_FINISH_REASON_MAP, AnthropicProvider
 from chatlas._provider_anthropic import (
     normalize_finish_reason as anthropic_normalize_finish_reason,
 )
@@ -184,8 +186,6 @@ def test_streaming_request_keeps_sdk_idle_timeout():
     kwargs: SubmitInputArgs = {"stream": True}
     add_nonstreaming_timeout(kwargs, 600)
     assert "timeout" not in kwargs
-
-
 
 
 def chat_func(system_prompt: str = "", **kwargs):
@@ -1197,6 +1197,12 @@ def test_anthropic_images():
 @pytest.mark.vcr
 def test_anthropic_pdfs():
     assert_pdf_local(chat_func)
+
+
+def test_anthropic_audio_input_not_supported():
+    c = ContentAudio(data=b"\x00\x01", mime_type="audio/wav")
+    with pytest.raises(NotImplementedError, match="Audio input isn't supported"):
+        AnthropicProvider._as_content_block(c)
 
 
 @pytest.mark.vcr

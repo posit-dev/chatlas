@@ -27,6 +27,7 @@ from ._content import (
     Content,
     ContentCitation,
     ContentDocument,
+    ContentAudio,
     ContentImageInline,
     ContentImageRemote,
     ContentJson,
@@ -1112,6 +1113,11 @@ class AnthropicProvider(
                     "url": content.url,
                 },
             }
+        elif isinstance(content, ContentAudio):
+            raise NotImplementedError(
+                "Audio input isn't supported by Anthropic. Use ChatGoogle() or "
+                "ChatOpenAICompletions() instead."
+            )
         elif isinstance(content, ContentToolRequest):
             return {
                 "type": "tool_use",

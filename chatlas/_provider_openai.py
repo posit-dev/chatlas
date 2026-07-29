@@ -30,6 +30,7 @@ from ._content import (
     Content,
     ContentCitation,
     ContentDocument,
+    ContentAudio,
     ContentImageInline,
     ContentImageRemote,
     ContentJson,
@@ -876,6 +877,12 @@ def as_input_param(content: Content, role: Role) -> "ResponseInputItemParam":
                 "detail": content.detail,
             },
             role,
+        )
+    elif isinstance(content, ContentAudio):
+        raise NotImplementedError(
+            "Audio input isn't supported by the OpenAI Responses API. Use "
+            "ChatOpenAICompletions() (Chat Completions API) or ChatGoogle() "
+            "instead."
         )
     elif isinstance(content, ContentPDF):
         return as_message(as_input_file_param(content, "application/pdf"), role)
