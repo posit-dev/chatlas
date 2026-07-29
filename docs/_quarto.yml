@@ -188,6 +188,10 @@ quartodoc:
       contents:
         - content_document_file
         - content_document_url
+    - title: Audio input
+      desc: Submit audio input to the chat
+      contents:
+        - content_audio_file
     - title: Tool calling
       desc: Add context to python function before registering it as a tool.
       contents:
@@ -235,6 +239,7 @@ quartodoc:
       contents:
         - types.Content
         - types.ContentCitation
+        - types.ContentAudio
         - types.ContentImage
         - types.ContentImageInline
         - types.ContentImageRemote
@@ -254,6 +259,7 @@ quartodoc:
         - types.ChatResponse
         - types.ChatResponseAsync
         - types.FileMetadata
+        - types.AudioContentTypes
         - types.ImageContentTypes
         - types.MISSING_TYPE
         - types.MISSING

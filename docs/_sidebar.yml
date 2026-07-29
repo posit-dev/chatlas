@@ -45,6 +45,9 @@ website:
       - reference/content_document_url.qmd
       section: Document input
     - contents:
+      - reference/content_audio_file.qmd
+      section: Audio input
+    - contents:
       - reference/Tool.qmd
       - reference/ToolRejectError.qmd
       section: Tool calling
@@ -81,6 +84,7 @@ website:
     - contents:
       - reference/types.Content.qmd
       - reference/types.ContentCitation.qmd
+      - reference/types.ContentAudio.qmd
       - reference/types.ContentImage.qmd
       - reference/types.ContentImageInline.qmd
       - reference/types.ContentImageRemote.qmd
@@ -100,6 +104,7 @@ website:
       - reference/types.ChatResponse.qmd
       - reference/types.ChatResponseAsync.qmd
       - reference/types.FileMetadata.qmd
+      - reference/types.AudioContentTypes.qmd
       - reference/types.ImageContentTypes.qmd
       - reference/types.MISSING_TYPE.qmd
       - reference/types.MISSING.qmd
