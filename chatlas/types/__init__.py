@@ -4,9 +4,11 @@ from .._chat import (  # noqa: A005
     SubmitInputArgsT,
 )
 from .._content import (
+    AudioContentTypes,
     Content,
     ContentCitation,
     ContentDocument,
+    ContentAudio,
     ContentImage,
     ContentImageInline,
     ContentImageRemote,
@@ -40,9 +42,11 @@ from .._turn import FinishReason
 from .._utils import MISSING, MISSING_TYPE
 
 __all__ = (
+    "AudioContentTypes",
     "Content",
     "ContentCitation",
     "ContentDocument",
+    "ContentAudio",
     "ContentImage",
     "ContentImageInline",
     "ContentImageRemote",
