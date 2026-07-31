@@ -84,6 +84,7 @@ from ._provider import (
     SubmitInputArgsT,
     match_model_id,
 )
+from ._rag import SegmentedAnswer, SegmentsDecoder
 from ._round import Round
 from ._round import get_rounds as _get_rounds
 from ._stream_controller import StreamController
@@ -121,6 +122,7 @@ if TYPE_CHECKING:
 
     from ._content import ToolAnnotations
     from ._files import FileManager
+    from ._rag import RagManager
 
 
 class TokensDict(TypedDict):
@@ -234,6 +236,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         self._conversation_id: Optional[str] = None
 
         self._tools: dict[str, Tool | ToolBuiltIn] = {}
+        self._rag: Optional["RagManager"] = None
         self._on_tool_request_callbacks = CallbackManager()
         self._on_tool_result_callbacks = CallbackManager()
         self._on_request_start_callbacks = CallbackManager()
@@ -648,6 +651,21 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         from ._files import FileManager
 
         return FileManager(self.provider)
+
+    @property
+    def rag(self) -> "RagManager":
+        """
+        Configure retrieval-augmented answers with citations.
+
+        Register a retrieval store (e.g. a raghilda store) once; afterwards
+        `.chat()` and `.stream()` answers cite the store's documents. See the
+        RAG article for details, including per-provider citation fidelity.
+        """
+        from ._rag import RagManager
+
+        if self._rag is None:
+            self._rag = RagManager(self)
+        return self._rag
 
     @property
     def model(self) -> str:
@@ -3625,6 +3643,15 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         if any(isinstance(x, Tool) and x._is_async for x in request_tools.values()):
             raise ValueError("Cannot use async tools in a synchronous chat")
 
+        # A user-supplied `data_model` always wins: only fall back to the
+        # hand-rolled RAG tier's segments schema when the caller hasn't asked
+        # for structured output of their own.
+        rag = self._rag
+        rag_decoder: Optional[SegmentsDecoder] = None
+        if data_model is None and rag is not None and rag.uses_segments_schema():
+            data_model = SegmentedAnswer
+            rag_decoder = SegmentsDecoder(rag._chunks)
+
         request_turns = [*self._turns, user_turn]
         provider_turns = normalize_turns_for_provider(request_turns)
         with ChatOtel(
@@ -3696,9 +3723,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             break
                         result = self.provider.stream_merge_chunks(result, chunk)
                         otel.record_chunk()
-                        for content in self.provider.stream_content(
+                        contents = self.provider.stream_content(
                             chunk, result, turns=provider_turns
-                        ):
+                        )
+                        if rag_decoder is not None:
+                            contents = rag_decoder.decode(contents)
+                        for content in contents:
                             text = display_text(content)
                             if text:
                                 otel.record_text()
@@ -3709,6 +3739,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             )
 
                     yield from acc.flush_thinking(content_mode, emit)
+                    if rag_decoder is not None:
+                        for c in rag_decoder.finish():
+                            yield from acc.process_content(
+                                c, display_text(c), content_mode, emit
+                            )
 
                     otel.record_response(result)
 
@@ -3721,6 +3756,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             has_data_model=data_model is not None,
                             turns=provider_turns,
                         )
+                        if rag is not None and rag_decoder is not None:
+                            turn = rag.transform_turn(turn)
                         emit_image_contents(turn, emit)
                         if echo == "all":
                             emit_other_contents(turn, emit)
@@ -3763,10 +3800,15 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     has_data_model=data_model is not None,
                     turns=provider_turns,
                 )
+                if rag is not None and rag_decoder is not None:
+                    turn = rag.transform_turn(turn)
                 emit_thinking_contents(turn, emit)
                 emit_web_contents(turn, emit)
 
-                text = nonstream_yield_text(turn, data_model)
+                # The RAG tier's schema is internal, so yield its decoded prose
+                text = nonstream_yield_text(
+                    turn, None if rag_decoder is not None else data_model
+                )
                 if text:
                     emit(text)
                     yield text
@@ -3824,6 +3866,15 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         include_tools: bool = True,
     ) -> AsyncGenerator[str | Content, None]:
         request_tools = self._tools if include_tools else {}
+        # A user-supplied `data_model` always wins: only fall back to the
+        # hand-rolled RAG tier's segments schema when the caller hasn't asked
+        # for structured output of their own.
+        rag = self._rag
+        rag_decoder: Optional[SegmentsDecoder] = None
+        if data_model is None and rag is not None and rag.uses_segments_schema():
+            data_model = SegmentedAnswer
+            rag_decoder = SegmentsDecoder(rag._chunks)
+
         request_turns = [*self._turns, user_turn]
         provider_turns = normalize_turns_for_provider(request_turns)
         with ChatOtel(
@@ -3895,9 +3946,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             break
                         result = self.provider.stream_merge_chunks(result, chunk)
                         otel.record_chunk()
-                        for content in self.provider.stream_content(
+                        contents = self.provider.stream_content(
                             chunk, result, turns=provider_turns
-                        ):
+                        )
+                        if rag_decoder is not None:
+                            contents = rag_decoder.decode(contents)
+                        for content in contents:
                             text = display_text(content)
                             if text:
                                 otel.record_text()
@@ -3910,6 +3964,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
                     for item in acc.flush_thinking(content_mode, emit):
                         yield item
+                    if rag_decoder is not None:
+                        for c in rag_decoder.finish():
+                            for item in acc.process_content(
+                                c, display_text(c), content_mode, emit
+                            ):
+                                yield item
 
                     otel.record_response(result)
 
@@ -3922,6 +3982,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             has_data_model=data_model is not None,
                             turns=provider_turns,
                         )
+                        if rag is not None and rag_decoder is not None:
+                            turn = rag.transform_turn(turn)
                         emit_image_contents(turn, emit)
                         if echo == "all":
                             emit_other_contents(turn, emit)
@@ -3964,10 +4026,15 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     has_data_model=data_model is not None,
                     turns=provider_turns,
                 )
+                if rag is not None and rag_decoder is not None:
+                    turn = rag.transform_turn(turn)
                 emit_thinking_contents(turn, emit)
                 emit_web_contents(turn, emit)
 
-                text = nonstream_yield_text(turn, data_model)
+                # The RAG tier's schema is internal, so yield its decoded prose
+                text = nonstream_yield_text(
+                    turn, None if rag_decoder is not None else data_model
+                )
                 if text:
                     emit(text)
                     yield text

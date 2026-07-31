@@ -273,8 +273,12 @@ class SnowflakeAnthropicProvider(AnthropicProvider):
         raise NotImplementedError(TOKEN_COUNT_MESSAGE)
 
     @staticmethod
-    def _as_content_block(content: Content) -> "ContentBlockParam":
-        return AnthropicProvider._as_content_block(materialize_url_content(content))
+    def _as_content_block(
+        content: Content, citations_enabled: bool = True
+    ) -> "ContentBlockParam":
+        return AnthropicProvider._as_content_block(
+            materialize_url_content(content), citations_enabled
+        )
 
 
 @no_file_management

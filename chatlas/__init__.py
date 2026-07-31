@@ -10,6 +10,8 @@ from ._chat import Chat
 from ._content import (
     ContentToolRequest,
     ContentToolResult,
+    SearchResult,
+    ToolSearchResults,
 )
 from ._content_document import content_document_file, content_document_url
 from ._content_image import content_image_file, content_image_plot, content_image_url
@@ -101,6 +103,7 @@ __all__ = (
     "interpolate_file",
     "Provider",
     "Round",
+    "SearchResult",
     "StreamController",
     "update_model_prices",
     "token_usage",
@@ -109,6 +112,7 @@ __all__ = (
     "ToolRejectError",
     "tool_context",
     "with_tool_context",
+    "ToolSearchResults",
     "tool_web_fetch",
     "tool_web_search",
     "Turn",
