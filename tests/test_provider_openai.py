@@ -83,9 +83,14 @@ def test_normalize_finish_reason_incomplete_no_reason():
     assert openai_normalize_finish_reason("incomplete", None) == "incomplete"
 
 
+def test_normalize_finish_reason_maps_failed_statuses():
+    assert openai_normalize_finish_reason("failed") == "error"
+    assert openai_normalize_finish_reason("cancelled") == "error"
+
+
 def test_normalize_finish_reason_passes_through_unknown_status():
-    assert openai_normalize_finish_reason("failed") == "failed"
-    assert openai_normalize_finish_reason("cancelled") == "cancelled"
+    assert openai_normalize_finish_reason("in_progress") == "in_progress"
+    assert openai_normalize_finish_reason("queued") == "queued"
 
 
 def test_normalize_finish_reason_handles_none():

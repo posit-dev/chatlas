@@ -250,16 +250,23 @@ _OPENAI_INCOMPLETE_REASON_MAP: dict[str, FinishReason] = {
     "content_filter": "content_filter",
 }
 
+# Response statuses that mean the response didn't complete. Streaming turns
+# raise on `response.failed` instead (see stream_merge_chunks), but a
+# non-streaming response can arrive with HTTP 200 and one of these statuses
+_OPENAI_RESPONSES_STATUS_MAP: dict[str, FinishReason] = {
+    "completed": "success",
+    "failed": "error",
+    "cancelled": "error",
+}
+
 
 def normalize_finish_reason(
     status: str | None, incomplete_reason: str | None = None
 ) -> str | None:
     if status is None:
         return None
-    if status == "completed":
-        return "success"
     if status != "incomplete":
-        return status
+        return _OPENAI_RESPONSES_STATUS_MAP.get(status, status)
     reason = incomplete_reason or status
     return _OPENAI_INCOMPLETE_REASON_MAP.get(reason, reason)
 

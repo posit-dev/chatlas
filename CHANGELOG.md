@@ -127,6 +127,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `params(top_k=)` is no longer sent as `top_logprobs` to OpenAI-based providers. (#412)
 * `ChatOpenAICompletions(seed=)` and the providers built on it no longer override a seed set with `.set_model_params(seed=)` or passed in a request's `kwargs`.
 * `ChatCloudflare()` no longer errors when a response is just a number. (#454)
+* Responses that a provider reports as failed or interrupted (e.g. a finish reason of `error`, or DeepSeek's `insufficient_system_resource`) now warn, or raise for `.chat_structured()`, instead of passing silently. Their `finish_reason` is `"error"`. (#PR)
 
 
 ## [0.23.0] - 2026-09-04
