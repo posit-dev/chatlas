@@ -25,6 +25,7 @@ from openai.types.batch import Batch
 from pydantic import BaseModel
 
 from ._content import ContentImage, ContentImageRemote
+from ._logging import logger
 from ._provider import (
     BatchStatus,
     ChatCompletionChunkT,
@@ -51,7 +52,10 @@ OpenAIClientT = TypeVar("OpenAIClientT")
 def openai_base_url() -> str:
     """The `OPENAI_BASE_URL` env var (as read by the openai SDK), or OpenAI's API."""
     url = os.environ.get("OPENAI_BASE_URL", "")
-    return url.rstrip("/") if url else "https://api.openai.com/v1"
+    if not url:
+        return "https://api.openai.com/v1"
+    logger.info(f"Using `base_url = '{url}'` from OPENAI_BASE_URL.")
+    return url.rstrip("/")
 
 
 def create_openai_client(

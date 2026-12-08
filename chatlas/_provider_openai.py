@@ -132,10 +132,11 @@ def ChatOpenAI(
     base_url
         The base URL to the endpoint; the default is the `OPENAI_BASE_URL`
         environment variable if set, and OpenAI's API otherwise. Since
-        `ChatOpenAI()` uses the Responses API, the backend must support it
-        (e.g., LiteLLM, TrueFoundry, or Bedrock Mantle). For backends that
-        only support the Chat Completions API (e.g., many vLLM or Ollama
-        servers), use [](`~chatlas.ChatOpenAICompletions`) instead.
+        `ChatOpenAI()` uses the Responses API, the backend must support
+        `/responses` (some gateways, such as LiteLLM, do, though some only
+        for certain upstream providers). For backends that only support the
+        Chat Completions API, use [](`~chatlas.ChatOpenAICompletions`)
+        instead, and for Bedrock, use [](`~chatlas.ChatBedrock`).
     reasoning
         The reasoning effort to use (for reasoning-capable models like the o and
         gpt-5 series).
@@ -200,12 +201,12 @@ def ChatOpenAI(
     The responses API does not support the `seed` parameter. If you need
     reproducible output, use [](`~chatlas.ChatOpenAICompletions`) instead.
     """
-    if base_url is None:
-        # An OPENAI_BASE_URL set by the environment (e.g., a gateway in front
-        # of OpenAI) isn't something the caller can act on, so don't warn.
-        base_url = openai_base_url()
-    else:
-        check_base_url(base_url)
+    explicit_url = (kwargs or {}).get("base_url") or base_url
+    if explicit_url:
+        check_base_url(str(explicit_url))
+    # A gateway configured via OPENAI_BASE_URL often supports the Responses
+    # API, so only check URLs passed in by the caller.
+    base_url = base_url or openai_base_url()
 
     if model is None:
         model = log_model_default("gpt-5.6-terra")
@@ -852,9 +853,8 @@ def check_base_url(base_url: str) -> None:
     if parsed.hostname != "api.openai.com":
         warnings.warn(
             "ChatOpenAI() uses OpenAI's Responses API, so `base_url` must point at "
-            "a backend that supports it (e.g., LiteLLM, TrueFoundry, or Bedrock "
-            "Mantle). If your backend only supports the Chat Completions API, use "
-            "ChatOpenAICompletions() instead.",
+            "a backend that supports /responses. If your backend only supports the "
+            "Chat Completions API, use ChatOpenAICompletions() instead.",
             UserWarning,
             stacklevel=3,
         )

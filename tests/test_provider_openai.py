@@ -656,6 +656,22 @@ def test_openai_base_url_defaults_to_env_var(monkeypatch):
     monkeypatch.delenv("OPENAI_BASE_URL")
     assert openai_base_url() == "https://api.openai.com/v1"
 
+    monkeypatch.setenv("OPENAI_BASE_URL", "")
+    assert openai_base_url() == "https://api.openai.com/v1"
+
+
+def test_openai_kwargs_base_url_outranks_env_var(monkeypatch):
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://gateway.example.com/v1")
+
+    with pytest.warns(UserWarning, match="ChatOpenAICompletions"):
+        chat = ChatOpenAI(
+            api_key="fake",
+            model="gpt-5.4",
+            kwargs={"base_url": "https://kwargs.example.com/v1"},
+        )
+    provider = cast(OpenAIProvider, chat.provider)
+    assert str(provider._client.base_url) == "https://kwargs.example.com/v1/"
+
 
 def truncated_structured_response() -> "Response":
     """A structured-output response cut short by the token limit (gh-315)."""

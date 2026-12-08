@@ -581,6 +581,13 @@ def test_chat_openai_completions_base_url_defaults_to_env_var(monkeypatch):
     assert str(provider._client.base_url) == "https://api.openai.com/v1/"
     assert provider._strict is True
 
+    chat = ChatOpenAICompletions(
+        api_key="fake", kwargs={"base_url": "https://api.openai.com/v1"}
+    )
+    provider = cast(OpenAICompletionsProvider, chat.provider)
+    assert str(provider._client.base_url) == "https://api.openai.com/v1/"
+    assert provider._strict is True
+
 
 def test_strict_defaults_are_set_per_provider():
     from chatlas import ChatGroq, ChatHuggingFace, ChatOpenRouter, ChatPortkey

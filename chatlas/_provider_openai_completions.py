@@ -136,7 +136,8 @@ def ChatOpenAICompletions(
         model = log_model_default("gpt-5.6-terra")
 
     if strict is None:
-        strict = urlparse(base_url).hostname == "api.openai.com"
+        client_url = (kwargs or {}).get("base_url") or base_url
+        strict = urlparse(str(client_url)).hostname == "api.openai.com"
 
     return Chat(
         provider=OpenAICompletionsProvider(

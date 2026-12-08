@@ -42,7 +42,7 @@ To see the pre-requisites for a given provider, visit the relevant usage page in
 
 To use chatlas with a provider not listed in the table above, you have two options:
 
-1. If the model provider is "OpenAI compatible" (i.e., it supports the `/v1/chat/completions` endpoint), use [`ChatOpenAICompletions()`](../reference/ChatOpenAICompletions.qmd) with the appropriate `base_url` and `api_key`. This is the right choice for backends like vLLM, LiteLLM, and any other OpenAI-compatible inference engine. Note that `ChatOpenAI()` uses OpenAI's [Responses API](https://platform.openai.com/docs/api-reference/responses), which only some backends support (e.g., LiteLLM, TrueFoundry, and Bedrock Mantle).
+1. If the model provider is "OpenAI compatible" (i.e., it supports the `/v1/chat/completions` endpoint), use [`ChatOpenAICompletions()`](../reference/ChatOpenAICompletions.qmd) with the appropriate `base_url` and `api_key`. This is the right choice for backends like vLLM, LiteLLM, and any other OpenAI-compatible inference engine. Note that `ChatOpenAI()` uses OpenAI's [Responses API](https://platform.openai.com/docs/api-reference/responses), so only use it with backends that support `/responses` (some gateways, such as LiteLLM, do, though some only for certain upstream providers). For Bedrock, use [`ChatBedrock()`](../reference/ChatBedrock.qmd).
 2. If you're motivated, implement a new provider by subclassing [`Provider`](https://github.com/posit-dev/chatlas/blob/main/chatlas/_provider.py) and implementing the required methods.
 :::
 
