@@ -42,7 +42,7 @@ from ._provider import StandardModelParamNames, StandardModelParams
 from ._provider_openai_generic import (
     BatchResult,
     OpenAIAbstractProvider,
-    openai_base_url,
+    resolve_openai_base_url,
 )
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
 from ._turn import (
@@ -129,15 +129,13 @@ def ChatOpenAICompletions(
     if isinstance(seed, MISSING_TYPE):
         seed = 1014 if is_testing() else None
 
-    if base_url is None:
-        base_url = openai_base_url()
+    base_url, _ = resolve_openai_base_url(base_url, kwargs)
 
     if model is None:
         model = log_model_default("gpt-5.6-terra")
 
     if strict is None:
-        client_url = (kwargs or {}).get("base_url") or base_url
-        strict = urlparse(str(client_url)).hostname == "api.openai.com"
+        strict = urlparse(base_url).hostname == "api.openai.com"
 
     return Chat(
         provider=OpenAICompletionsProvider(

@@ -633,10 +633,13 @@ def test_openai_custom_base_url_warning():
 
 
 def test_openai_base_url_defaults_to_env_var(monkeypatch):
-    from chatlas._provider_openai_generic import openai_base_url
+    from chatlas._provider_openai_generic import resolve_openai_base_url
 
-    monkeypatch.setenv("OPENAI_BASE_URL", "https://gateway.example.com/v1/")
-    assert openai_base_url() == "https://gateway.example.com/v1"
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://gateway.example.com/v1")
+    assert resolve_openai_base_url(None, None) == (
+        "https://gateway.example.com/v1",
+        False,
+    )
 
     # A base_url from the environment doesn't trigger the Responses API warning
     with warnings.catch_warnings():
@@ -654,10 +657,21 @@ def test_openai_base_url_defaults_to_env_var(monkeypatch):
     assert str(provider._client.base_url) == "https://explicit.example.com/v1/"
 
     monkeypatch.delenv("OPENAI_BASE_URL")
-    assert openai_base_url() == "https://api.openai.com/v1"
+    assert resolve_openai_base_url(None, None) == ("https://api.openai.com/v1", False)
 
     monkeypatch.setenv("OPENAI_BASE_URL", "")
-    assert openai_base_url() == "https://api.openai.com/v1"
+    assert resolve_openai_base_url(None, None) == ("https://api.openai.com/v1", False)
+
+
+def test_openai_base_url_from_env_var_is_not_logged(monkeypatch, caplog):
+    from chatlas._provider_openai_generic import resolve_openai_base_url
+
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://user:secret@gateway.example.com/v1")
+    with caplog.at_level("INFO", logger="chatlas"):
+        resolve_openai_base_url(None, None)
+
+    assert "OPENAI_BASE_URL" in caplog.text
+    assert "secret" not in caplog.text
 
 
 def test_openai_kwargs_base_url_outranks_env_var(monkeypatch):
