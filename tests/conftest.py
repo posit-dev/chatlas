@@ -101,6 +101,15 @@ def pytest_configure(config):
         if key not in os.environ:
             os.environ[key] = value
 
+    # Base URL env vars would redirect requests away from the recorded cassettes
+    for key in (
+        "OPENAI_BASE_URL",
+        "ANTHROPIC_BASE_URL",
+        "AWS_ENDPOINT_URL_BEDROCK_RUNTIME",
+        "AWS_ENDPOINT_URL_BEDROCK_MANTLE",
+    ):
+        os.environ.pop(key, None)
+
 
 # Pytest hook to provide helpful message when VCR cassette is missing.
 # https://docs.pytest.org/en/latest/reference/reference.html#pytest.hookspec.pytest_exception_interact

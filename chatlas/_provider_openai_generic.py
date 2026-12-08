@@ -25,6 +25,7 @@ from openai.types.batch import Batch
 from pydantic import BaseModel
 
 from ._content import ContentImage, ContentImageRemote
+from ._logging import logger
 from ._provider import (
     BatchStatus,
     ChatCompletionChunkT,
@@ -46,6 +47,31 @@ if TYPE_CHECKING:
 
 
 OpenAIClientT = TypeVar("OpenAIClientT")
+
+
+def resolve_openai_base_url(
+    base_url: Optional[str], kwargs: Optional["ChatClientArgs"]
+) -> tuple[str, bool]:
+    """
+    Resolve the URL the openai client will use.
+
+    In order of precedence: `kwargs["base_url"]` (which overrides `base_url`
+    when the client is built), `base_url`, the `OPENAI_BASE_URL` env var (which
+    the SDK itself only reads when no URL is passed, and chatlas always passes
+    one), then OpenAI's API.
+
+    Also returns whether the URL came from the caller, as opposed to the
+    environment or the default.
+    """
+    caller_url = (kwargs or {}).get("base_url") or base_url
+    if caller_url:
+        return str(caller_url), True
+    env_url = os.environ.get("OPENAI_BASE_URL")
+    if env_url:
+        # The URL itself isn't logged, since it may contain credentials
+        logger.info("Using `base_url` from the OPENAI_BASE_URL env var.")
+        return env_url, False
+    return "https://api.openai.com/v1", False
 
 
 def create_openai_client(

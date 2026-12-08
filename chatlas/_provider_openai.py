@@ -50,7 +50,11 @@ from ._files import FileMetadata, maybe_write, open_binary
 from ._logging import log_model_default
 from ._provider import StandardModelParamNames, StandardModelParams
 from ._provider_openai_completions import load_tool_request_args
-from ._provider_openai_generic import BatchResult, OpenAIAbstractProvider
+from ._provider_openai_generic import (
+    BatchResult,
+    OpenAIAbstractProvider,
+    resolve_openai_base_url,
+)
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
 from ._tools_builtin import ToolWebSearch
 from ._turn import AssistantTurn, FinishReason, Turn, check_finish_reason
@@ -81,7 +85,7 @@ def ChatOpenAI(
     *,
     system_prompt: Optional[str] = None,
     model: "Optional[ResponsesModel | str]" = None,
-    base_url: str = "https://api.openai.com/v1",
+    base_url: Optional[str] = None,
     reasoning: "Optional[ReasoningEffort | Reasoning]" = None,
     service_tier: Optional[
         Literal["auto", "default", "flex", "scale", "priority"]
@@ -126,10 +130,13 @@ def ChatOpenAI(
         default, and warn you about it. We strongly recommend explicitly
         choosing a model for all but the most casual use.
     base_url
-        The base URL to the endpoint; the default uses OpenAI. Since
-        `ChatOpenAI()` uses the Responses API, most third-party backends
-        won't work here. For OpenAI-compatible backends (e.g., vLLM,
-        Ollama, LiteLLM), use [](`~chatlas.ChatOpenAICompletions`) instead.
+        The base URL to the endpoint; the default is the `OPENAI_BASE_URL`
+        environment variable if set, and OpenAI's API otherwise. Since
+        `ChatOpenAI()` uses the Responses API, the backend must support
+        `/responses` (some gateways, such as LiteLLM, do, though some only
+        for certain upstream providers). For backends that only support the
+        Chat Completions API, use [](`~chatlas.ChatOpenAICompletions`)
+        instead, and for Bedrock, use [](`~chatlas.ChatBedrock`).
     reasoning
         The reasoning effort to use (for reasoning-capable models like the o and
         gpt-5 series).
@@ -194,7 +201,11 @@ def ChatOpenAI(
     The responses API does not support the `seed` parameter. If you need
     reproducible output, use [](`~chatlas.ChatOpenAICompletions`) instead.
     """
-    check_base_url(base_url)
+    base_url, from_caller = resolve_openai_base_url(base_url, kwargs)
+    # A gateway configured via OPENAI_BASE_URL often supports the Responses
+    # API, so only check URLs passed in by the caller.
+    if from_caller:
+        check_base_url(base_url)
 
     if model is None:
         model = log_model_default("gpt-5.6-terra")
@@ -840,9 +851,9 @@ def check_base_url(base_url: str) -> None:
     parsed = urlparse(base_url)
     if parsed.hostname != "api.openai.com":
         warnings.warn(
-            "ChatOpenAI() uses OpenAI's Responses API, which is not supported by most "
-            "third-party backends. Use ChatOpenAICompletions() instead for "
-            "OpenAI-compatible backends (e.g., vLLM, Ollama, LiteLLM, etc.).",
+            "ChatOpenAI() uses OpenAI's Responses API, so `base_url` must point at "
+            "a backend that supports /responses. If your backend only supports the "
+            "Chat Completions API, use ChatOpenAICompletions() instead.",
             UserWarning,
             stacklevel=3,
         )
