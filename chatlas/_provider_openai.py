@@ -132,9 +132,10 @@ def ChatOpenAI(
     base_url
         The base URL to the endpoint; the default is the `OPENAI_BASE_URL`
         environment variable if set, and OpenAI's API otherwise. Since
-        `ChatOpenAI()` uses the Responses API, most third-party backends
-        won't work here. For OpenAI-compatible backends (e.g., vLLM,
-        Ollama, LiteLLM), use [](`~chatlas.ChatOpenAICompletions`) instead.
+        `ChatOpenAI()` uses the Responses API, the backend must support it
+        (e.g., LiteLLM, TrueFoundry, or Bedrock Mantle). For backends that
+        only support the Chat Completions API (e.g., many vLLM or Ollama
+        servers), use [](`~chatlas.ChatOpenAICompletions`) instead.
     reasoning
         The reasoning effort to use (for reasoning-capable models like the o and
         gpt-5 series).
@@ -850,9 +851,10 @@ def check_base_url(base_url: str) -> None:
     parsed = urlparse(base_url)
     if parsed.hostname != "api.openai.com":
         warnings.warn(
-            "ChatOpenAI() uses OpenAI's Responses API, which is not supported by most "
-            "third-party backends. Use ChatOpenAICompletions() instead for "
-            "OpenAI-compatible backends (e.g., vLLM, Ollama, LiteLLM, etc.).",
+            "ChatOpenAI() uses OpenAI's Responses API, so `base_url` must point at "
+            "a backend that supports it (e.g., LiteLLM, TrueFoundry, or Bedrock "
+            "Mantle). If your backend only supports the Chat Completions API, use "
+            "ChatOpenAICompletions() instead.",
             UserWarning,
             stacklevel=3,
         )
