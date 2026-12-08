@@ -1,5 +1,5 @@
 import base64
-from typing import Optional
+from typing import Optional, cast
 
 import httpx
 import pytest
@@ -565,6 +565,21 @@ def test_chat_openai_completions_strict_auto_detects_from_base_url():
         is True
     )
     assert ChatOpenAICompletions(api_key="fake", strict=False).provider._strict is False
+
+
+def test_chat_openai_completions_base_url_defaults_to_env_var(monkeypatch):
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://localhost:8000/v1/")
+    chat = ChatOpenAICompletions(api_key="fake")
+    provider = cast(OpenAICompletionsProvider, chat.provider)
+
+    assert str(provider._client.base_url) == "http://localhost:8000/v1/"
+    # Strict mode auto-detection follows the resolved URL
+    assert provider._strict is False
+
+    chat = ChatOpenAICompletions(api_key="fake", base_url="https://api.openai.com/v1")
+    provider = cast(OpenAICompletionsProvider, chat.provider)
+    assert str(provider._client.base_url) == "https://api.openai.com/v1/"
+    assert provider._strict is True
 
 
 def test_strict_defaults_are_set_per_provider():

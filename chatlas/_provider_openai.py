@@ -50,7 +50,11 @@ from ._files import FileMetadata, maybe_write, open_binary
 from ._logging import log_model_default
 from ._provider import StandardModelParamNames, StandardModelParams
 from ._provider_openai_completions import load_tool_request_args
-from ._provider_openai_generic import BatchResult, OpenAIAbstractProvider
+from ._provider_openai_generic import (
+    BatchResult,
+    OpenAIAbstractProvider,
+    openai_base_url,
+)
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
 from ._tools_builtin import ToolWebSearch
 from ._turn import AssistantTurn, FinishReason, Turn, check_finish_reason
@@ -81,7 +85,7 @@ def ChatOpenAI(
     *,
     system_prompt: Optional[str] = None,
     model: "Optional[ResponsesModel | str]" = None,
-    base_url: str = "https://api.openai.com/v1",
+    base_url: Optional[str] = None,
     reasoning: "Optional[ReasoningEffort | Reasoning]" = None,
     service_tier: Optional[
         Literal["auto", "default", "flex", "scale", "priority"]
@@ -126,7 +130,8 @@ def ChatOpenAI(
         default, and warn you about it. We strongly recommend explicitly
         choosing a model for all but the most casual use.
     base_url
-        The base URL to the endpoint; the default uses OpenAI. Since
+        The base URL to the endpoint; the default is the `OPENAI_BASE_URL`
+        environment variable if set, and OpenAI's API otherwise. Since
         `ChatOpenAI()` uses the Responses API, most third-party backends
         won't work here. For OpenAI-compatible backends (e.g., vLLM,
         Ollama, LiteLLM), use [](`~chatlas.ChatOpenAICompletions`) instead.
@@ -194,7 +199,12 @@ def ChatOpenAI(
     The responses API does not support the `seed` parameter. If you need
     reproducible output, use [](`~chatlas.ChatOpenAICompletions`) instead.
     """
-    check_base_url(base_url)
+    if base_url is None:
+        # An OPENAI_BASE_URL set by the environment (e.g., a gateway in front
+        # of OpenAI) isn't something the caller can act on, so don't warn.
+        base_url = openai_base_url()
+    else:
+        check_base_url(base_url)
 
     if model is None:
         model = log_model_default("gpt-5.6-terra")

@@ -48,6 +48,12 @@ if TYPE_CHECKING:
 OpenAIClientT = TypeVar("OpenAIClientT")
 
 
+def openai_base_url() -> str:
+    """The `OPENAI_BASE_URL` env var (as read by the openai SDK), or OpenAI's API."""
+    url = os.environ.get("OPENAI_BASE_URL", "")
+    return url.rstrip("/") if url else "https://api.openai.com/v1"
+
+
 def create_openai_client(
     constructor: Callable[..., OpenAIClientT],
     kwargs: Mapping[str, object],

@@ -1,5 +1,6 @@
 import base64
 import warnings
+from typing import cast
 
 import httpx
 import pytest
@@ -629,6 +630,31 @@ def test_openai_custom_base_url_warning():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         check_base_url("https://api.openai.com/v1")
+
+
+def test_openai_base_url_defaults_to_env_var(monkeypatch):
+    from chatlas._provider_openai_generic import openai_base_url
+
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://gateway.example.com/v1/")
+    assert openai_base_url() == "https://gateway.example.com/v1"
+
+    # A base_url from the environment doesn't trigger the Responses API warning
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        chat = ChatOpenAI(api_key="fake", model="gpt-5.4")
+    provider = cast(OpenAIProvider, chat.provider)
+    assert str(provider._client.base_url) == "https://gateway.example.com/v1/"
+
+    # An explicit base_url wins, and is still checked
+    with pytest.warns(UserWarning, match="ChatOpenAICompletions"):
+        chat = ChatOpenAI(
+            api_key="fake", model="gpt-5.4", base_url="https://explicit.example.com/v1"
+        )
+    provider = cast(OpenAIProvider, chat.provider)
+    assert str(provider._client.base_url) == "https://explicit.example.com/v1/"
+
+    monkeypatch.delenv("OPENAI_BASE_URL")
+    assert openai_base_url() == "https://api.openai.com/v1"
 
 
 def truncated_structured_response() -> "Response":
