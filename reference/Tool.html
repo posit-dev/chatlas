@@ -80,7 +80,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-8f68c619070a9997a612f17db9fc177b.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-f0558f3739267a7e7a8c6c4fabe4f83f.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-73afc4612c5d9d146bc3d44db04fd8f7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1055,6 +1055,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 </tbody>
 </table>
+</section>
+<section id="note" class="level4 doc-section doc-section-note">
+<h4 class="doc-section doc-section-note anchored" data-anchor-id="note">Note</h4>
+<p>The MCP result’s <code>_meta</code> is passed through to the resulting :class:<code>~chatlas.types.ContentToolResult</code>’s <code>extra</code> field, so servers can attach client-only metadata (e.g., display hints) that isn’t sent to the model. When the result carries <code>structuredContent</code>, it becomes the result’s value (which is JSON-dumped for the model), and the converted content blocks are preserved client-side under <code>extra["content"]</code>. Errored results raise instead and never surface <code>_meta</code> or <code>structuredContent</code>.</p>
 
 
 </section>

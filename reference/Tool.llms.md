@@ -76,3 +76,7 @@ Create a Tool from an MCP tool
 | Name | Type | Description |
 |----|----|----|
 |  | [Tool](https://posit-dev.github.io/chatlas/reference/Tool.html#chatlas.Tool) | A new Tool instance wrapping the MCP tool. |
+
+#### Note
+
+The MCP result’s `_meta` is passed through to the resulting :class:`~chatlas.types.ContentToolResult`’s `extra` field, so servers can attach client-only metadata (e.g., display hints) that isn’t sent to the model. When the result carries `structuredContent`, it becomes the result’s value (which is JSON-dumped for the model), and the converted content blocks are preserved client-side under `extra["content"]`. Errored results raise instead and never surface `_meta` or `structuredContent`.

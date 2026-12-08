@@ -4,7 +4,7 @@
 ChatOpenAI(
     system_prompt=None,
     model=None,
-    base_url='https://api.openai.com/v1',
+    base_url=None,
     reasoning=None,
     service_tier=None,
     api_key=None,
@@ -38,7 +38,7 @@ chat.chat("What is the capital of France?")
 |----|----|----|----|
 | system_prompt | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | A system prompt to set the behavior of the assistant. | `None` |
 | model | 'Optional\[ResponsesModel \| str\]' | The model to use for the chat. The default, None, will pick a reasonable default, and warn you about it. We strongly recommend explicitly choosing a model for all but the most casual use. | `None` |
-| base_url | [str](https://docs.python.org/3/builtins/stdtypes.html#str) | The base URL to the endpoint; the default uses OpenAI. Since `ChatOpenAI()` uses the Responses API, most third-party backends won’t work here. For OpenAI-compatible backends (e.g., vLLM, Ollama, LiteLLM), use [`ChatOpenAICompletions`](https://posit-dev.github.io/chatlas/reference/ChatOpenAICompletions.html#chatlas.ChatOpenAICompletions) instead. | `'https://api.openai.com/v1'` |
+| base_url | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | The base URL to the endpoint; the default is the `OPENAI_BASE_URL` environment variable if set, and OpenAI’s API otherwise. Since `ChatOpenAI()` uses the Responses API, the backend must support `/responses` (some gateways, such as LiteLLM, do, though some only for certain upstream providers). For backends that only support the Chat Completions API, use [`ChatOpenAICompletions`](https://posit-dev.github.io/chatlas/reference/ChatOpenAICompletions.html#chatlas.ChatOpenAICompletions) instead, and for Bedrock, use [`ChatBedrock`](https://posit-dev.github.io/chatlas/reference/ChatBedrock.html#chatlas.ChatBedrock). | `None` |
 | reasoning | 'Optional\[ReasoningEffort \| Reasoning\]' | The reasoning effort to use (for reasoning-capable models like the o and gpt-5 series). | `None` |
 | service_tier | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[Literal](https://docs.python.org/3/library/typing.html#typing.Literal)\['auto', 'default', 'flex', 'scale', 'priority'\]\] | Request a specific service tier. Options: - `"auto"` (default): uses the service tier configured in Project settings. - `"default"`: standard pricing and performance. - `"flex"`: slower and cheaper. - `"scale"`: batch-like pricing for high-volume use. - `"priority"`: faster and more expensive. | `None` |
 | api_key | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | The API key to use for authentication. You generally should not supply this directly, but instead set the `OPENAI_API_KEY` environment variable. | `None` |

@@ -2,7 +2,7 @@
 
 ``` python
 ChatOpenAICompletions(
-    base_url='https://api.openai.com/v1',
+    base_url=None,
     system_prompt=None,
     model=None,
     api_key=None,
@@ -23,7 +23,7 @@ For the OpenAI-specific Responses API, use [`ChatOpenAI`](https://posit-dev.gith
 
 | Name | Type | Description | Default |
 |----|----|----|----|
-| base_url | [str](https://docs.python.org/3/builtins/stdtypes.html#str) | The base URL to the endpoint; the default uses OpenAI. Set this to your server’s URL for third-party backends (e.g., `"http://localhost:8000/v1"` for a local vLLM server). | `'https://api.openai.com/v1'` |
+| base_url | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | The base URL to the endpoint; the default is the `OPENAI_BASE_URL` environment variable if set, and OpenAI’s API otherwise. Set this to your server’s URL for third-party backends (e.g., `"http://localhost:8000/v1"` for a local vLLM server). | `None` |
 | system_prompt | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | A system prompt to set the behavior of the assistant. | `None` |
 | model | 'Optional\[ChatModel \| str\]' | The model to use for the chat. | `None` |
 | api_key | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | The API key to use for authentication. You generally should not supply this directly, but instead set the `OPENAI_API_KEY` environment variable. | `None` |

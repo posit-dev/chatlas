@@ -80,7 +80,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-8f68c619070a9997a612f17db9fc177b.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-f0558f3739267a7e7a8c6c4fabe4f83f.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-73afc4612c5d9d146bc3d44db04fd8f7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script src="../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
 <link href="../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
 <link href="../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
@@ -559,7 +559,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="callout-body-container callout-body">
 <p>To use chatlas with a provider not listed in the table above, you have two options:</p>
 <ol type="1">
-<li>If the model provider is “OpenAI compatible” (i.e., it supports the <code>/v1/chat/completions</code> endpoint), use <a href="../reference/ChatOpenAICompletions.html"><code>ChatOpenAICompletions()</code></a> with the appropriate <code>base_url</code> and <code>api_key</code>. This is the right choice for backends like vLLM, LiteLLM, and any other OpenAI-compatible inference engine. Note that <code>ChatOpenAI()</code> uses OpenAI’s proprietary <a href="https://platform.openai.com/docs/api-reference/responses">Responses API</a>, which is not supported by most third-party backends.</li>
+<li>If the model provider is “OpenAI compatible” (i.e., it supports the <code>/v1/chat/completions</code> endpoint), use <a href="../reference/ChatOpenAICompletions.html"><code>ChatOpenAICompletions()</code></a> with the appropriate <code>base_url</code> and <code>api_key</code>. This is the right choice for backends like vLLM, LiteLLM, and any other OpenAI-compatible inference engine. Note that <code>ChatOpenAI()</code> uses OpenAI’s <a href="https://platform.openai.com/docs/api-reference/responses">Responses API</a>, so only use it with backends that support <code>/responses</code> (some gateways, such as LiteLLM, do, though some only for certain upstream providers). For Bedrock, use <a href="../reference/ChatBedrock.html"><code>ChatBedrock()</code></a>.</li>
 <li>If you’re motivated, implement a new provider by subclassing <a href="https://github.com/posit-dev/chatlas/blob/main/chatlas/_provider.py"><code>Provider</code></a> and implementing the required methods.</li>
 </ol>
 </div>
