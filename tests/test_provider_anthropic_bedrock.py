@@ -68,3 +68,11 @@ class TestReasoning:
         assert chat.kwargs_chat == {
             "thinking": {"type": "enabled", "budget_tokens": 2048}
         }
+
+
+def test_default_max_tokens_is_32000():
+    from chatlas import ChatBedrockAnthropic
+
+    chat = ChatBedrockAnthropic(aws_region="us-east-1")
+
+    assert chat.provider._max_tokens == 32000

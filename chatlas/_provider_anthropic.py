@@ -149,7 +149,7 @@ def ChatAnthropic(
     *,
     system_prompt: Optional[str] = None,
     model: "Optional[ModelParam]" = None,
-    max_tokens: int = 4096,
+    max_tokens: int = 32000,
     reasoning: Optional["int | ReasoningEffort | ThinkingConfigEnabledParam"] = None,
     cache: Literal["5m", "1h", "none"] = "5m",
     structured_output_mode: StructuredOutputMode = "auto",
@@ -373,6 +373,21 @@ def serving_model(completion: Message) -> str:
     return served_model or completion.model
 
 
+def nonstreaming_timeout(max_tokens: int) -> float | None:
+    """
+    A request timeout long enough for a non-streaming call at `max_tokens`.
+
+    The `anthropic` package pre-emptively rejects a non-streaming request
+    whose `max_tokens` could, at the slowest throughput it assumes, take
+    longer than its own 10-minute default timeout, telling the caller to
+    use streaming instead. That estimate is pessimistic in practice, so
+    rather than force streaming, raise the client timeout to match it.
+    Returns `None` when the SDK's own default timeout already covers it.
+    """
+    expected = 3600 * max_tokens / 128_000
+    return expected if expected > 600 else None
+
+
 class AnthropicProvider(
     Provider[Message, RawMessageStreamEvent, Message, "SubmitInputArgs"]
 ):
@@ -381,7 +396,7 @@ class AnthropicProvider(
     def __init__(
         self,
         *,
-        max_tokens: int = 4096,
+        max_tokens: int = 32000,
         model: str,
         api_key: Optional[str] = None,
         name: str = "Anthropic",
@@ -589,6 +604,13 @@ class AnthropicProvider(
             headers = dict(kwargs_full.get("extra_headers") or {})
             headers.update(viewer_headers)
             kwargs_full["extra_headers"] = headers
+
+        if not stream and "timeout" not in kwargs_full:
+            timeout = nonstreaming_timeout(
+                kwargs_full.get("max_tokens", self._max_tokens)
+            )
+            if timeout is not None:
+                kwargs_full["timeout"] = timeout
 
         return kwargs_full
 
@@ -1220,7 +1242,7 @@ class AnthropicProvider(
             params: "MessageCreateParamsNonStreaming" = {
                 "messages": kwargs.get("messages", {}),
                 "model": self.model,
-                "max_tokens": kwargs.get("max_tokens", 4096),
+                "max_tokens": kwargs.get("max_tokens", 32000),
             }
 
             tools = kwargs.get("tools")
@@ -1348,7 +1370,7 @@ def anthropic_meta(obj: "AnthropicFileMetadata") -> FileMetadata:
 def ChatBedrockAnthropic(
     *,
     model: Optional[str] = None,
-    max_tokens: int = 4096,
+    max_tokens: int = 32000,
     reasoning: Optional["int | ReasoningEffort | ThinkingConfigEnabledParam"] = None,
     cache: Literal["5m", "none"] = "5m",
     structured_output_mode: StructuredOutputMode = "auto",
@@ -1579,7 +1601,7 @@ class AnthropicBedrockProvider(AnthropicProvider):
         aws_region: str | None,
         aws_profile: str | None,
         aws_session_token: str | None,
-        max_tokens: int = 4096,
+        max_tokens: int = 32000,
         cache: Literal["5m", "none"] = "5m",
         structured_output_mode: StructuredOutputMode = "auto",
         base_url: str | None,

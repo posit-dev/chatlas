@@ -126,8 +126,9 @@ def ChatBedrock(
         OpenAI-compatible path, `/v1`, which serves older open-weight models
         like `gpt-oss` and rejects the models `/openai/v1` serves.
     max_tokens
-        Maximum number of tokens to generate, defaulting to 4096 when
-        `api="converse"` or `api="messages"`. Passing this when `api="responses"` raises, since
+        Maximum number of tokens to generate. Defaults to 4096 when
+        `api="converse"` and 32000 when `api="messages"` (matching
+        `ChatAnthropic()`). Passing this when `api="responses"` raises, since
         the Responses API has no constructor-level equivalent -- set a cap
         per-request instead via `chat.set_model_params(max_tokens=...)`.
     cache
@@ -228,7 +229,7 @@ def ChatBedrock(
             aws_profile=aws_profile,
             aws_region=region,
             base_url=base_url,
-            max_tokens=4096 if isinstance(max_tokens, MISSING_TYPE) else max_tokens,
+            max_tokens=32000 if isinstance(max_tokens, MISSING_TYPE) else max_tokens,
             # The Messages API caches via cache_control blocks, which have no
             # "auto" equivalent; all Claude models support caching.
             cache="5m" if cache == "auto" else cache,
@@ -304,7 +305,7 @@ class BedrockMessagesProvider(AnthropicProvider):
         aws_profile: Optional[str],
         aws_region: str,
         base_url: Optional[str],
-        max_tokens: int = 4096,
+        max_tokens: int = 32000,
         cache: Literal["5m", "1h", "none"] = "5m",
         name: str = "AWS/Bedrock",
         kwargs: Optional["AnthropicClientArgs"] = None,

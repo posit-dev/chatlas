@@ -41,6 +41,7 @@ from chatlas._provider_anthropic import (
     AnthropicProvider,
     anthropic_document_sources,
     anthropic_fetch_result,
+    nonstreaming_timeout,
     serving_model,
     supports_structured_outputs,
 )
@@ -122,6 +123,31 @@ def test_normalize_finish_reason_handles_none():
 )
 def test_supports_structured_outputs_for_supported_model_names(model, expected):
     assert supports_structured_outputs(model) is expected
+
+
+def test_default_max_tokens_is_32000():
+    chat = ChatAnthropic(model="claude-haiku-5-5")
+    assert chat.provider._max_tokens == 32000
+
+
+def test_nonstreaming_timeout_is_none_under_the_sdks_own_threshold():
+    assert nonstreaming_timeout(4096) is None
+
+
+def test_nonstreaming_timeout_covers_the_new_default():
+    assert nonstreaming_timeout(32000) == 900.0
+
+
+def test_nonstreaming_request_with_the_default_max_tokens_sets_a_timeout():
+    provider = AnthropicProvider(model="claude-haiku-5-5", api_key="fake")
+    kwargs = provider._chat_perform_args(False, [], {})
+    assert kwargs["timeout"] == 900.0
+
+
+def test_streaming_request_does_not_set_a_timeout():
+    provider = AnthropicProvider(model="claude-haiku-5-5", api_key="fake")
+    kwargs = provider._chat_perform_args(True, [], {})
+    assert "timeout" not in kwargs
 
 
 def chat_func(system_prompt: str = "", **kwargs):

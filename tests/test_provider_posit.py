@@ -427,6 +427,15 @@ def test_posit_anthropic_provider_uses_anthropic_flavor_base_url():
     )
 
 
+def test_posit_anthropic_provider_default_max_tokens_is_32000():
+    provider = PositAnthropicProvider(
+        base_url="https://gateway.posit.ai",
+        model="claude-sonnet-4-6",
+        credentials=lambda: "test-token",
+    )
+    assert provider._max_tokens == 32000
+
+
 def test_posit_openai_provider_uses_openai_flavor_base_url():
     provider = PositOpenAIProvider(
         base_url="https://gateway.posit.ai",
