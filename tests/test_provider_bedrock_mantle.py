@@ -304,7 +304,7 @@ class TestMessagesProvider:
             "list",
             lambda: [
                 Model(
-                    id="anthropic.claude-mythos-5",
+                    id="anthropic.unpriced-test-model",
                     created=43_200,
                     object="model",
                     owned_by="AWS",
@@ -314,7 +314,7 @@ class TestMessagesProvider:
 
         assert chat.list_models() == [
             {
-                "id": "anthropic.claude-mythos-5",
+                "id": "anthropic.unpriced-test-model",
                 "owned_by": "AWS",
                 "input": None,
                 "output": None,

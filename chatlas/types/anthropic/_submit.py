@@ -36,6 +36,7 @@ import anthropic.types.tool_text_editor_20250124_param
 import anthropic.types.tool_text_editor_20250429_param
 import anthropic.types.tool_text_editor_20250728_param
 import anthropic.types.user_message_param
+import anthropic.types.wait_tool_20261101_param
 import anthropic.types.web_fetch_tool_20250910_param
 import anthropic.types.web_fetch_tool_20260209_param
 import anthropic.types.web_fetch_tool_20260309_param
@@ -69,15 +70,12 @@ class SubmitInputArgs(TypedDict, total=False):
             "claude-opus-5",
             "claude-opus-4-8",
             "claude-opus-4-7",
-            "claude-mythos-preview",
             "claude-opus-4-6",
             "claude-sonnet-4-6",
             "claude-haiku-4-5",
             "claude-haiku-4-5-20251001",
             "claude-opus-4-5",
             "claude-opus-4-5-20251101",
-            "claude-sonnet-4-5",
-            "claude-sonnet-4-5-20250929",
         ],
         str,
     ]
@@ -93,11 +91,11 @@ class SubmitInputArgs(TypedDict, total=False):
         anthropic.types.diagnostics_param.DiagnosticsParam, None, anthropic.Omit
     ]
     inference_geo: Union[str, None, anthropic.Omit]
-    output_config: (
-        anthropic.types.output_config_param.OutputConfigParam | anthropic.Omit
-    )
+    output_config: Union[
+        anthropic.types.output_config_param.OutputConfigParam, anthropic.Omit
+    ]
     service_tier: Union[Literal["auto", "standard_only"], anthropic.Omit]
-    speed: Union[Literal["fast", "standard"], None, anthropic.Omit]
+    speed: Union[Literal["standard", "fast"], None, anthropic.Omit]
     stop_sequences: Union[Sequence[str], anthropic.Omit]
     stream: Union[Literal[False], Literal[True], anthropic.Omit]
     system: Union[
@@ -141,13 +139,14 @@ class SubmitInputArgs(TypedDict, total=False):
                 anthropic.types.web_fetch_tool_20260318_param.WebFetchTool20260318Param,
                 anthropic.types.tool_search_tool_bm25_20251119_param.ToolSearchToolBm25_20251119Param,
                 anthropic.types.tool_search_tool_regex_20251119_param.ToolSearchToolRegex20251119Param,
+                anthropic.types.wait_tool_20261101_param.WaitTool20261101Param,
             ]
         ],
         anthropic.Omit,
     ]
-    user_profile_id: str | anthropic.Omit
-    workspace_id: str | anthropic.Omit
+    user_profile_id: Union[str, anthropic.Omit]
+    workspace_id: Union[str, anthropic.Omit]
     extra_headers: Optional[Mapping[str, Union[str, anthropic.Omit]]]
     extra_query: Optional[Mapping[str, object]]
-    extra_body: object | None
-    timeout: float | anthropic.Timeout | None | anthropic.NotGiven
+    extra_body: Optional[object]
+    timeout: Union[float, anthropic.Timeout, None, anthropic.NotGiven]
