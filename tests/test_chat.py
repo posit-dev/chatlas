@@ -1012,23 +1012,14 @@ def test_app_builds_ui_when_chat_already_has_turns(monkeypatch):
     captured_app_ui(None)
 
 
-def test_app_history_false_replays_existing_turns(monkeypatch):
-    # shinychat can't replay pre-existing turns into its conversation-history
-    # UI, so `chat.app(history=False)` must append them itself once the
-    # session starts. Verified end-to-end (no browser) with shiny's own
-    # `testserver`: run the real server function chatlas builds, and check
-    # that the assistant turn's text was actually sent to the client.
+def _run_app_server_and_capture_sent_text(chat, monkeypatch, **app_kwargs):
+    # Shared plumbing for the `.app()` tests below: capture the real server
+    # function chatlas builds (by swapping out `shiny.App`), then drive it
+    # through shiny's own browser-free `testserver` and capture every message
+    # sent to the (fake) client.
     import shiny
     from shiny._connection import MockConnection
     from shiny.testserver import test_server
-
-    chat = ChatOpenAI(model="gpt-5.4")
-    chat.set_turns(
-        [
-            UserTurn("What's 1 + 1?"),
-            AssistantTurn("the answer is 4080085"),
-        ]
-    )
 
     captured_server = None
 
@@ -1040,7 +1031,7 @@ def test_app_history_false_replays_existing_turns(monkeypatch):
     monkeypatch.setattr(shiny, "App", FakeApp)
     monkeypatch.setattr(shiny, "run_app", lambda *args, **kwargs: None)
 
-    chat.app(launch_browser=False, bg_thread=False, history=False)
+    chat.app(launch_browser=False, bg_thread=False, **app_kwargs)
     assert captured_server is not None
 
     sent_messages: list[str] = []
@@ -1055,4 +1046,57 @@ def test_app_history_false_replays_existing_turns(monkeypatch):
     with test_server(captured_server):
         pass
 
+    return sent_messages
+
+
+def test_app_history_false_replays_existing_turns(monkeypatch):
+    # shinychat can't replay pre-existing turns into its conversation-history
+    # UI, so `chat.app(history=False)` must append them itself once the
+    # session starts.
+    chat = ChatOpenAI(model="gpt-5.4")
+    chat.set_turns(
+        [
+            UserTurn("What's 1 + 1?"),
+            AssistantTurn("the answer is 4080085"),
+        ]
+    )
+
+    sent_messages = _run_app_server_and_capture_sent_text(
+        chat, monkeypatch, history=False
+    )
     assert any("the answer is 4080085" in msg for msg in sent_messages)
+
+
+def test_app_default_replays_existing_turns(monkeypatch):
+    # With `history=` left unset, a chat that already has turns should get
+    # the same treatment as `history=False` automatically: shinychat's
+    # history feature can't show turns from before the app started, so the
+    # default disables it for this chat and replays the turns itself.
+    chat = ChatOpenAI(model="gpt-5.4")
+    chat.set_turns(
+        [
+            UserTurn("What's 1 + 1?"),
+            AssistantTurn("the answer is 4080085"),
+        ]
+    )
+
+    sent_messages = _run_app_server_and_capture_sent_text(chat, monkeypatch)
+    assert any("the answer is 4080085" in msg for msg in sent_messages)
+
+
+def test_app_explicit_history_true_overrides_the_auto_disable(monkeypatch):
+    # An explicit `history=True` must win over the auto-disable, even though
+    # it means these turns won't appear in the UI on load (shinychat itself
+    # can't do that with history enabled).
+    chat = ChatOpenAI(model="gpt-5.4")
+    chat.set_turns(
+        [
+            UserTurn("What's 1 + 1?"),
+            AssistantTurn("the answer is 4080085"),
+        ]
+    )
+
+    sent_messages = _run_app_server_and_capture_sent_text(
+        chat, monkeypatch, history=True
+    )
+    assert not any("the answer is 4080085" in msg for msg in sent_messages)

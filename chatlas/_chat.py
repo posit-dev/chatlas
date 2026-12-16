@@ -889,7 +889,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         bg_thread: Optional[bool] = None,
         echo: Optional[EchoOptions] = None,
         content: Literal["text", "all"] = "all",
-        history: bool = True,
+        history: Optional[bool] = None,
         kwargs: Optional[SubmitInputArgsT] = None,
     ):
         """
@@ -926,13 +926,17 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         history
             Whether to enable shinychat's conversation-history feature (a drawer
             for browsing and resuming past conversations, persisted to disk).
-            Defaults to `True`, matching shinychat's own default.
+            Defaults to `None`, which enables it only when the chat has no
+            turns yet.
 
-            shinychat can't fold turns the chat already has (e.g., from earlier
-            `.chat()` calls) into that persisted history, so with the default
-            `True` those turns inform the model but don't appear in the UI on
-            load. Pass `False` to have them replayed into the UI as soon as the
-            app starts; this also turns off the history drawer for the session.
+            shinychat can't fold turns the chat already had before the app
+            started (e.g., from earlier `.chat()` calls) into that persisted
+            history, so they'd inform the model but never appear in the UI.
+            When the chat already has turns, the default instead disables
+            history for the session and replays those turns into the UI as
+            soon as the app starts. Pass `True` or `False` explicitly to
+            override this -- e.g. `True` to keep the history drawer even
+            though earlier turns won't be shown.
         kwargs
             Additional keyword arguments to pass to the method used for requesting
             the response.
@@ -954,6 +958,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 "Install it with `pip install shinychat`."
             )
 
+        existing_turns = self.get_turns(tool_result_role="assistant")
+        history_enabled = history if history is not None else not existing_turns
+
         def app_ui(x):
             return ui.page_fillable(
                 chat_ui("chat"),
@@ -961,10 +968,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             )
 
         def server(input):  # noqa: A002
-            chat_server = Chat("chat", client=self, history=history)
+            chat_server = Chat("chat", client=self, history=history_enabled)
 
-            if not history:
-                existing_turns = self.get_turns(tool_result_role="assistant")
+            if not history_enabled and existing_turns:
 
                 @reactive.effect
                 async def _replay_existing_turns():
