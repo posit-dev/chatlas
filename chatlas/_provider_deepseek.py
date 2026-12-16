@@ -1,16 +1,16 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING, Optional, cast
+from typing import TYPE_CHECKING, Optional
 
 from ._chat import Chat
 from ._logging import log_model_default
 from ._provider_openai_completions import OpenAICompletionsProvider
-from ._turn import Turn
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
 if TYPE_CHECKING:
-    from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
+    from openai.types.chat import ChatCompletion
+    from openai.types.shared.reasoning_effort import ReasoningEffort
 
     from .types.openai import ChatClientArgs, SubmitInputArgs
 
@@ -21,6 +21,7 @@ def ChatDeepSeek(
     model: Optional[str] = None,
     api_key: Optional[str] = None,
     base_url: str = "https://api.deepseek.com",
+    reasoning_effort: "Optional[ReasoningEffort]" = None,
     seed: Optional[int] | MISSING_TYPE = MISSING,
     kwargs: Optional["ChatClientArgs"] = None,
 ) -> Chat["SubmitInputArgs", ChatCompletion]:
@@ -53,8 +54,7 @@ def ChatDeepSeek(
     Known limitations
     --------------
 
-    * Structured data extraction is not supported.
-    * Images are not supported.
+    * PDFs are not supported.
 
     Parameters
     ----------
@@ -69,6 +69,10 @@ def ChatDeepSeek(
         this directly, but instead set the `DEEPSEEK_API_KEY` environment variable.
     base_url
         The base URL to the endpoint; the default uses DeepSeek's API.
+    reasoning_effort
+        DeepSeek models think by default. Use this to control how much effort
+        goes into reasoning: `"low"`, `"high"`, or `"max"`, or `"none"` to turn
+        thinking off.
     seed
         Optional integer seed that DeepSeek uses to try and make output more
         reproducible.
@@ -130,8 +134,12 @@ def ChatDeepSeek(
     if isinstance(seed, MISSING_TYPE):
         seed = 1014 if is_testing() else None
 
+    kwargs_chat: "SubmitInputArgs" = {}
+    if reasoning_effort is not None:
+        kwargs_chat["reasoning_effort"] = reasoning_effort
+
     return Chat(
-        provider=DeepSeekProvider(
+        provider=OpenAICompletionsProvider(
             api_key=api_key,
             model=model,
             base_url=base_url,
@@ -141,31 +149,5 @@ def ChatDeepSeek(
             kwargs=kwargs,
         ),
         system_prompt=system_prompt,
+        kwargs_chat=kwargs_chat,
     )
-
-
-class DeepSeekProvider(OpenAICompletionsProvider):
-    def _turns_as_inputs(self, turns: list[Turn]) -> list["ChatCompletionMessageParam"]:
-        from openai.types.chat import (
-            ChatCompletionAssistantMessageParam,
-            ChatCompletionUserMessageParam,
-        )
-
-        params = super()._turns_as_inputs(turns)
-
-        # Content must be a string
-        for i, param in enumerate(params):
-            if param["role"] in ["assistant", "user"]:
-                param = cast(
-                    ChatCompletionAssistantMessageParam
-                    | ChatCompletionUserMessageParam,
-                    param,
-                )
-                contents = param.get("content", None)
-                if not isinstance(contents, list):
-                    continue
-                params[i]["content"] = "".join(
-                    content.get("text", "") for content in contents
-                )
-
-        return params
