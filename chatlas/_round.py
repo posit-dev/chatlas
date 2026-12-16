@@ -5,7 +5,7 @@ from typing import Sequence
 from pydantic import BaseModel, ConfigDict, Field
 
 from ._content import ContentToolRequest, ContentToolResult
-from ._turn import AssistantTurn, SystemTurn, Turn, UserTurn
+from ._turn import AssistantTurn, SystemTurn, Turn, TurnUnion, UserTurn
 
 __all__ = ("Round",)
 
@@ -39,8 +39,8 @@ class Round(BaseModel):
       `Round`s are derived from.
     """
 
-    input: list[Turn]
-    response: list[Turn] = Field(default_factory=list)
+    input: list[TurnUnion]
+    response: list[TurnUnion] = Field(default_factory=list)
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     @property
@@ -87,11 +87,12 @@ def get_rounds(turns: Sequence[Turn]) -> list[Round]:
         )
 
     rounds: list[Round] = []
-    current_input: list[Turn] = []
-    current_response: list[Turn] = []
+    current_input: list[TurnUnion] = []
+    current_response: list[TurnUnion] = []
     prev_is_input = False
 
-    for turn in turns:
+    for raw_turn in turns:
+        turn = as_turn_union(raw_turn)
         is_input = is_input_turn(turn)
         # A new round starts at the first input turn of each run of input
         # turns, so consecutive input turns (e.g. a system turn followed by
@@ -104,6 +105,13 @@ def get_rounds(turns: Sequence[Turn]) -> list[Round]:
 
     rounds.append(Round(input=current_input, response=current_response))
     return rounds
+
+
+def as_turn_union(turn: Turn) -> TurnUnion:
+    """Narrow a `Turn` to the concrete subclass every real turn is."""
+    if isinstance(turn, (SystemTurn, UserTurn, AssistantTurn)):
+        return turn
+    raise TypeError(f"Unexpected turn subclass: {type(turn).__name__}")
 
 
 def is_tool_result_turn(turn: Turn) -> bool:

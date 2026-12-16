@@ -173,3 +173,20 @@ def test_chat_get_last_round_includes_system_prompt_by_default():
 def test_chat_get_last_round_returns_none_for_empty_chat():
     chat = ChatAnthropic()
     assert chat.get_last_round() is None
+
+
+def test_round_model_dump_round_trip_preserves_assistant_metadata_and_type():
+    turns: list[Turn] = [
+        UserTurn("Hi"),
+        AssistantTurn("Hello", tokens=(1, 2, 3), finish_reason="success", cost=0.01),
+    ]
+    round_ = get_rounds(turns)[0]
+    assert round_.complete is True
+
+    restored = Round.model_validate(round_.model_dump())
+
+    assert isinstance(restored.response[0], AssistantTurn)
+    assert restored.response[0].tokens == (1, 2, 3)
+    assert restored.response[0].finish_reason == "success"
+    assert restored.response[0].cost == 0.01
+    assert restored.complete is True
