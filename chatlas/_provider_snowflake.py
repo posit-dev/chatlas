@@ -494,19 +494,24 @@ class SnowflakeProvider(
         elif new_delta["type"] == "anthropic":
             # Extended thinking blocks stream in as a "thinking" fragment
             # followed by a "signature" fragment, both under the same item.
+            # Snowflake gives us no block-boundary marker, so only the item
+            # at the *tail* of content_list can still be the open block --
+            # anything else appended after it (text, a tool call, or nothing
+            # yet) means a new thinking block has started, and merging into
+            # an older "anthropic" item further back would silently splice
+            # unrelated thinking/signature fragments together.
             new_thinking = new_content_list[-1]["anthropic"]["thinking"]
-            for i in range(len(content_list) - 1, -1, -1):
-                if content_list[i].get("type") == "anthropic":
-                    thinking = content_list[i]["anthropic"]["thinking"]
-                    if "thinking" in new_thinking:
-                        thinking["thinking"] = (
-                            thinking.get("thinking", "") + new_thinking["thinking"]
-                        )
-                    if "signature" in new_thinking:
-                        thinking["signature"] = (
-                            thinking.get("signature", "") + new_thinking["signature"]
-                        )
-                    break
+            last = content_list[-1] if content_list else None
+            if last is not None and last.get("type") == "anthropic":
+                thinking = last["anthropic"]["thinking"]
+                if "thinking" in new_thinking:
+                    thinking["thinking"] = (
+                        thinking.get("thinking", "") + new_thinking["thinking"]
+                    )
+                if "signature" in new_thinking:
+                    thinking["signature"] = (
+                        thinking.get("signature", "") + new_thinking["signature"]
+                    )
             else:
                 content_list.append(new_content_list[-1])
         else:
