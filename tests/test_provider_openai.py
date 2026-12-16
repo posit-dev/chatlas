@@ -904,3 +904,15 @@ def test_openai_cache_write_cost_with_untyped_lifetimes():
     assert provider.value_cost(
         completion, model=Model(name="gpt-5.6")
     ) == pytest.approx(expected)
+
+
+def test_openai_structured_output_wrong_shape_raises_incomplete_response_error():
+    """Valid JSON that isn't shaped like the requested object (e.g. a bare
+    array instead of a dict) isn't a decode error, but it's the same kind of
+    unusable response as a truncated one."""
+    from chatlas._turn import IncompleteResponseError
+
+    response = structured_response([output_message("[]")])
+
+    with pytest.raises(IncompleteResponseError):
+        OpenAIProvider._response_as_turn(response, has_data_model=True)

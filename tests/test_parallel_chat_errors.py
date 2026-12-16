@@ -334,15 +334,16 @@ async def test_parallel_chat_structured_stop_mode_raises_on_schema_mismatch(
 async def test_parallel_chat_structured_malformed_json_does_not_block_others(
     monkeypatch,
 ):
-    """Malformed JSON from the provider (e.g. orjson.loads() raising inside
-    a provider's turn construction) is a per-prompt data problem, not a
-    request failure, so it shouldn't stop later prompts under the default
+    """Malformed (or wrong-shaped) structured-output JSON -- raised as
+    IncompleteResponseError by parse_structured_json() inside a provider's
+    turn construction -- is a per-prompt data problem, not a request
+    failure, so it shouldn't stop later prompts under the default
     on_error="return"."""
-    import json
+    from chatlas._turn import IncompleteResponseError
 
     _patch_submit_turns_async(
         monkeypatch,
-        [json.JSONDecodeError("bad json", "{", 0), _ok_turn(), _ok_turn()],
+        [IncompleteResponseError("bad json"), _ok_turn(), _ok_turn()],
     )
 
     chat = ChatOpenAI(api_key="fake-key")
@@ -385,3 +386,36 @@ async def test_parallel_chat_structured_stop_mode_halts_new_submissions(monkeypa
         )
 
     assert call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_parallel_chat_structured_unrelated_json_decode_error_still_blocks(
+    monkeypatch,
+):
+    """A bare json.JSONDecodeError that has nothing to do with structured
+    output (e.g. a malformed HTTP response body, or a tool call's malformed
+    arguments) is a genuine request failure, not a structured-extraction
+    problem -- parse_structured_json() is what tags the latter as
+    IncompleteResponseError, so anything else should still be treated like
+    any other request failure and block later submissions under the
+    default on_error="return"."""
+    import json
+
+    _patch_submit_turns_async(
+        monkeypatch,
+        [json.JSONDecodeError("bad json", "{", 0), _ok_turn(), _ok_turn()],
+    )
+
+    chat = ChatOpenAI(api_key="fake-key")
+    results = await parallel_chat_structured(
+        chat,
+        ["p1", "p2", "p3"],
+        Person,
+        max_active=1,
+        on_error="return",
+    )
+
+    assert len(results) == 3
+    assert isinstance(results[0], Exception)
+    assert results[1] is None
+    assert results[2] is None

@@ -61,10 +61,12 @@ from ._tools_builtin import ToolWebFetch, ToolWebSearch
 from ._turn import (
     AssistantTurn,
     FinishReason,
+    IncompleteResponseError,
     SystemTurn,
     Turn,
     UserTurn,
     check_finish_reason,
+    parse_structured_json,
 )
 from ._utils import split_http_client_kwargs
 
@@ -1205,23 +1207,23 @@ class AnthropicProvider(
         for content in completion.content:
             if content.type == "text":
                 if uses_new_output_format:
-                    contents.append(ContentJson(value=orjson.loads(content.text)))
+                    contents.append(parse_structured_json(content.text))
                 else:
                     contents.append(ContentText(text=content.text))
                     contents.extend(anthropic_citations(content, fetch_sources))
             elif content.type == "tool_use":
                 if uses_old_tool_approach and content.name == "_structured_tool_call":
                     if not isinstance(content.input, dict):
-                        raise ValueError(
+                        raise IncompleteResponseError(
                             "Expected data extraction tool to return a dictionary."
                         )
                     if "data" not in content.input:
-                        raise ValueError(
+                        raise IncompleteResponseError(
                             "Expected data extraction tool to return a 'data' field."
                         )
                     else:
                         d = cast(dict, content.input["data"])
-                        contents.append(ContentJson(value=d))
+                        contents.append(parse_structured_json(d))
                 else:
                     contents.append(
                         ContentToolRequest(

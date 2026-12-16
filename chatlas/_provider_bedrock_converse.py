@@ -58,10 +58,12 @@ from ._tools import Tool, ToolBuiltIn
 from ._turn import (
     AssistantTurn,
     FinishReason,
+    IncompleteResponseError,
     SystemTurn,
     Turn,
     UserTurn,
     check_finish_reason,
+    parse_structured_json,
 )
 from ._typing_extensions import NotRequired, TypedDict
 from ._utils import is_async_callable
@@ -1001,15 +1003,15 @@ class BedrockConverseProvider(
                 ):
                     tool_input = tool_use["input"]
                     if not isinstance(tool_input, dict):
-                        raise ValueError(
+                        raise IncompleteResponseError(
                             "Expected data extraction tool to return a dictionary."
                         )
                     data = tool_input.get("data")
                     if not isinstance(data, dict):
-                        raise ValueError(
+                        raise IncompleteResponseError(
                             "Expected data extraction tool to return a 'data' dictionary."
                         )
-                    contents.append(ContentJson(value=data))
+                    contents.append(parse_structured_json(data))
                 elif (content := content_from_converse_block(block)) is not None:
                     contents.append(content)
         return AssistantTurn(

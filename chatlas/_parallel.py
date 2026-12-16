@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import copy
-import json
 import time
 from dataclasses import dataclass
 from typing import (
@@ -573,14 +572,16 @@ async def _parallel_chat_impl(
                 async for _ in response:
                     pass
 
-            except (IncompleteResponseError, json.JSONDecodeError) as e:
+            except IncompleteResponseError as e:
                 # The request succeeded; the response just couldn't be used
                 # for structured extraction (e.g. it was truncated, or its
-                # JSON was malformed). That's a per-prompt data problem, not
-                # a request failure, so under "return"/"continue" it
-                # shouldn't stop other prompts from being submitted. Under
-                # "stop" the user asked to halt at the first sign of
-                # trouble, so it's still treated like any other error there.
+                # JSON was malformed or the wrong shape -- see
+                # parse_structured_json()). That's a per-prompt data
+                # problem, not a request failure, so under "return"/
+                # "continue" it shouldn't stop other prompts from being
+                # submitted. Under "stop" the user asked to halt at the
+                # first sign of trouble, so it's still treated like any
+                # other error there.
                 conv.error = e
                 if error_controller.on_error_mode == "stop":
                     error_controller.record_error(e)

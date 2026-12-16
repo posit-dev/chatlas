@@ -6,11 +6,13 @@ import os
 import warnings
 from typing import Any, Generic, Literal, Optional, Sequence, TypeVar, cast
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+import orjson
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from ._content import (
     Content,
     ContentInput,
+    ContentJson,
     ContentText,
     ContentToolRequest,
     ContentToolResult,
@@ -474,6 +476,26 @@ def check_finish_reason(
     if signal == "error":
         raise IncompleteResponseError(msg)
     warnings.warn(msg, UserWarning, stacklevel=caller_stacklevel())
+
+
+def parse_structured_json(data: str | dict[str, Any]) -> ContentJson:
+    """
+    Parse a provider's structured-output payload into `ContentJson`.
+
+    `check_finish_reason(signal="error")` only catches a response a provider
+    flagged as incomplete; a response that parses as JSON but isn't shaped
+    like the requested object (e.g. a bare array) still reaches here. Both
+    ways this can fail -- the payload isn't valid JSON, or it's valid JSON
+    of the wrong shape -- are raised as the same `IncompleteResponseError`,
+    so code that processes many responses (parallel/batch structured
+    extraction) can record just this one response as unusable instead of
+    mistaking it for a request failure.
+    """
+    try:
+        parsed = orjson.loads(data) if isinstance(data, str) else data
+        return ContentJson(value=parsed)
+    except (orjson.JSONDecodeError, ValidationError) as e:
+        raise IncompleteResponseError(str(e)) from e
 
 
 def caller_stacklevel() -> int:
