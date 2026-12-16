@@ -195,7 +195,7 @@ Each **chat span** (one per model API call) records:
 - Response model and ID (`gen_ai.response.model`, `gen_ai.response.id`), plus the finish reason (`gen_ai.response.finish_reasons`)
 - For streamed responses, time to first non-empty text or thinking token (`gen_ai.response.time_to_first_chunk`)
 - Tool definitions sent with the request (`gen_ai.tool.definitions`, when content capture is enabled)
-- An `OK` status on success, or an error status and `error.type` for failed (`RuntimeError`, etc.), `cancelled`, and `interrupted` requests
+- An error status and `error.type` for failed (`RuntimeError`, etc.), `cancelled`, and `interrupted` requests. Successful requests leave the status unset, as the OpenTelemetry spec asks of instrumentation libraries.
 - Optionally, the message content itself (system prompt, input messages, output messages) — see [Content Capture](#content-capture) below
 
 Each **tool span** (`execute_tool`, one per tool invocation) records:

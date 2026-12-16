@@ -437,10 +437,10 @@ def test_streaming_span_lifecycle(otel_setup: InMemorySpanExporter):
     assert chat_span.end_time is not None, (
         "Chat span should be finished after stream is consumed"
     )
-    # Successful requests are marked OK (matching ellmer), so dashboards can
-    # distinguish them from spans still in flight.
-    assert chat_span.status.status_code.name == "OK", (
-        f"Successful chat span should be OK, got {chat_span.status.status_code.name}"
+    # Per the OTel spec, instrumentation leaves a successful span's status
+    # UNSET; only the application may mark it OK.
+    assert chat_span.status.status_code.name == "UNSET", (
+        f"Successful chat span should be UNSET, got {chat_span.status.status_code.name}"
     )
     # Time to first token is recorded on the streamed chat span.
     attrs = chat_span.attributes or {}
@@ -947,13 +947,13 @@ def test_agent_and_chat_span_kinds(otel_setup: InMemorySpanExporter):
     assert chat_span.kind == SpanKind.CLIENT
 
 
-def test_chat_span_status_ok_on_success(otel_setup: InMemorySpanExporter):
+def test_chat_span_status_unset_on_success(otel_setup: InMemorySpanExporter):
     chat = ChatOpenAI(model="gpt-4o-mini")
     _mock_completion(chat)
     chat.chat("Say hello.", stream=False)
 
     chat_span = _finished_span(otel_setup, "chat ")
-    assert chat_span.status.status_code.name == "OK"
+    assert chat_span.status.status_code.name == "UNSET"
 
 
 def test_chat_span_response_and_usage_attributes(otel_setup: InMemorySpanExporter):
@@ -1422,7 +1422,7 @@ def test_streaming_ttft_and_chunk_metrics(
     ttft = attrs.get("gen_ai.response.time_to_first_chunk")
     assert isinstance(ttft, float) and ttft >= 0
     assert tuple(attrs.get("gen_ai.response.finish_reasons") or ()) == ("success",)
-    assert chat_span.status.status_code.name == "OK"
+    assert chat_span.status.status_code.name == "UNSET"
 
     points = _metric_points(otel_metrics)
     assert len(points["gen_ai.client.inference.time_to_first_chunk"]) == 1
@@ -1561,13 +1561,12 @@ def test_content_tool_result_value_becomes_otel_part():
     ]
 
 
-def test_error_during_turn_build_not_masked_by_ok_status(
+def test_error_during_turn_build_recorded_on_span(
     otel_setup: InMemorySpanExporter,
 ):
     # The request itself succeeds, but building the turn from the response
     # fails (e.g. a truncated data_model response raising in the provider).
-    # The span must report the error, not the OK that was nearly stamped:
-    # the SDK treats Ok as final and would otherwise mask the late failure.
+    # The span must still report the error.
     chat = ChatOpenAI(model="gpt-4o-mini")
     _mock_completion(chat)
 

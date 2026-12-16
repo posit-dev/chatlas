@@ -520,20 +520,17 @@ def record_chat_duration(
     )
 
 
-# Sets the final status of a completed chat span. Call it last, once the
-# whole request path (turn assembly, structured-output parsing, response
-# cleanup) has finished: the SDK treats Ok as final (the spec's
-# `Ok > Error > Unset` total order), so setting it earlier would hide a later
-# failure. A cancelled stream is reported as an error with
-# `error.type = "cancelled"`, matching the duration metric.
+# Sets the final status of a completed chat span. A cancelled stream is
+# reported as an error with `error.type = "cancelled"`, matching the duration
+# metric. A successful span is left UNSET rather than marked OK: per the OTel
+# spec, instrumentation libraries leave success UNSET and only the application
+# may mark a span OK (unlike ellmer, which marks it OK).
+# https://opentelemetry.io/docs/specs/semconv/general/recording-errors/#recording-errors-on-spans
 def record_chat_span_status(span: Span, error_type: Optional[str] = None) -> None:
-    if not span.is_recording():
+    if error_type is None or not span.is_recording():
         return
-    if error_type is not None:
-        span.set_status(StatusCode.ERROR)
-        span.set_attribute("error.type", error_type)
-        return
-    span.set_status(StatusCode.OK)
+    span.set_status(StatusCode.ERROR)
+    span.set_attribute("error.type", error_type)
 
 
 def _safe_value_tokens(
