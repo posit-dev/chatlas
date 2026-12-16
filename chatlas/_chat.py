@@ -130,6 +130,9 @@ EchoOptions = Literal["output", "all", "none", "text"]
 StreamedContent = Union[
     str,
     ContentThinkingDelta,
+    # A provider can emit a complete ContentThinking rather than deltas, e.g.
+    # Anthropic's redacted_thinking blocks, which arrive whole.
+    ContentThinking,
     ContentToolRequest,
     ContentToolResult,
     ContentToolRequestSearch,
