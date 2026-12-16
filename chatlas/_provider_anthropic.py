@@ -1615,6 +1615,8 @@ class AnthropicBedrockProvider(AnthropicProvider):
 
         self._client = AnthropicBedrock(**kwargs_full)  # type: ignore
         self._async_client = AsyncAnthropicBedrock(**kwargs_full)  # type: ignore
+        # Replaces the plain Anthropic client's base_url set by super().__init__().
+        self._base_url = str(self._client.base_url)
 
     def _chat_perform_args(
         self,

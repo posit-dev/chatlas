@@ -34,3 +34,17 @@ def test_google_base_url():
         ChatGoogle().provider.base_url
         == "https://generativelanguage.googleapis.com/"
     )
+
+
+def test_anthropic_bedrock_base_url():
+    # AnthropicBedrockProvider.__init__() replaces the plain Anthropic
+    # client (and its base_url) that super().__init__() set up; base_url
+    # must reflect the replacement, not the discarded default.
+    from chatlas import ChatBedrockAnthropic
+
+    chat = ChatBedrockAnthropic(
+        aws_secret_key="fake",
+        aws_access_key="fake",
+        aws_region="us-east-1",
+    )
+    assert chat.provider.base_url == "https://bedrock-runtime.us-east-1.amazonaws.com"
