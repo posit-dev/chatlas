@@ -215,7 +215,6 @@ def ChatGoogle(
 def reasoning_kwargs(
     reasoning: "int | ReasoningEffort | ThinkingConfigDict",
 ) -> "SubmitInputArgs":
-    """Translate a `reasoning` argument into the `config.thinking_config` argument."""
     thinking_config: "ThinkingConfigDict"
     if isinstance(reasoning, int):
         thinking_config = {
@@ -235,10 +234,7 @@ def reasoning_kwargs(
 
 
 def reasoning_level(kwargs: "SubmitInputArgs") -> Optional[str]:
-    """
-    The inverse of `reasoning_kwargs()`: the requested thinking level, if any.
-    A token budget (`thinking_budget`) isn't a level.
-    """
+    """The inverse of `reasoning_kwargs()`. A token budget isn't a level."""
     config = kwargs.get("config")
     if config is None:
         return None
@@ -252,7 +248,7 @@ def reasoning_level(kwargs: "SubmitInputArgs") -> Optional[str]:
         level = thinking.get("thinking_level")
     else:
         level = thinking.thinking_level
-    # `ThinkingLevel` is a str enum (e.g. "LOW"); semconv levels are lowercase.
+    # Semconv levels are lowercase; `ThinkingLevel` values are uppercase.
     return level.lower() if level is not None else None
 
 

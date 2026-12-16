@@ -233,14 +233,13 @@ def ChatOpenAI(
 
 
 def reasoning_kwargs(reasoning: "ReasoningEffort | Reasoning") -> "SubmitInputArgs":
-    """Translate a `reasoning` argument into the `reasoning` request argument."""
     if isinstance(reasoning, str):
         reasoning = {"effort": reasoning, "summary": "auto"}
     return {"reasoning": reasoning}
 
 
 def reasoning_level(kwargs: "SubmitInputArgs") -> Optional[str]:
-    """The inverse of `reasoning_kwargs()`: the requested effort level, if any."""
+    """The inverse of `reasoning_kwargs()`."""
     reasoning = kwargs.get("reasoning")
     if not isinstance(reasoning, dict):
         return None

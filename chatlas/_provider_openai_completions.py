@@ -393,8 +393,6 @@ class OpenAICompletionsProvider(
         return getattr(details, "reasoning_tokens", None)
 
     def value_reasoning_level(self, kwargs):
-        # The Completions API takes the level as-is (e.g. `ChatOllama()` passes
-        # its `reasoning_effort` straight through), so there's nothing to invert.
         effort = kwargs.get("reasoning_effort")
         return effort if isinstance(effort, str) else None
 
@@ -402,10 +400,8 @@ class OpenAICompletionsProvider(
     def _usage_and_x_groq_usage(
         completion: Any,
     ) -> tuple[Optional[CompletionUsage], Optional[dict]]:
-        # `completion` is a `ChatCompletion` once `stream_turn()`/`value_turn()`
-        # have parsed it, but telemetry also reads token usage from the raw,
-        # still-merging dict a streamed response accumulates into (see
-        # `stream_merge_chunks()`), so both shapes need handling here.
+        # Telemetry also reads usage from the raw dict a streamed response
+        # accumulates into, before it's parsed into a `ChatCompletion`.
         if isinstance(completion, dict):
             usage_raw = completion.get("usage")
             usage = CompletionUsage.model_validate(usage_raw) if usage_raw else None

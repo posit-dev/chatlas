@@ -155,11 +155,8 @@ class Provider(
     drops_tools_with_data_model: ClassVar[bool] = False
     """
     Whether this provider omits registered tools from the request when
-    `data_model` is set (e.g. because its structured-output mechanism can't be
-    combined with tool definitions). Most providers send both. A provider that
-    sets this should also consult it when building the request, so the
-    request and telemetry (`otel_tool_definitions()`, which uses it to avoid
-    claiming tools were sent) can't disagree.
+    `data_model` is set. A provider that sets this should also consult it when
+    building the request, so the request and its telemetry can't disagree.
     """
 
     def __init__(self, *, name: str, model: str, base_url: str | None = None):
@@ -402,21 +399,16 @@ class Provider(
     ) -> int | None:
         """
         Number of reasoning tokens in the completion, or None if the provider
-        does not report them separately. Used for the
-        `gen_ai.usage.reasoning.output_tokens` span attribute and usage counter.
+        does not report them separately.
         """
         return None
 
     def value_reasoning_level(self, kwargs: SubmitInputArgsT) -> str | None:
         """
-        The reasoning level (e.g. "low", "high") requested by `kwargs`, the
-        request arguments about to be sent, or None if no level was requested.
-        Used for the `gen_ai.request.reasoning.level` span attribute.
-
-        This reads back what the `Chat*()` constructor's `reasoning` argument
-        was translated into, so implement it next to that translation, and
-        cover the pair with a round-trip test (see `test_otel.py`): a token
-        budget or SDK-specific config shape isn't a level, and reads as None.
+        The reasoning level (e.g. "low", "high") requested by the request
+        arguments `kwargs`, or None if no level was requested (a token budget
+        isn't a level). Implement it next to the `Chat*()` constructor's
+        translation of `reasoning`, and cover the pair with a round-trip test.
         """
         return None
 
@@ -425,11 +417,8 @@ class Provider(
         data_model: type[BaseModel],
     ) -> "Tool | None":
         """
-        The private tool added to the request to implement structured output,
-        if this provider implements `data_model` via tool calling. Returns
-        None for providers with native structured output support. Used to
-        record the tool definition on the OpenTelemetry chat span so the span
-        matches what the request contains.
+        The private tool added to the request to implement `data_model`, for
+        providers that implement structured output via tool calling.
         """
         return None
 

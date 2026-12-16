@@ -62,14 +62,14 @@ def otel_metrics():
     orig_meter = _otel.meter
     _otel.meter = provider.get_meter("co.posit.python-package.chatlas")
     # Instruments are cached per meter; don't leak them across tests.
-    _otel._histograms.clear()
-    _otel._counters.clear()
+    _otel.histograms.clear()
+    _otel.counters.clear()
 
     yield reader
 
     _otel.meter = orig_meter
-    _otel._histograms.clear()
-    _otel._counters.clear()
+    _otel.histograms.clear()
+    _otel.counters.clear()
 
 
 def _metric_points(reader: InMemoryMetricReader) -> dict[str, list[Any]]:
@@ -467,7 +467,6 @@ async def test_ttft_recorded_at_first_non_empty_token(
     chat = ChatOpenAI(model="gpt-4o-mini")
     now = 0.0
     clock = SimpleNamespace(monotonic=lambda: now)
-    monkeypatch.setattr(_chat, "time", clock)
     monkeypatch.setattr(_otel, "time", clock)
 
     def chunks() -> Iterator[object]:
@@ -1646,8 +1645,8 @@ def test_histogram_buckets_follow_semconv_advisory(
 
     points = _metric_points(otel_metrics)
     bounds = list(points["gen_ai.client.inference.duration"][0].explicit_bounds)
-    assert bounds == _otel._DURATION_BUCKETS
+    assert bounds == _otel.DURATION_BUCKETS
     token_bounds = list(
         points["gen_ai.client.inference.operation.input_tokens"][0].explicit_bounds
     )
-    assert token_bounds == _otel._TOKEN_BUCKETS
+    assert token_bounds == _otel.TOKEN_BUCKETS

@@ -146,10 +146,7 @@ def reasoning_kwargs(
 
 
 def reasoning_level(kwargs: "SubmitInputArgs") -> Optional[str]:
-    """
-    The inverse of `reasoning_kwargs()`: the requested effort level, if any.
-    A token budget (`thinking.budget_tokens`) isn't a level.
-    """
+    """The inverse of `reasoning_kwargs()`. A token budget isn't a level."""
     output_config = kwargs.get("output_config")
     if not isinstance(output_config, dict):
         return None
