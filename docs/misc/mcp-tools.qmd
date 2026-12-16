@@ -88,8 +88,8 @@ async def main():
 asyncio.run(main())
 ```
 
-Console marks plot and image results with an MCP `_meta` display hint, which chatlas passes through to the tool result's `extra` field.
-As a result, in [shinychat](https://github.com/posit-dev/shinychat)-compatible UIs (such as Shiny's `ui.Chat`), the tool-result card for a plot opens automatically instead of staying collapsed.
+Console forwards its result `_meta` verbatim (currently just a `io.modelcontextprotocol/serverInfo` identity), and chatlas passes it through to the tool result's `extra` field (#489) for chat UIs to read.
+Console doesn't emit presentation hints yet, so a plot's tool-result card still renders collapsed in [shinychat](https://github.com/posit-dev/shinychat)-compatible UIs (such as Shiny's `ui.Chat`) like any other result.
 
 If you'd rather own the Console connection yourself (for example, to drive it from a synchronous chat), MCP Console also ships a chatlas adapter: `mcp_console.chatlas.tools(console)` builds `Tool` objects from a connected Console session.
 
