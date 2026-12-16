@@ -128,7 +128,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `params(top_k=)` is no longer sent as `top_logprobs` to OpenAI-based providers. (#412)
 * `ChatOpenAICompletions(seed=)` and the providers built on it no longer override a seed set with `.set_model_params(seed=)` or passed in a request's `kwargs`.
 * `ChatCloudflare()` no longer errors when a response is just a number. (#454)
-* Streaming responses merged through `merge_dicts()` (`ChatOllama()`, `ChatGroq()`, `ChatDeepSeek()`, `ChatOpenRouter()`, `ChatDatabricks()`, `ChatGoogle()`, and `ChatOpenAICompletions()`) no longer drop a chunk's text when it exactly repeats everything streamed so far, for example a response that starts with two separate `"\n"` chunks. Equal values were skipped outright, which also skipped recursing into an equal dict or list even though it could hold a new, different value deeper inside; dicts/lists now always recurse, and a text/argument delta concatenates even when it repeats what came before. Chunk-identifying fields that providers resend unchanged on every chunk (`id`, `object`, `model`, `role`, `finish_reason`, ...) are left as a single copy rather than duplicated. (#435)
+* Streaming from `ChatOllama()`, `ChatGroq()`, `ChatDeepSeek()`, `ChatOpenRouter()`, `ChatDatabricks()`, `ChatGoogle()`, and `ChatOpenAICompletions()` no longer drops text when a chunk exactly repeats everything streamed so far (for example, a response that starts with two `"\n"` chunks). (#435)
 
 ## [0.23.0] - 2026-09-04
 
