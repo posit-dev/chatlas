@@ -328,3 +328,60 @@ async def test_parallel_chat_structured_stop_mode_raises_on_schema_mismatch(
         await parallel_chat_structured(
             chat, ["p1"], Person, max_active=1, on_error="stop"
         )
+
+
+@pytest.mark.asyncio
+async def test_parallel_chat_structured_malformed_json_does_not_block_others(
+    monkeypatch,
+):
+    """Malformed JSON from the provider (e.g. orjson.loads() raising inside
+    a provider's turn construction) is a per-prompt data problem, not a
+    request failure, so it shouldn't stop later prompts under the default
+    on_error="return"."""
+    import json
+
+    _patch_submit_turns_async(
+        monkeypatch,
+        [json.JSONDecodeError("bad json", "{", 0), _ok_turn(), _ok_turn()],
+    )
+
+    chat = ChatOpenAI(api_key="fake-key")
+    results = await parallel_chat_structured(
+        chat,
+        ["p1", "p2", "p3"],
+        Person,
+        max_active=1,
+        on_error="return",
+    )
+
+    assert len(results) == 3
+    assert isinstance(results[0], Exception)
+    assert isinstance(results[1], StructuredChatResult)
+    assert isinstance(results[2], StructuredChatResult)
+
+
+@pytest.mark.asyncio
+async def test_parallel_chat_structured_stop_mode_halts_new_submissions(monkeypatch):
+    """Under on_error="stop", a truncated response should stop new
+    submissions immediately -- not just raise at the end after every other
+    prompt has already been submitted (and billed)."""
+    from chatlas._chat import Chat
+    from chatlas._turn import IncompleteResponseError
+
+    call_count = 0
+
+    async def fake_submit_turns_async(self, user_turn, *args, **kwargs):
+        nonlocal call_count
+        call_count += 1
+        raise IncompleteResponseError("Response was truncated.")
+        yield  # pragma: no cover - makes this an async generator
+
+    monkeypatch.setattr(Chat, "_submit_turns_async", fake_submit_turns_async)
+
+    chat = ChatOpenAI(api_key="fake-key")
+    with pytest.raises(IncompleteResponseError):
+        await parallel_chat_structured(
+            chat, ["p1", "p2", "p3"], Person, max_active=1, on_error="stop"
+        )
+
+    assert call_count == 1

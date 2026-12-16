@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import json
 import time
 from dataclasses import dataclass
 from typing import (
@@ -451,15 +452,18 @@ async def parallel_chat_structured(
         kwargs=kwargs,
     )
 
-    results = [structured_chat_result(x, data_model) for x in chats]
-
     # Request failures already raised inside _parallel_chat_impl() when
-    # on_error == "stop"; a structured-extraction failure only becomes
-    # visible once its chat has completed, so it's checked here instead.
-    if on_error == "stop":
-        for result in results:
-            if isinstance(result, Exception):
-                raise result
+    # on_error == "stop"; a structured-extraction failure (e.g. a schema
+    # mismatch) only becomes visible once its chat has completed, so it's
+    # checked here instead -- one result at a time, so "stop" raises on the
+    # first bad one instead of running every remaining response (including
+    # any side-effecting `data_model` validators) through extraction first.
+    results: list[StructuredChatResult[BaseModelT, ChatT] | Exception | None] = []
+    for x in chats:
+        result = structured_chat_result(x, data_model)
+        if on_error == "stop" and isinstance(result, Exception):
+            raise result
+        results.append(result)
 
     return results
 
@@ -569,12 +573,17 @@ async def _parallel_chat_impl(
                 async for _ in response:
                     pass
 
-            except IncompleteResponseError as e:
+            except (IncompleteResponseError, json.JSONDecodeError) as e:
                 # The request succeeded; the response just couldn't be used
-                # for structured extraction (e.g. it was truncated). That's
-                # a per-prompt data problem, not a request failure, so it
-                # shouldn't stop other prompts from being submitted.
+                # for structured extraction (e.g. it was truncated, or its
+                # JSON was malformed). That's a per-prompt data problem, not
+                # a request failure, so under "return"/"continue" it
+                # shouldn't stop other prompts from being submitted. Under
+                # "stop" the user asked to halt at the first sign of
+                # trouble, so it's still treated like any other error there.
                 conv.error = e
+                if error_controller.on_error_mode == "stop":
+                    error_controller.record_error(e)
             except Exception as e:
                 conv.error = e
                 error_controller.record_error(e)
