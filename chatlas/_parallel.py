@@ -25,7 +25,7 @@ from ._chat import Chat
 from ._content import ContentToolRequest, ContentToolResult, ToolInfo
 from ._progress import ProgressTracker
 from ._stream_controller import StreamController
-from ._turn import user_turn
+from ._turn import check_finish_reason, user_turn
 
 if TYPE_CHECKING:
     from ._batch_job import ContentT
@@ -391,9 +391,11 @@ async def parallel_chat_structured(
     -------
     A list with one element for each prompt. Each element is either a
     `~chatlas.types.StructuredChatResult` (if successful), `None` (if the
-    request wasn't submitted), or an error object (if it failed). Note that the
-    `StructuredChatResult` contains both the extracted data (for convenience)
-    and the full Chat object (for completeness).
+    request wasn't submitted), or an error object (if the request failed, or
+    if the response arrived but structured data couldn't be extracted from
+    it, e.g. because it was truncated or didn't match `data_model`). Note
+    that the `StructuredChatResult` contains both the extracted data (for
+    convenience) and the full Chat object (for completeness).
 
     Examples
     --------
@@ -445,18 +447,37 @@ async def parallel_chat_structured(
         kwargs=kwargs,
     )
 
-    results: list[StructuredChatResult[BaseModelT, ChatT] | Exception | None] = []
-    for x in chats:
-        if not isinstance(x, Chat):
-            results.append(x)
-        else:
-            turn = x.get_last_turn(role="assistant")
-            assert turn is not None
-            dat = Chat._extract_turn_json(turn)
-            d = data_model.model_validate(dat)
-            results.append(StructuredChatResult(data=d, chat=x))
+    return [structured_chat_result(x, data_model) for x in chats]
 
-    return results
+
+def structured_chat_result(
+    x: ChatT | Exception | None,
+    data_model: type[BaseModelT],
+) -> StructuredChatResult[BaseModelT, ChatT] | Exception | None:
+    """
+    Convert a completed chat into its extracted structured data.
+
+    A request failure (`x` is an `Exception`) or a request that was never
+    submitted (`x` is `None`) passes straight through. Otherwise, the turn's
+    finish reason is checked before extraction, since a truncated response
+    can still parse as valid (but incomplete) JSON -- e.g. an empty array
+    that's indistinguishable from a legitimate empty result -- and the
+    finish reason is what explains that. Any failure (an incomplete
+    response, missing JSON content, or data that doesn't match
+    `data_model`) is returned as an exception rather than raised, so one bad
+    response doesn't take down the whole batch.
+    """
+    if not isinstance(x, Chat):
+        return x
+
+    turn = x.get_last_turn(role="assistant")
+    assert turn is not None
+    try:
+        check_finish_reason(turn.finish_reason, "error")
+        dat = Chat._extract_turn_json(turn)
+        return StructuredChatResult(data=data_model.model_validate(dat), chat=x)
+    except Exception as e:
+        return e
 
 
 async def _parallel_chat_impl(

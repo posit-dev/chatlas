@@ -10,6 +10,7 @@ significant cost savings (up to 50% less than regular requests).
 from __future__ import annotations
 
 import copy
+import warnings
 from pathlib import Path
 from typing import TypeVar, Union
 
@@ -17,6 +18,7 @@ from pydantic import BaseModel
 
 from ._batch_job import BatchJob, ContentT
 from ._chat import Chat
+from ._turn import AssistantTurn, check_finish_reason
 
 ChatT = TypeVar("ChatT", bound=Chat)
 BaseModelT = TypeVar("BaseModelT", bound=BaseModel)
@@ -172,24 +174,50 @@ def batch_chat_structured(
 
     Return
     ------
-    List of structured data objects (or None for failed requests), or None if
+    List of structured data objects (or None for a failed request, or one
+    whose response couldn't be converted to `data_model`), or None if
     wait=False and incomplete.
     """
     job = BatchJob(chat, prompts, path, data_model=data_model, wait=wait)
     if job.step_until_done() is None:
         return None
 
-    res: list[BaseModelT | None] = []
     assistant_turns = job.result_turns()
-    for turn in assistant_turns:
-        if turn is None:
-            res.append(None)
-        else:
-            json = chat._extract_turn_json(turn)
-            model = data_model.model_validate(json)
-            res.append(model)
+    return [
+        structured_result_from_turn(turn, data_model, index=i)
+        for i, turn in enumerate(assistant_turns)
+    ]
 
-    return res
+
+def structured_result_from_turn(
+    turn: AssistantTurn | None,
+    data_model: type[BaseModelT],
+    *,
+    index: int,
+) -> BaseModelT | None:
+    """
+    Convert a batch turn into its extracted structured data.
+
+    A missing turn (the request failed or was never performed) passes
+    through as `None`. Otherwise, the turn's finish reason is checked before
+    extraction, since a truncated response can still parse as valid (but
+    incomplete) JSON -- e.g. an empty array that's indistinguishable from a
+    legitimate empty result -- and the finish reason is what explains that.
+    Any failure (an incomplete response, missing JSON content, or data that
+    doesn't match `data_model`) is warned about and recorded as `None`,
+    mirroring how a failed request is already represented, so one bad
+    response doesn't take down the whole batch.
+    """
+    if turn is None:
+        return None
+
+    try:
+        check_finish_reason(turn.finish_reason, "error")
+        json = Chat._extract_turn_json(turn)
+        return data_model.model_validate(json)
+    except Exception as e:
+        warnings.warn(f"Failed to extract structured data for prompt {index}: {e}")
+        return None
 
 
 def batch_chat_completed(

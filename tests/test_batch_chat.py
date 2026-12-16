@@ -22,11 +22,12 @@ from chatlas._batch_chat import (
     batch_chat_completed,
     batch_chat_structured,
     batch_chat_text,
+    structured_result_from_turn,
 )
 from chatlas._model import Model
 from chatlas._provider import BatchStatus
 from chatlas._turn import Turn
-from chatlas.types import ContentImageInline
+from chatlas.types import ContentImageInline, ContentJson, ContentText
 from pydantic import BaseModel
 
 from .conftest import VCR_MATCH_ON_WITHOUT_BODY, make_vcr_config
@@ -445,3 +446,79 @@ def test_batch_chat_returns_none_when_incomplete():
             chat, prompts, temp_file.name, CountryCapital, wait=False
         )
         assert result_structured is None
+
+
+class Person(BaseModel):
+    name: str
+    age: int
+
+
+def test_structured_result_from_turn_passes_through_missing_turn():
+    """A turn that's None (request failed, or never performed) stays None,
+    matching how `batch_chat_structured()` already represents that case."""
+    assert structured_result_from_turn(None, Person, index=0) is None
+
+
+def test_structured_result_from_turn_extracts_valid_data():
+    turn = AssistantTurn(
+        [ContentJson(value={"name": "Alex", "age": 42})],
+        finish_reason="success",
+    )
+
+    result = structured_result_from_turn(turn, Person, index=0)
+
+    assert result == Person(name="Alex", age=42)
+
+
+def test_structured_result_from_turn_records_missing_json_as_none(recwarn):
+    """A response with no JSON content (e.g. a prose refusal) doesn't crash
+    the whole batch; it's recorded as None for that one prompt, with a
+    warning explaining why."""
+    turn = AssistantTurn(
+        [ContentText(text="I'm sorry, I can't do that.")],
+        finish_reason="success",
+    )
+
+    result = structured_result_from_turn(turn, Person, index=2)
+
+    assert result is None
+    assert any("Data extraction failed" in str(w.message) for w in recwarn.list)
+    assert any("prompt 2" in str(w.message) for w in recwarn.list)
+
+
+def test_structured_result_from_turn_records_schema_mismatch_as_none(recwarn):
+    turn = AssistantTurn(
+        [ContentJson(value={"name": "Alex"})],  # missing required `age`
+        finish_reason="success",
+    )
+
+    result = structured_result_from_turn(turn, Person, index=0)
+
+    assert result is None
+    assert len(recwarn.list) == 1
+
+
+def test_structured_result_from_turn_prefers_finish_reason_over_parse_error(recwarn):
+    """A finish reason explaining the truncation is more useful than a
+    generic parse error, so it takes precedence."""
+    turn = AssistantTurn(
+        [ContentJson(value={"name": "Alex", "age": 42})],
+        finish_reason="max_tokens",
+    )
+
+    result = structured_result_from_turn(turn, Person, index=0)
+
+    assert result is None
+    assert any("max_tokens" in str(w.message) for w in recwarn.list)
+
+
+def test_structured_result_from_turn_leaves_healthy_finish_reasons_alone():
+    for finish_reason in ["success", "tool_use", "stop_sequence", None]:
+        turn = AssistantTurn(
+            [ContentJson(value={"name": "Alex", "age": 42})],
+            finish_reason=finish_reason,
+        )
+
+        result = structured_result_from_turn(turn, Person, index=0)
+
+        assert result == Person(name="Alex", age=42)
