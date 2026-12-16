@@ -202,21 +202,21 @@ def test_can_retrieve_and_log_tokens():
     tokens_reset()
 
     provider = OpenAIProvider(api_key="fake_key", model="gpt-4.1")
-    tokens_log(provider, (10, 50, 0))
-    tokens_log(provider, (0, 10, 0))
+    tokens_log(provider, (10, 50, 0), 0.5)
+    tokens_log(provider, (0, 10, 0), 0.25)
     usage = token_usage()
     assert usage is not None
     assert len(usage) == 1
     assert usage[0]["name"] == "OpenAI"
     assert usage[0]["input"] == 10
     assert usage[0]["output"] == 60
-    assert usage[0]["cost"] is not None
+    assert usage[0]["cost"] == 0.75
 
     provider2 = OpenAIAzureProvider(
         api_key="fake_key", endpoint="foo", deployment_id="test", api_version="bar"
     )
 
-    tokens_log(provider2, (5, 25, 0))
+    tokens_log(provider2, (5, 25, 0), None)
     usage = token_usage()
     assert usage is not None
     assert len(usage) == 2
@@ -314,22 +314,17 @@ def test_get_token_cost_with_variants():
     assert batches_cost < baseline_cost < priority_cost
 
 
-def test_tokens_log_with_variant():
-    """Test that tokens_log accepts variant parameter."""
+def test_tokens_log_keeps_cost_when_a_later_turn_has_none():
     tokens_reset()
 
     provider = OpenAIProvider(api_key="fake_key", model="gpt-4o")
-
-    # Log tokens with variant
-    tokens_log(provider, (100, 50, 0), variant="batches")
+    tokens_log(provider, (100, 50, 0), 0.5)
+    tokens_log(provider, (10, 5, 0), None)
 
     usage = token_usage()
     assert usage is not None
-    assert len(usage) == 1
-    assert usage[0]["input"] == 100
-    assert usage[0]["output"] == 50
-    # Cost should be calculated using batches pricing
-    assert usage[0]["cost"] is not None
+    assert usage[0]["input"] == 110
+    assert usage[0]["cost"] == 0.5
 
     tokens_reset()
 

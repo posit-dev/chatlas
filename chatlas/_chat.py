@@ -3874,7 +3874,7 @@ def finalize_assistant_turn(provider: Provider, turn: Turn) -> AssistantTurn:
     if turn.cost is None and turn.completion:
         turn.cost = provider.value_cost(turn.completion, turn.tokens)
     if turn.tokens is not None:
-        tokens_log(provider, turn.tokens)
+        tokens_log(provider, turn.tokens, turn.cost)
     return turn
 
 

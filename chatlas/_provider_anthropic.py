@@ -730,18 +730,10 @@ class AnthropicProvider(
 
     def value_tokens(self, completion):
         usage = completion.usage
-        input_tokens = completion.usage.input_tokens
-
-        # Account for cache writes by adjusting input tokens
-        # Cache writes cost 125% for 5m and 200% for 1h
-        # https://docs.claude.com/en/docs/build-with-claude/prompt-caching
-        cache_input = usage.cache_creation_input_tokens or 0
-        cache_mult = 2.0 if self._cache == "1h" else 1.25
-
         return (
-            input_tokens + int(cache_input * cache_mult),
-            completion.usage.output_tokens,
-            usage.cache_read_input_tokens if usage.cache_read_input_tokens else 0,
+            usage.input_tokens + (usage.cache_creation_input_tokens or 0),
+            usage.output_tokens,
+            usage.cache_read_input_tokens or 0,
         )
 
     def value_cost(
@@ -760,8 +752,20 @@ class AnthropicProvider(
         if tokens is None:
             return None
 
-        model = serving_model(completion) if completion is not None else self.model
-        return get_token_cost(self.name, model, tokens)
+        if completion is None:
+            return get_token_cost(self.name, self.model, tokens)
+
+        # Cache writes are billed at 125% of the input rate (5m TTL) or 200%
+        # (1h TTL), but `tokens` counts them at 100%.
+        # https://docs.claude.com/en/docs/build-with-claude/prompt-caching
+        cache_write = completion.usage.cache_creation_input_tokens or 0
+        premium = 1.0 if self._cache == "1h" else 0.25
+        input_tokens, output_tokens, cached_tokens = tokens
+        return get_token_cost(
+            self.name,
+            serving_model(completion),
+            (input_tokens + int(cache_write * premium), output_tokens, cached_tokens),
+        )
 
     def token_count(
         self,
