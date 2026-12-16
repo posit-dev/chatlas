@@ -10,23 +10,23 @@ import openai.auth._workload
 
 
 class ChatAzureClientArgs(TypedDict, total=False):
-    azure_endpoint: Optional[str]
-    azure_deployment: Optional[str]
-    api_version: Optional[str]
+    azure_endpoint: str | None
+    azure_deployment: str | None
+    api_version: str | None
     api_key: Union[str, Callable[[], Awaitable[str]], None]
-    admin_api_key: Optional[str]
-    workload_identity: Union[
-        openai.auth._workload.WorkloadIdentity,
-        openai.auth._workload.X509WorkloadIdentity,
-        None,
-    ]
-    azure_ad_token: Optional[str]
-    organization: Optional[str]
-    project: Optional[str]
-    webhook_secret: Optional[str]
-    base_url: Optional[str]
-    websocket_base_url: Union[str, httpx2.URL, None]
-    timeout: Union[float, openai.Timeout, None, openai.NotGiven]
+    admin_api_key: str | None
+    workload_identity: (
+        openai.auth._workload.WorkloadIdentity
+        | openai.auth._workload.X509WorkloadIdentity
+        | None
+    )
+    azure_ad_token: str | None
+    organization: str | None
+    project: str | None
+    webhook_secret: str | None
+    base_url: str | None
+    websocket_base_url: str | httpx2.URL | None
+    timeout: float | openai.Timeout | None | openai.NotGiven
     max_retries: int
     on_retry: Optional[Callable[[openai.RetryEvent], Optional[Awaitable[None]]]]
     on_call_finished: Optional[
@@ -34,6 +34,6 @@ class ChatAzureClientArgs(TypedDict, total=False):
     ]
     default_headers: Optional[Mapping[str, str]]
     default_query: Optional[Mapping[str, object]]
-    http_client: Optional[httpx2.AsyncClient]
+    http_client: httpx2.Client | httpx2.AsyncClient | None
     _strict_response_validation: bool
     _enforce_credentials: bool

@@ -91,9 +91,9 @@ class SubmitInputArgs(TypedDict, total=False):
         anthropic.types.diagnostics_param.DiagnosticsParam, None, anthropic.Omit
     ]
     inference_geo: Union[str, None, anthropic.Omit]
-    output_config: Union[
-        anthropic.types.output_config_param.OutputConfigParam, anthropic.Omit
-    ]
+    output_config: (
+        anthropic.types.output_config_param.OutputConfigParam | anthropic.Omit
+    )
     service_tier: Union[Literal["auto", "standard_only"], anthropic.Omit]
     speed: Union[Literal["standard", "fast"], None, anthropic.Omit]
     stop_sequences: Union[Sequence[str], anthropic.Omit]
@@ -144,9 +144,9 @@ class SubmitInputArgs(TypedDict, total=False):
         ],
         anthropic.Omit,
     ]
-    user_profile_id: Union[str, anthropic.Omit]
-    workspace_id: Union[str, anthropic.Omit]
+    user_profile_id: str | anthropic.Omit
+    workspace_id: str | anthropic.Omit
     extra_headers: Optional[Mapping[str, Union[str, anthropic.Omit]]]
     extra_query: Optional[Mapping[str, object]]
-    extra_body: Optional[object]
-    timeout: Union[float, anthropic.Timeout, None, anthropic.NotGiven]
+    extra_body: object | None
+    timeout: float | anthropic.Timeout | None | anthropic.NotGiven

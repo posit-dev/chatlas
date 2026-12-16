@@ -23,23 +23,23 @@ import httpx2
 
 
 class ChatClientArgs(TypedDict, total=False):
-    api_key: Optional[str]
-    auth_token: Optional[str]
-    credentials: Union[
-        anthropic.lib.credentials._types.AccessTokenProvider,
-        anthropic.lib.credentials._types.AsyncAccessTokenProvider,
-        None,
-    ]
+    api_key: str | None
+    auth_token: str | None
+    credentials: (
+        anthropic.lib.credentials._types.AccessTokenProvider
+        | anthropic.lib.credentials._types.AsyncAccessTokenProvider
+        | None
+    )
     config: Optional[Mapping[str, Any]]
-    profile: Optional[str]
-    webhook_key: Optional[str]
-    base_url: Union[str, httpx2.URL, None]
-    timeout: Union[float, anthropic.Timeout, None, anthropic.NotGiven]
+    profile: str | None
+    webhook_key: str | None
+    base_url: str | httpx2.URL | None
+    timeout: float | anthropic.Timeout | None | anthropic.NotGiven
     max_retries: int
     default_headers: Optional[Mapping[str, str]]
     default_query: Optional[Mapping[str, object]]
     open_telemetry: Union[anthropic.OpenTelemetryOptions, Literal[False], None]
-    http_client: Optional[httpx2.AsyncClient]
+    http_client: httpx2.AsyncClient | None
     middleware: Optional[
         Sequence[
             Union[
@@ -67,6 +67,6 @@ class ChatClientArgs(TypedDict, total=False):
         ]
     ]
     _strict_response_validation: bool
-    _token_cache: Union[
-        anthropic.lib.credentials._cache.TokenCache, None, anthropic.NotGiven
-    ]
+    _token_cache: (
+        anthropic.lib.credentials._cache.TokenCache | None | anthropic.NotGiven
+    )
