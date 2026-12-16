@@ -3,6 +3,7 @@ from chatlas._content import (
     ContentCitation,
     ContentJson,
     ContentText,
+    ContentThinking,
     ContentToolRequest,
     ContentToolRequestSearch,
     ContentToolResponseSearch,
@@ -144,4 +145,27 @@ def test_process_content_text_mode_does_not_yield_citation():
     acc = _acc()
     cit = ContentCitation(source=WebSource(url="https://a.com"))
     out = list(acc.process_content(cit, None, "text", lambda x: None))
+    assert out == []
+
+
+def test_process_content_emits_and_yields_complete_thinking_block():
+    # A redacted_thinking block arrives whole (no deltas), so stream_content
+    # returns a complete ContentThinking rather than a ContentThinkingDelta.
+    # It must still reach the live display and (in "all" mode) the caller --
+    # `display_text()` returns "" for it, which is falsy, so this isn't just
+    # the plain-text fallback path.
+    acc = _acc()
+    thinking = ContentThinking(thinking="", extra={"data": "encrypted"})
+    emitted = []
+    out = list(acc.process_content(thinking, "", "all", emitted.append))
+    assert emitted == [thinking]
+    assert out == [thinking]
+
+
+def test_process_content_text_mode_still_emits_complete_thinking_block():
+    acc = _acc()
+    thinking = ContentThinking(thinking="", extra={"data": "encrypted"})
+    emitted = []
+    out = list(acc.process_content(thinking, "", "text", emitted.append))
+    assert emitted == [thinking]
     assert out == []

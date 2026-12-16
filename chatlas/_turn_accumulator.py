@@ -5,6 +5,7 @@ from typing import Callable, Literal, Sequence
 from ._content import (
     PROVIDER_ANNOTATION_TYPES,
     Content,
+    ContentThinking,
     ContentThinkingDelta,
 )
 from ._stream_controller import StreamController
@@ -66,8 +67,12 @@ class TurnAccumulator:
 
         # Reasoning goes to the display as the content object itself: the display
         # needs the `phase` to know where the block starts and ends, and each
-        # backend renders reasoning differently from ordinary text.
-        if isinstance(content, ContentThinkingDelta):
+        # backend renders reasoning differently from ordinary text. A complete
+        # `ContentThinking` (e.g. Anthropic's redacted_thinking, which arrives
+        # whole with no deltas) goes through the same path: `display_text()`
+        # returns its `thinking`, which is empty and therefore falsy, so it
+        # would otherwise fall through unemitted.
+        if isinstance(content, (ContentThinkingDelta, ContentThinking)):
             emit(content)
             if content_mode == "all":
                 items.append(content)
