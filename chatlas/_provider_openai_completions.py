@@ -205,9 +205,7 @@ class OpenAICompletionsProvider(
         "The Chat Completions API has no concept of provider-run tools."
     )
 
-    # `_chat_perform_args()` below drops `tools` from the request once
-    # `data_model` is set, since the API rejects `tools` alongside
-    # `response_format`.
+    # The API rejects `tools` alongside `response_format`.
     drops_tools_with_data_model = True
 
     def __init__(
@@ -309,7 +307,7 @@ class OpenAICompletionsProvider(
             }
             # Apparently OpenAI gets confused if you include
             # both response_format and tools
-            if "tools" in kwargs_full:
+            if self.drops_tools_with_data_model and "tools" in kwargs_full:
                 del kwargs_full["tools"]
 
         if stream and "stream_options" not in kwargs_full:
@@ -393,6 +391,12 @@ class OpenAICompletionsProvider(
         if details is None:
             return None
         return getattr(details, "reasoning_tokens", None)
+
+    def value_reasoning_level(self, kwargs):
+        # The Completions API takes the level as-is (e.g. `ChatOllama()` passes
+        # its `reasoning_effort` straight through), so there's nothing to invert.
+        effort = kwargs.get("reasoning_effort")
+        return effort if isinstance(effort, str) else None
 
     @staticmethod
     def _usage_and_x_groq_usage(

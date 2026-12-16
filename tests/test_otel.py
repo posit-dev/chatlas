@@ -11,6 +11,7 @@ pytest.importorskip("opentelemetry.sdk")
 
 from chatlas import (
     ChatAnthropic,
+    ChatAzureOpenAI,
     ChatGoogle,
     ChatOpenAI,
     ChatOpenAICompletions,
@@ -1013,6 +1014,68 @@ def test_reasoning_level_recorded_from_kwargs(otel_setup: InMemorySpanExporter):
     chat_span = _finished_span(otel_setup, "chat ")
     attrs = chat_span.attributes or {}
     assert attrs.get("gen_ai.request.reasoning.level") == "low"
+
+
+@pytest.mark.parametrize(
+    "make_chat",
+    [
+        pytest.param(
+            lambda reasoning: ChatOpenAI(model="gpt-5-mini", reasoning=reasoning),
+            id="openai",
+        ),
+        pytest.param(
+            lambda reasoning: ChatAzureOpenAI(
+                endpoint="https://example.openai.azure.com",
+                deployment_id="gpt-5-mini",
+                api_version="2025-04-01-preview",
+                reasoning=reasoning,
+            ),
+            id="azure",
+        ),
+        pytest.param(
+            lambda reasoning: ChatAnthropic(
+                model="claude-sonnet-4-5", reasoning=reasoning
+            ),
+            id="anthropic",
+        ),
+        pytest.param(
+            lambda reasoning: ChatGoogle(model="gemini-3-flash", reasoning=reasoning),
+            id="google",
+        ),
+    ],
+)
+def test_reasoning_level_round_trips(make_chat: Any):
+    # Each provider translates `reasoning=` into its own request arguments;
+    # `value_reasoning_level()` must read the level back out of them, so a
+    # change to one direction that isn't mirrored in the other fails here.
+    chat = make_chat("high")
+    kwargs = chat._collect_all_kwargs(None)
+    assert chat.provider.value_reasoning_level(kwargs) == "high"
+
+
+def test_reasoning_level_absent_without_reasoning():
+    for chat in (
+        ChatOpenAI(model="gpt-5-mini"),
+        ChatAnthropic(model="claude-sonnet-4-5"),
+        ChatGoogle(model="gemini-3-flash"),
+        ChatOpenAICompletions(model="gpt-4o-mini"),
+    ):
+        kwargs = chat._collect_all_kwargs(None)
+        assert chat.provider.value_reasoning_level(kwargs) is None
+
+
+def test_reasoning_level_read_from_completions_reasoning_effort():
+    # The Completions API takes the level natively (e.g. `ChatOllama()` passes
+    # `reasoning_effort` straight through), so there's no translation to invert.
+    chat = ChatOpenAICompletions(model="gpt-4o-mini")
+    kwargs = chat._collect_all_kwargs({"reasoning_effort": "high"})
+    assert chat.provider.value_reasoning_level(kwargs) == "high"
+
+
+def test_reasoning_token_budget_is_not_a_level():
+    chat = ChatAnthropic(model="claude-sonnet-4-5", reasoning=2048)
+    kwargs = chat._collect_all_kwargs(None)
+    assert chat.provider.value_reasoning_level(kwargs) is None
 
 
 def test_output_type_and_tool_definitions_with_data_model(

@@ -156,9 +156,10 @@ class Provider(
     """
     Whether this provider omits registered tools from the request when
     `data_model` is set (e.g. because its structured-output mechanism can't be
-    combined with tool definitions). Most providers send both; telemetry
-    (`otel_tool_definitions()`) consults this so a span doesn't claim tools
-    were sent that the request actually dropped.
+    combined with tool definitions). Most providers send both. A provider that
+    sets this should also consult it when building the request, so the
+    request and telemetry (`otel_tool_definitions()`, which uses it to avoid
+    claiming tools were sent) can't disagree.
     """
 
     def __init__(self, *, name: str, model: str, base_url: str | None = None):
@@ -403,6 +404,19 @@ class Provider(
         Number of reasoning tokens in the completion, or None if the provider
         does not report them separately. Used for the
         `gen_ai.usage.reasoning.output_tokens` span attribute and usage counter.
+        """
+        return None
+
+    def value_reasoning_level(self, kwargs: SubmitInputArgsT) -> str | None:
+        """
+        The reasoning level (e.g. "low", "high") requested by `kwargs`, the
+        request arguments about to be sent, or None if no level was requested.
+        Used for the `gen_ai.request.reasoning.level` span attribute.
+
+        This reads back what the `Chat*()` constructor's `reasoning` argument
+        was translated into, so implement it next to that translation, and
+        cover the pair with a round-trip test (see `test_otel.py`): a token
+        budget or SDK-specific config shape isn't a level, and reads as None.
         """
         return None
 

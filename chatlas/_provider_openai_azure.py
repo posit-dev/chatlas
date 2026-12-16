@@ -7,7 +7,7 @@ from openai.types.chat import ChatCompletion
 
 from ._chat import Chat
 from ._provider import no_file_management
-from ._provider_openai import OpenAIProvider
+from ._provider_openai import OpenAIProvider, reasoning_kwargs
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._provider_openai_generic import create_openai_client
 from ._utils import MISSING, MISSING_TYPE, is_testing, split_http_client_kwargs
@@ -106,9 +106,7 @@ def ChatAzureOpenAI(
     kwargs_chat: "ResponsesSubmitInputArgs" = {}
 
     if reasoning is not None:
-        if isinstance(reasoning, str):
-            reasoning = {"effort": reasoning, "summary": "auto"}
-        kwargs_chat["reasoning"] = reasoning
+        kwargs_chat.update(reasoning_kwargs(reasoning))
 
     if service_tier is not None:
         kwargs_chat["service_tier"] = service_tier

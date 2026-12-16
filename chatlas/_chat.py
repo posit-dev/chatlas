@@ -3043,7 +3043,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             all_kwargs = self._collect_all_kwargs(kwargs)
 
             for span in (chat_span, _otel_parent):
-                record_request_params(span, self._standard_model_params, all_kwargs)
+                record_request_params(
+                    span, self.provider, self._standard_model_params, all_kwargs
+                )
 
             if stream:
                 # Activate the chat span only around the bounded provider calls
@@ -3280,7 +3282,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             all_kwargs = self._collect_all_kwargs(kwargs)
 
             for span in (chat_span, _otel_parent):
-                record_request_params(span, self._standard_model_params, all_kwargs)
+                record_request_params(
+                    span, self.provider, self._standard_model_params, all_kwargs
+                )
 
             if stream:
                 # Activate the chat span only around the bounded provider calls

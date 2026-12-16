@@ -17,7 +17,7 @@ from ._turn import AssistantTurn, SystemTurn, UserTurn
 if TYPE_CHECKING:
     from opentelemetry.trace import Span
 
-    from ._provider import Provider, StandardModelParams
+    from ._provider import Provider, StandardModelParams, SubmitInputArgsT
     from ._turn import Turn
 
 
@@ -396,19 +396,22 @@ def record_chat_ttft_attr(span: Span, start: float) -> None:
 # everything in `params` was (or will be) sent.
 def record_request_params(
     span: Optional[Span],
+    provider: Provider[Any, Any, Any, SubmitInputArgsT],
     params: StandardModelParams,
-    kwargs: Optional[Mapping[str, Any]],
+    kwargs: SubmitInputArgsT,
 ) -> None:
     if span is None or not span.is_recording():
         return
-    for name, value in otel_request_attributes(params, kwargs).items():
+    for name, value in otel_request_attributes(provider, params, kwargs).items():
         span.set_attribute(name, value)
 
 
-# Map the standard model params onto the `gen_ai.request.*` span attributes.
+# Map the standard model params, plus the reasoning level the provider reads
+# from the request arguments, onto the `gen_ai.request.*` span attributes.
 def otel_request_attributes(
+    provider: Provider[Any, Any, Any, SubmitInputArgsT],
     params: StandardModelParams,
-    kwargs: Optional[Mapping[str, Any]],
+    kwargs: SubmitInputArgsT,
 ) -> dict[str, Any]:
     return _clean_attributes(
         {
@@ -420,37 +423,22 @@ def otel_request_attributes(
             "gen_ai.request.seed": params.get("seed"),
             "gen_ai.request.max_tokens": params.get("max_tokens"),
             "gen_ai.request.stop_sequences": params.get("stop_sequences"),
-            "gen_ai.request.reasoning.level": _reasoning_level(kwargs),
+            "gen_ai.request.reasoning.level": _safe_value_reasoning_level(
+                provider, kwargs
+            ),
         }
     )
 
 
-def _reasoning_level(kwargs: Optional[Mapping[str, Any]]) -> Optional[str]:
-    # Reasoning effort isn't a standard chatlas param; each provider threads it
-    # through its own kwargs shape. Best-effort across the known ones
-    # (OpenAI's `reasoning={"effort": ...}`, Anthropic's
-    # `output_config={"effort": ...}`, the completions API's `reasoning_effort`,
-    # Google's `config={"thinking_config": {"thinking_level": ...}}`).
-    if not kwargs:
+def _safe_value_reasoning_level(
+    provider: Provider[Any, Any, Any, SubmitInputArgsT], kwargs: SubmitInputArgsT
+) -> Optional[str]:
+    # Telemetry must never break the chat: request arguments the user passed
+    # directly may not have the shape the provider expects.
+    try:
+        return provider.value_reasoning_level(kwargs)
+    except Exception:
         return None
-    for key in ("reasoning", "output_config"):
-        value = kwargs.get(key)
-        if isinstance(value, Mapping):
-            effort = value.get("effort")
-            if isinstance(effort, str):
-                return effort
-    config = kwargs.get("config")
-    if isinstance(config, Mapping):
-        thinking = config.get("thinking_config")
-        if isinstance(thinking, Mapping):
-            level = thinking.get("thinking_level")
-            if level is not None:
-                # google-genai's ThinkingLevel enum (e.g. ThinkingLevel.LOW)
-                value = getattr(level, "value", level)
-                if isinstance(value, str):
-                    return value.lower()
-    effort = kwargs.get("reasoning_effort")
-    return effort if isinstance(effort, str) else None
 
 
 # Records the token usage histograms and counters, and the usage/response
