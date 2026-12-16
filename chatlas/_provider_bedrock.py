@@ -164,14 +164,14 @@ def ChatBedrock(
     if model is None:
         model = log_model_default(DEFAULT_MODEL)
 
-    api = api or bedrock_api_for_model(model)
+    region = bedrock_region(aws_profile, aws_region)
+    api = api or bedrock_api_for_model(model, region)
     if api not in ("converse", "messages", "responses"):
         raise ValueError(
             f'Invalid `api` value "{api}". '
             'Must be one of "converse", "messages", or "responses".'
         )
 
-    region = bedrock_region(aws_profile, aws_region)
     if api != "converse" and bedrock_uses_credential_chain(
         cast("Optional[OpenAIClientArgs | AnthropicClientArgs]", kwargs), aws_profile
     ):
@@ -478,19 +478,31 @@ def load_model_apis() -> dict[str, BedrockAPI]:
 MODEL_APIS = load_model_apis()
 
 
-def bedrock_api_for_model(model: Optional[str]) -> BedrockAPI:
+def bedrock_api_for_model(
+    model: Optional[str], region: Optional[str] = None
+) -> BedrockAPI:
     """
-    Which Bedrock API serves `model`.
+    Which Bedrock API serves `model` in `region`.
 
     The table only lists models Converse *can't* serve, so anything unlisted
     falls through to Converse. That keeps a data refresh from silently moving a
     working call onto a different endpoint with different quotas -- it can only
     ever turn a failure into a success -- and lets unfamiliar ids (custom ARNs,
     new inference profiles) keep working.
+
+    Some models are only servable in a subset of regions, and the table marks
+    those with a `"<region>/<model>"` key rather than a bare one (there may be
+    no bare entry at all). `region` is checked first so those are found before
+    falling back to the bare id.
     """
     if not model:
         return "converse"
-    return MODEL_APIS.get(CROSS_REGION_PREFIX.sub("", model), "converse")
+    bare = CROSS_REGION_PREFIX.sub("", model)
+    if region is not None:
+        qualified = MODEL_APIS.get(f"{region}/{bare}")
+        if qualified is not None:
+            return qualified
+    return MODEL_APIS.get(bare, "converse")
 
 
 def bedrock_strip_region_prefix(model: str) -> str:

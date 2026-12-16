@@ -6,7 +6,7 @@ from importlib import resources
 import httpx
 import httpx2
 import pytest
-from chatlas import Chat, ChatBedrock, UserTurn
+from chatlas import Chat, ChatBedrock, UserTurn, _provider_bedrock
 from chatlas._content import ContentDocument, ContentImageRemote, ContentPDF
 from chatlas._provider_bedrock import (
     bedrock_api_for_model,
@@ -74,6 +74,62 @@ class TestApiResolution:
         assert bedrock_api_for_model("us.openai.gpt-5.6-sol") == "responses"
         assert bedrock_api_for_model("eu.anthropic.claude-mythos-5") == "messages"
         assert bedrock_api_for_model("global.xai.grok-4.3") == "responses"
+
+    def test_region_qualified_entries_are_checked_before_the_bare_id(self, monkeypatch):
+        # A model can appear in the table keyed only as "<region>/<model>",
+        # with no bare-id entry at all, when it's reachable only in that
+        # region. Passing the region lets the lookup find it instead of
+        # silently falling back to Converse. Uses a synthetic table (rather
+        # than today's real entries) so this keeps testing the lookup
+        # mechanism even as future data refreshes change which models
+        # actually hit this case.
+        monkeypatch.setattr(
+            _provider_bedrock,
+            "MODEL_APIS",
+            {"us-gov-east-1/some.regional-only-model": "responses"},
+        )
+        assert (
+            bedrock_api_for_model("some.regional-only-model", region="us-gov-east-1")
+            == "responses"
+        )
+        # Without a region (or in a region/model combo that isn't in the
+        # table), there's no bare entry to fall back to, so Converse is still
+        # the safe default.
+        assert bedrock_api_for_model("some.regional-only-model") == "converse"
+        assert (
+            bedrock_api_for_model("some.regional-only-model", region="us-east-1")
+            == "converse"
+        )
+
+    def test_region_qualified_lookup_strips_the_cross_region_prefix_too(
+        self, monkeypatch
+    ):
+        monkeypatch.setattr(
+            _provider_bedrock,
+            "MODEL_APIS",
+            {"us-gov-east-1/some.regional-only-model": "responses"},
+        )
+        assert (
+            bedrock_api_for_model("us.some.regional-only-model", region="us-gov-east-1")
+            == "responses"
+        )
+
+    def test_regional_gpt_oss_resolves_to_converse(self):
+        # Regression test: the Bedrock API table used to carry a
+        # region-qualified "responses" entry for gpt-oss in a handful of
+        # non-US regions (e.g. "ap-northeast-1/openai.gpt-oss-120b"), left
+        # over from a data-refresh artifact where the region-qualified id
+        # wasn't recognized as already covered by Converse. Routing it to
+        # Responses breaks, because gpt-oss needs the "/v1" base path, not
+        # Responses' default "/openai/v1" (see
+        # test_openai_v1_path_rejects_gpt_oss_with_a_clear_error below).
+        # Converse serves gpt-oss directly, so it must stay the default
+        # regardless of region.
+        assert (
+            bedrock_api_for_model("openai.gpt-oss-120b", region="ap-northeast-1")
+            == "converse"
+        )
+        assert "ap-northeast-1/openai.gpt-oss-120b" not in BEDROCK_APIS
 
 
 class TestBaseUrl:
@@ -325,7 +381,7 @@ class TestMessagesProvider:
             "list",
             lambda: [
                 Model(
-                    id="anthropic.claude-mythos-5",
+                    id="anthropic.unpriced-test-model",
                     created=43_200,
                     object="model",
                     owned_by="AWS",
@@ -335,7 +391,7 @@ class TestMessagesProvider:
 
         assert chat.list_models() == [
             {
-                "id": "anthropic.claude-mythos-5",
+                "id": "anthropic.unpriced-test-model",
                 "owned_by": "AWS",
                 "input": None,
                 "output": None,
