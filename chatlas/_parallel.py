@@ -25,7 +25,7 @@ from ._chat import Chat
 from ._content import ContentToolRequest, ContentToolResult, ToolInfo
 from ._progress import ProgressTracker
 from ._stream_controller import StreamController
-from ._turn import check_finish_reason, user_turn
+from ._turn import IncompleteResponseError, check_finish_reason, user_turn
 
 if TYPE_CHECKING:
     from ._batch_job import ContentT
@@ -376,11 +376,15 @@ async def parallel_chat_structured(
     rpm
         Maximum number of requests per minute. Default is 500.
     on_error
-        What to do when a request fails. One of:
-          * `"return"` (the default): stop processing new requests,
-             wait for in-flight requests to finish, then return.
+        What to do when a request fails, or a response can't be converted to
+        `data_model`. One of:
+          * `"return"` (the default): stop processing new requests after a
+             request fails, wait for in-flight requests to finish, then
+             return. A response that can't be converted to `data_model`
+             doesn't stop other requests, since the request itself
+             succeeded.
           * `"continue"`: keep going, performing every request.
-          * `"stop"`: stop processing and throw an error.
+          * `"stop"`: stop processing and raise the error.
     include_tools
         Whether the model can call the chat's registered tools. Set to `False`
         if the provider doesn't support tools with structured output.
@@ -447,7 +451,17 @@ async def parallel_chat_structured(
         kwargs=kwargs,
     )
 
-    return [structured_chat_result(x, data_model) for x in chats]
+    results = [structured_chat_result(x, data_model) for x in chats]
+
+    # Request failures already raised inside _parallel_chat_impl() when
+    # on_error == "stop"; a structured-extraction failure only becomes
+    # visible once its chat has completed, so it's checked here instead.
+    if on_error == "stop":
+        for result in results:
+            if isinstance(result, Exception):
+                raise result
+
+    return results
 
 
 def structured_chat_result(
@@ -555,6 +569,12 @@ async def _parallel_chat_impl(
                 async for _ in response:
                     pass
 
+            except IncompleteResponseError as e:
+                # The request succeeded; the response just couldn't be used
+                # for structured extraction (e.g. it was truncated). That's
+                # a per-prompt data problem, not a request failure, so it
+                # shouldn't stop other prompts from being submitted.
+                conv.error = e
             except Exception as e:
                 conv.error = e
                 error_controller.record_error(e)

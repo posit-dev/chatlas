@@ -472,7 +472,7 @@ def check_finish_reason(
         return
 
     if signal == "error":
-        raise ValueError(msg)
+        raise IncompleteResponseError(msg)
     warnings.warn(msg, UserWarning, stacklevel=caller_stacklevel())
 
 
@@ -521,5 +521,21 @@ INCOMPLETE_FINISH_REASONS: dict[str, str] = {
 
 class ToolNotInvokedError(Exception):
     """Raised when a tool was requested but not invoked before chat ended."""
+
+    pass
+
+
+class IncompleteResponseError(ValueError):
+    """
+    Raised by `check_finish_reason(signal="error")` for a finish reason that
+    leaves a response incomplete.
+
+    A subclass of `ValueError` (so existing `except ValueError` handling
+    still catches it) rather than a plain one, so callers that need to treat
+    "the response is incomplete" differently from other failures -- e.g.
+    parallel and batch structured extraction, which shouldn't let a
+    truncated response for one prompt stop the rest from being submitted --
+    can do so without re-parsing the message.
+    """
 
     pass

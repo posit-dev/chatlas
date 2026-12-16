@@ -522,3 +522,29 @@ def test_structured_result_from_turn_leaves_healthy_finish_reasons_alone():
         result = structured_result_from_turn(turn, Person, index=0)
 
         assert result == Person(name="Alex", age=42)
+
+
+def test_result_turns_recovers_from_a_bad_result():
+    """A result that can't be converted into a turn (e.g. because the
+    response is truncated and the provider refuses to parse it) doesn't
+    prevent every other result in the batch from being retrieved."""
+    with tempfile.NamedTemporaryFile(suffix=".json") as temp_file:
+        chat = ChatOpenAIMockBatchSubmit()
+        job = BatchJob(chat, ["a", "b"], temp_file.name, data_model=Person, wait=False)
+        job.results = [{"bad": True}, {"x": 1}]
+
+        def flaky_batch_result_turn(result, has_data_model=False):
+            if result.get("bad"):
+                raise ValueError("boom")
+            return AssistantTurn(
+                [ContentJson(value={"name": "Alex", "age": 42})],
+                finish_reason="success",
+            )
+
+        chat.provider.batch_result_turn = flaky_batch_result_turn
+
+        with pytest.warns(UserWarning, match="boom"):
+            turns = job.result_turns()
+
+        assert turns[0] is None
+        assert isinstance(turns[1], AssistantTurn)

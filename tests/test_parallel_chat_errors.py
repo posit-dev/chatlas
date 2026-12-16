@@ -234,3 +234,97 @@ def test_structured_chat_result_leaves_healthy_finish_reasons_alone():
         result = structured_chat_result(chat, Person)
 
         assert isinstance(result, StructuredChatResult)
+
+
+def _patch_submit_turns_async(monkeypatch, responses):
+    """Replace Chat._submit_turns_async() with a fake that, per call (in
+    order), either raises the given exception or appends a valid assistant
+    turn -- so parallel_chat_structured() can be exercised without a live
+    API call."""
+    from chatlas._chat import Chat
+
+    calls = iter(responses)
+
+    async def fake_submit_turns_async(self, user_turn, *args, **kwargs):
+        response = next(calls)
+        if isinstance(response, Exception):
+            raise response
+        self._turns.extend([user_turn, response])
+        return
+        yield  # pragma: no cover - makes this an async generator
+
+    monkeypatch.setattr(Chat, "_submit_turns_async", fake_submit_turns_async)
+
+
+def _ok_turn(name: str = "Alex", age: int = 42) -> AssistantTurn:
+    return AssistantTurn(
+        [ContentJson(value={"name": name, "age": age})],
+        finish_reason="success",
+    )
+
+
+@pytest.mark.asyncio
+async def test_parallel_chat_structured_incomplete_response_does_not_block_others(
+    monkeypatch,
+):
+    """A truncated response is a per-prompt data problem, not a request
+    failure, so it shouldn't stop later prompts from being submitted under
+    the default on_error="return" (which otherwise does exactly that after
+    a genuine request failure)."""
+    from chatlas._turn import IncompleteResponseError
+
+    _patch_submit_turns_async(
+        monkeypatch,
+        [IncompleteResponseError("Response was truncated."), _ok_turn(), _ok_turn()],
+    )
+
+    chat = ChatOpenAI(api_key="fake-key")
+    results = await parallel_chat_structured(
+        chat,
+        ["p1", "p2", "p3"],
+        Person,
+        max_active=1,
+        on_error="return",
+    )
+
+    assert len(results) == 3
+    assert isinstance(results[0], Exception)
+    assert isinstance(results[1], StructuredChatResult)
+    assert isinstance(results[2], StructuredChatResult)
+
+
+@pytest.mark.asyncio
+async def test_parallel_chat_structured_stop_mode_raises_on_incomplete_response(
+    monkeypatch,
+):
+    from chatlas._turn import IncompleteResponseError
+
+    _patch_submit_turns_async(
+        monkeypatch, [IncompleteResponseError("Response was truncated.")]
+    )
+
+    chat = ChatOpenAI(api_key="fake-key")
+    with pytest.raises(IncompleteResponseError):
+        await parallel_chat_structured(
+            chat, ["p1"], Person, max_active=1, on_error="stop"
+        )
+
+
+@pytest.mark.asyncio
+async def test_parallel_chat_structured_stop_mode_raises_on_schema_mismatch(
+    monkeypatch,
+):
+    """A response that doesn't match `data_model` only surfaces once its
+    chat has completed, well after request-level "stop" handling has already
+    run, so it needs its own check."""
+    mismatched_turn = AssistantTurn(
+        [ContentJson(value={"name": "Alex"})],  # missing required `age`
+        finish_reason="success",
+    )
+    _patch_submit_turns_async(monkeypatch, [mismatched_turn])
+
+    chat = ChatOpenAI(api_key="fake-key")
+    with pytest.raises(Exception):
+        await parallel_chat_structured(
+            chat, ["p1"], Person, max_active=1, on_error="stop"
+        )
