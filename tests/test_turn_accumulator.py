@@ -60,6 +60,24 @@ def test_update_turn_appends_non_mergeable_adjacent_content(first, second):
     assert contents == [first, second]
 
 
+def test_update_turn_keeps_two_consecutive_complete_thinking_blocks_separate():
+    # Each complete ContentThinking (e.g. two consecutive redacted_thinking
+    # blocks) carries its own opaque payload in `extra`. ContentThinking.__add__
+    # exists for merging a delta-accumulated block, but applying it here would
+    # keep only the second block's `extra`, silently discarding the first's
+    # encrypted payload if the stream were cancelled right after -- the partial
+    # turn is built solely from these appends/merges.
+    turns: list = []
+    acc = TurnAccumulator(turns, StreamController())
+    acc.begin_turn(UserTurn("hello"))
+    first = ContentThinking(thinking="", extra={"data": "first-encrypted"})
+    second = ContentThinking(thinking="", extra={"data": "second-encrypted"})
+    acc._update_turn(first)
+    acc._update_turn(second)
+    contents = turns[1].contents
+    assert contents == [first, second]
+
+
 def test_complete_turn_replaces_partial():
     turns: list = []
     controller = StreamController()
