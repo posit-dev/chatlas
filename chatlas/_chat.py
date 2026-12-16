@@ -1456,9 +1456,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         )
 
         def wrapper() -> Generator[StreamedContent, None, None]:
-            with display:
-                for chunk in generator:
-                    yield chunk
+            try:
+                with display:
+                    for chunk in generator:
+                        yield chunk
+            finally:
+                generator.close()
 
         return wrapper()
 

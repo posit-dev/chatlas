@@ -882,13 +882,16 @@ def as_otel_part(content: Content) -> dict[str, Any]:
 
 def tool_otel_response(value: Any) -> Any:
     # `Content` values (e.g. an image) aren't JSON-serializable as-is, so
-    # convert them to otel parts rather than dropping the message.
+    # convert them to otel parts rather than dropping the message. A list can
+    # mix `Content` values with plain JSON-safe ones (e.g. an MCP tool
+    # returning text and image parts together), so each element is converted
+    # on its own rather than requiring the whole list to be one or the other.
     if isinstance(value, Content):
         return as_otel_part(value)
-    if isinstance(value, (list, tuple)) and all(
-        isinstance(v, Content) for v in value
-    ):
-        return [as_otel_part(v) for v in value]
+    if isinstance(value, (list, tuple)):
+        return [
+            as_otel_part(v) if isinstance(v, Content) else json_safe(v) for v in value
+        ]
     return json_safe(value)
 
 

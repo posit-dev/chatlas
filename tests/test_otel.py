@@ -1485,6 +1485,18 @@ def test_content_tool_result_value_becomes_otel_part():
         {"type": "text", "content": "b"},
     ]
 
+    # A list mixing plain (JSON-safe) values with `Content` values -- e.g. an
+    # MCP tool result with both text and image parts -- converts each element
+    # according to its own type, rather than falling back to stringifying the
+    # whole list once it isn't uniformly `Content`.
+    mixed_result = ContentToolResult(value=["stdout: rendering", "Done.", img])
+    part = _otel.as_otel_part(mixed_result)
+    assert part["response"] == [
+        "stdout: rendering",
+        "Done.",
+        {"type": "generic", "class": "ContentImageInline"},
+    ]
+
 
 def test_error_during_turn_build_not_masked_by_ok_status(
     otel_setup: InMemorySpanExporter,

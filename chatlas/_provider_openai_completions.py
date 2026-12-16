@@ -409,7 +409,7 @@ class OpenAICompletionsProvider(
         else:
             usage = completion.usage
             x_groq = getattr(completion, "x_groq", None)
-        return usage, (x_groq["usage"] if x_groq else None)
+        return usage, (x_groq.get("usage") if x_groq else None)
 
     def _turns_as_inputs(self, turns: list[Turn]) -> list["ChatCompletionMessageParam"]:
         res: list["ChatCompletionMessageParam"] = []
