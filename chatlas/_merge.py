@@ -7,10 +7,10 @@ from typing import Any, Optional
 
 # Keys whose string value identifies a chunk rather than accumulates across
 # chunks: providers repeat these verbatim on every chunk of a stream (e.g.
-# OpenAI's `id`/`object`/`model`/`role`, Gemini's `model_version`/`role`).
-# Unlike text/argument deltas -- which must concatenate even when a chunk
-# happens to equal everything streamed so far, see #435 -- these must not be
-# duplicated just because they repeat.
+# OpenAI's `id`/`object`/`model`/`role`, Gemini's `model_version`/`role`,
+# OpenRouter's `provider`). Unlike text/argument deltas -- which must
+# concatenate even when a chunk happens to equal everything streamed so far,
+# see #435 -- these must not be duplicated just because they repeat.
 _IDENTITY_KEYS = frozenset(
     {
         "id",
@@ -22,6 +22,8 @@ _IDENTITY_KEYS = frozenset(
         "system_fingerprint",
         "role",
         "finish_reason",
+        "native_finish_reason",
+        "provider",
     }
 )
 

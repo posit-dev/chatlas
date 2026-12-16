@@ -334,7 +334,8 @@ def test_stream_merge_chunks_does_not_duplicate_metadata():
     """merge_dicts() always concatenates equal strings (#435), but chunk
     metadata like `id`, `object`, `model`, and `role` repeats verbatim on
     every chunk and must not be duplicated into `idid`, `assistantassistant`,
-    etc."""
+    etc. OpenRouter also repeats a `provider` field and `native_finish_reason`
+    (e.g. `tests/_vcr/test_provider_openrouter/test_openrouter_simple_streaming_request.yaml`)."""
     from openai.types.chat import ChatCompletionChunk
 
     provider = OpenAICompletionsProvider(model="gpt-4o-mini")
@@ -343,6 +344,7 @@ def test_stream_merge_chunks_does_not_duplicate_metadata():
         return ChatCompletionChunk.model_validate(
             {
                 "id": "chatcmpl-1",
+                "provider": "OpenAI",
                 "object": "chat.completion.chunk",
                 "created": 0,
                 "model": "gpt-4o-mini",
@@ -351,6 +353,7 @@ def test_stream_merge_chunks_does_not_duplicate_metadata():
                         "index": 0,
                         "delta": {"role": "assistant", "content": text},
                         "finish_reason": "stop" if last else None,
+                        "native_finish_reason": "stop" if last else None,
                     }
                 ],
             }
@@ -362,11 +365,13 @@ def test_stream_merge_chunks_does_not_duplicate_metadata():
 
     assert completion is not None
     assert completion["id"] == "chatcmpl-1"
+    assert completion["provider"] == "OpenAI"
     assert completion["object"] == "chat.completion.chunk"
     assert completion["model"] == "gpt-4o-mini"
     assert completion["choices"][0]["delta"]["role"] == "assistant"
     assert completion["choices"][0]["delta"]["content"] == "Hello world!"
     assert completion["choices"][0]["finish_reason"] == "stop"
+    assert completion["choices"][0]["native_finish_reason"] == "stop"
 
 
 def test_response_as_turn_extracts_reasoning_content():

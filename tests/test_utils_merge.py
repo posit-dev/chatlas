@@ -38,9 +38,17 @@ def test_equal_dicts_still_recurse():
 def test_identity_keys_are_not_duplicated():
     # id/object/model/role/finish_reason/... repeat verbatim on every chunk of
     # a real provider stream (OpenAI's `object`, Gemini's `model_version`,
-    # ...). They must stay a single copy rather than concatenate just because
-    # a later chunk repeats the same value.
-    for key in ("id", "object", "model", "role", "finish_reason"):
+    # OpenRouter's `provider`). They must stay a single copy rather than
+    # concatenate just because a later chunk repeats the same value.
+    for key in (
+        "id",
+        "object",
+        "model",
+        "role",
+        "finish_reason",
+        "native_finish_reason",
+        "provider",
+    ):
         assert merge_dicts({key: "x"}, {key: "x"}, {key: "x"}) == {key: "x"}
 
     assert merge_dicts(
