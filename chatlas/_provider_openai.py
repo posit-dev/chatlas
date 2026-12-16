@@ -208,7 +208,7 @@ def ChatOpenAI(
         check_base_url(base_url)
 
     if model is None:
-        model = log_model_default("gpt-5.6-terra")
+        model = log_model_default("gpt-6.1-terra")
 
     kwargs_chat: "SubmitInputArgs" = {}
 
@@ -861,7 +861,9 @@ def check_base_url(base_url: str) -> None:
 
 def is_reasoning_model(model: str) -> bool:
     # https://platform.openai.com/docs/models/compare
-    return model.startswith("o") or model.startswith("gpt-5")
+    return (
+        model.startswith("o") or model.startswith("gpt-5") or model.startswith("gpt-6")
+    )
 
 
 def openai_uploaded(obj: "FileObject", mime_type: Optional[str]) -> ContentUploaded:
