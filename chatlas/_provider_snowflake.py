@@ -419,7 +419,9 @@ class SnowflakeProvider(
         if delta is None:
             return []
         if delta.get("type") == "anthropic":
-            thinking = delta["content_list"][-1]["anthropic"]["thinking"].get("thinking")
+            thinking = delta["content_list"][-1]["anthropic"]["thinking"].get(
+                "thinking"
+            )
             return [ContentThinkingDelta(thinking=thinking)] if thinking else []
         if "content" not in delta:
             return []
