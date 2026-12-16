@@ -991,7 +991,7 @@ class ContentThinking(Content):
         )
 
     def __str__(self):
-        return f"<thinking>\n{self.thinking}\n</thinking>\n"
+        return f"<thinking>\n{self.thinking or '[redacted]'}\n</thinking>\n"
 
     def _repr_html_(self):
         return str(self.tagify())
@@ -1005,7 +1005,7 @@ class ContentThinking(Content):
                 "but htmltools is not installed. ",
             )
 
-        html = f"<details><summary>Thinking</summary>{self.thinking}</details>"
+        html = f"<details><summary>Thinking</summary>{self.thinking or '[redacted]'}</details>"
 
         return HTML(html)
 
