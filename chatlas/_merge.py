@@ -5,6 +5,26 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+# Keys whose string value identifies a chunk rather than accumulates across
+# chunks: providers repeat these verbatim on every chunk of a stream (e.g.
+# OpenAI's `id`/`object`/`model`/`role`, Gemini's `model_version`/`role`).
+# Unlike text/argument deltas -- which must concatenate even when a chunk
+# happens to equal everything streamed so far, see #435 -- these must not be
+# duplicated just because they repeat.
+_IDENTITY_KEYS = frozenset(
+    {
+        "id",
+        "object",
+        "model",
+        "model_version",
+        "response_id",
+        "service_tier",
+        "system_fingerprint",
+        "role",
+        "finish_reason",
+    }
+)
+
 
 def merge_dicts(left: dict[str, Any], *others: dict[str, Any]) -> dict[str, Any]:
     """Merge many dicts, handling specific scenarios where a key exists in both
@@ -39,6 +59,8 @@ def merge_dicts(left: dict[str, Any], *others: dict[str, Any]) -> dict[str, Any]
                     merged[right_k] = None
             elif left_v is None:
                 merged[right_k] = right_v
+            elif right_k in _IDENTITY_KEYS and left_v == right_v:
+                continue
             elif isinstance(left_v, str):
                 merged[right_k] += right_v
             elif isinstance(left_v, dict):
