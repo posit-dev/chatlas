@@ -11,12 +11,15 @@ from ._content import (
     ContentToolRequest,
     ContentToolResult,
 )
+from ._content_document import content_document_file, content_document_url
 from ._content_image import content_image_file, content_image_plot, content_image_url
 from ._content_pdf import content_pdf_file, content_pdf_url
+from ._files import FileManager
 from ._interpolate import interpolate, interpolate_file
 from ._parallel import parallel_chat, parallel_chat_structured, parallel_chat_text
 from ._provider import Provider
 from ._provider_anthropic import ChatAnthropic, ChatBedrockAnthropic
+from ._provider_bedrock import ChatBedrock
 from ._provider_cloudflare import ChatCloudflare
 from ._provider_databricks import ChatDatabricks
 from ._provider_deepseek import ChatDeepSeek
@@ -33,7 +36,9 @@ from ._provider_openai_completions import ChatOpenAICompletions
 from ._provider_openrouter import ChatOpenRouter
 from ._provider_perplexity import ChatPerplexity
 from ._provider_portkey import ChatPortkey
+from ._provider_posit import ChatPosit
 from ._provider_snowflake import ChatSnowflake
+from ._stream_controller import StreamController
 from ._tokens import token_usage
 from ._tools import Tool, ToolBuiltIn, ToolRejectError
 from ._tools_builtin import tool_web_fetch, tool_web_search
@@ -54,6 +59,7 @@ __all__ = (
     "parallel_chat_text",
     "ChatAnthropic",
     "ChatAuto",
+    "ChatBedrock",
     "ChatBedrockAnthropic",
     "ChatCloudflare",
     "ChatDatabricks",
@@ -72,9 +78,12 @@ __all__ = (
     "ChatAzureOpenAICompletions",
     "ChatPerplexity",
     "ChatPortkey",
+    "ChatPosit",
     "ChatSnowflake",
     "ChatVertex",
     "Chat",
+    "content_document_file",
+    "content_document_url",
     "content_image_file",
     "content_image_plot",
     "content_image_url",
@@ -82,9 +91,11 @@ __all__ = (
     "content_pdf_url",
     "ContentToolRequest",
     "ContentToolResult",
+    "FileManager",
     "interpolate",
     "interpolate_file",
     "Provider",
+    "StreamController",
     "token_usage",
     "Tool",
     "ToolBuiltIn",

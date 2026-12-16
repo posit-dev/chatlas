@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 import urllib.request
 from typing import TYPE_CHECKING, Optional
+from urllib.parse import urlparse
 
 import orjson
 
@@ -12,6 +13,8 @@ from ._provider_openai_completions import OpenAICompletionsProvider
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
 if TYPE_CHECKING:
+    from openai.types.shared.reasoning_effort import ReasoningEffort
+
     from ._provider_openai_completions import ChatCompletion
     from .types.openai import ChatClientArgs, SubmitInputArgs
 
@@ -21,6 +24,7 @@ def ChatOllama(
     *,
     system_prompt: Optional[str] = None,
     base_url: str = "http://localhost:11434",
+    reasoning_effort: "ReasoningEffort" = None,
     seed: int | None | MISSING_TYPE = MISSING,
     kwargs: Optional["ChatClientArgs"] = None,
 ) -> Chat["SubmitInputArgs", ChatCompletion]:
@@ -63,12 +67,19 @@ def ChatOllama(
     Parameters
     ----------
     model
-        The model to use for the chat. If `None`, a list of locally installed
-        models will be printed.
+        The model to use for the chat. If `None`, the returned chat can list the
+        available models (with `.list_models()`), but sending a message raises an
+        error that names them.
     system_prompt
         A system prompt to set the behavior of the assistant.
     base_url
         The base URL to the endpoint; the default uses ollama's API.
+    reasoning_effort
+        Enables extended "thinking" for models that support it (e.g. qwen3,
+        gpt-oss). Which values are accepted is model-dependent -- qwen3 only
+        distinguishes `"none"` from any other value (thinking on), while
+        gpt-oss accepts `"low"`, `"medium"`, or `"high"` but ignores `"none"`.
+        See <https://docs.ollama.com/capabilities/thinking> for details.
     seed
         Optional integer seed that helps to make output more reproducible.
     kwargs
@@ -76,7 +87,7 @@ def ChatOllama(
 
     Note
     ----
-    This function is a lightweight wrapper around [](`~chatlas.ChatOpenAI`) with
+    This function is a lightweight wrapper around [](`~chatlas.ChatOpenAICompletions`) with
     the defaults tweaked for ollama.
 
     Limitations
@@ -86,18 +97,35 @@ def ChatOllama(
     """
 
     base_url = re.sub("/+$", "", base_url)
+    is_local = is_local_ollama(base_url)
 
     if not has_ollama(base_url):
-        raise RuntimeError("Can't find locally running ollama.")
+        if is_local:
+            raise RuntimeError("Can't find locally running ollama.")
+        raise RuntimeError(f"Can't connect to ollama at {base_url}.")
+
+    model_ids = [m["id"] for m in ollama_model_info(base_url)]
 
     if model is None:
-        models = ollama_model_info(base_url)
-        model_ids = [m["id"] for m in models]
+        # Allowed so that `ChatOllama().list_models()` works; chatting requires a model.
+        model = ""
+    elif re.sub(":latest$", "", model) not in model_ids:
+        if is_local:
+            raise ValueError(
+                f"Model {model!r} is not installed locally. "
+                f"Run `ollama pull {model}` to install it. "
+                f"Available models: {', '.join(model_ids)}"
+            )
         raise ValueError(
-            f"Must specify model. Locally installed models: {', '.join(model_ids)}"
+            f"Model {model!r} is not available on {base_url}. "
+            f"Available models: {', '.join(model_ids)}"
         )
     if isinstance(seed, MISSING_TYPE):
         seed = 1014 if is_testing() else None
+
+    kwargs_chat: "SubmitInputArgs" = {}
+    if reasoning_effort is not None:
+        kwargs_chat["reasoning_effort"] = reasoning_effort
 
     return Chat(
         provider=OllamaProvider(
@@ -109,6 +137,7 @@ def ChatOllama(
             kwargs=kwargs,
         ),
         system_prompt=system_prompt,
+        kwargs_chat=kwargs_chat,
     )
 
 
@@ -126,6 +155,12 @@ class OllamaProvider(OpenAICompletionsProvider):
 
     def list_models(self):
         return ollama_model_info(self.base_url)
+
+    def _chat_perform_args(self, *args, **kwargs):
+        if not self.model:
+            model_ids = ", ".join(m["id"] for m in ollama_model_info(self.base_url))
+            raise ValueError(f"Must specify model. Available models: {model_ids}")
+        return super()._chat_perform_args(*args, **kwargs)
 
 
 def ollama_model_info(base_url: str) -> list[ModelInfo]:
@@ -154,3 +189,8 @@ def has_ollama(base_url):
         return True
     except Exception:
         return False
+
+
+def is_local_ollama(base_url: str) -> bool:
+    host = urlparse(base_url).hostname
+    return host in ("localhost", "127.0.0.1", "::1")

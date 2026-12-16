@@ -6,14 +6,26 @@ import re
 import tempfile
 from abc import abstractmethod
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Generic, Literal, Optional
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Generic,
+    Iterable,
+    Literal,
+    Mapping,
+    Optional,
+    TypeVar,
+    cast,
+)
 
 import orjson
 from openai import AsyncOpenAI, OpenAI
 from openai.types.batch import Batch
 from pydantic import BaseModel
 
-from ._content import Content, ContentImage, ContentImageRemote
+from ._content import ContentImage, ContentImageRemote
+from ._logging import logger
 from ._provider import (
     BatchStatus,
     ChatCompletionChunkT,
@@ -25,11 +37,82 @@ from ._provider import (
 )
 from ._tokens import get_price_info
 from ._tools import Tool, ToolBuiltIn
-from ._turn import AssistantTurn, Turn, UserTurn, user_turn
+from ._turn import AssistantTurn, Turn
 from ._utils import split_http_client_kwargs
 
 if TYPE_CHECKING:
+    from openai.types.model import Model
+
     from .types.openai import ChatClientArgs
+
+
+OpenAIClientT = TypeVar("OpenAIClientT")
+
+
+def resolve_openai_base_url(
+    base_url: Optional[str], kwargs: Optional["ChatClientArgs"]
+) -> tuple[str, bool]:
+    """
+    Resolve the URL the openai client will use.
+
+    In order of precedence: `kwargs["base_url"]` (which overrides `base_url`
+    when the client is built), `base_url`, the `OPENAI_BASE_URL` env var (which
+    the SDK itself only reads when no URL is passed, and chatlas always passes
+    one), then OpenAI's API.
+
+    Also returns whether the URL came from the caller, as opposed to the
+    environment or the default.
+    """
+    caller_url = (kwargs or {}).get("base_url") or base_url
+    if caller_url:
+        return str(caller_url), True
+    env_url = os.environ.get("OPENAI_BASE_URL")
+    if env_url:
+        # The URL itself isn't logged, since it may contain credentials
+        logger.info("Using `base_url` from the OPENAI_BASE_URL env var.")
+        return env_url, False
+    return "https://api.openai.com/v1", False
+
+
+def create_openai_client(
+    constructor: Callable[..., OpenAIClientT],
+    kwargs: Mapping[str, object],
+) -> OpenAIClientT:
+    # OpenAI supports legacy httpx clients at runtime but omits them from its types.
+    return constructor(**cast(Any, kwargs))
+
+
+def openai_models_to_info(
+    models: Iterable["Model"], provider_name: str
+) -> list[ModelInfo]:
+    """Convert OpenAI SDK `Model` objects into chatlas `ModelInfo` dicts.
+
+    Shared by `OpenAIAbstractProvider.list_models()` and by providers (like
+    bedrock-mantle) that need to list models from a different base URL than
+    the one their chat client is pointed at.
+    """
+    res: list[ModelInfo] = []
+    for m in models:
+        pricing = get_price_info(provider_name, m.id) or {}
+        info: ModelInfo = {
+            "id": m.id,
+            "owned_by": m.owned_by,
+            "input": pricing.get("input"),
+            "output": pricing.get("output"),
+            "cached_input": pricing.get("cached_input"),
+        }
+        # DeepSeek compatibility
+        if m.created is not None:
+            info["created_at"] = datetime.fromtimestamp(m.created).date()
+        res.append(info)
+
+    # More recent models first
+    res.sort(
+        key=lambda x: x.get("created_at", 0),
+        reverse=True,
+    )
+
+    return res
 
 
 # Seems there is no native typing support for `files.content()` results
@@ -89,39 +172,23 @@ class OpenAIAbstractProvider(
         # Avoid passing the wrong sync/async client to the OpenAI constructor.
         sync_kwargs, async_kwargs = split_http_client_kwargs(kwargs_full)
 
-        # TODO: worth bringing in AsyncOpenAI types?
-        self._client = OpenAI(**sync_kwargs)  # type: ignore
-        self._async_client = AsyncOpenAI(**async_kwargs)
+        self._client = create_openai_client(OpenAI, sync_kwargs)
+        self._async_client = create_openai_client(AsyncOpenAI, async_kwargs)
+
+    def close(self) -> None:
+        self._client.close()
+
+    async def close_async(self) -> None:
+        self.close()
+        await self._async_client.close()
 
     def list_models(self):
-        models = self._client.models.list()
-
-        res: list[ModelInfo] = []
-        for m in models:
-            pricing = get_price_info(self.name, m.id) or {}
-            info: ModelInfo = {
-                "id": m.id,
-                "owned_by": m.owned_by,
-                "input": pricing.get("input"),
-                "output": pricing.get("output"),
-                "cached_input": pricing.get("cached_input"),
-            }
-            # DeepSeek compatibility
-            if m.created is not None:
-                info["created_at"] = datetime.fromtimestamp(m.created).date()
-            res.append(info)
-
-        # More recent models first
-        res.sort(
-            key=lambda x: x.get("created_at", 0),
-            reverse=True,
-        )
-
-        return res
+        return openai_models_to_info(self._client.models.list(), self.name)
 
     def token_count(
         self,
-        *args: Content | str,
+        turns: list[Turn],
+        *,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
@@ -135,29 +202,31 @@ class OpenAIAbstractProvider(
 
         encoding = tiktoken.encoding_for_model(self._model)
 
-        turn = user_turn(*args)
+        image_tokens = 0
+        stripped: list[Turn] = []
+        for turn in turns:
+            image_tokens += sum(
+                self._image_token_count(x)
+                for x in turn.contents
+                if isinstance(x, ContentImage)
+            )
+            non_images = [x for x in turn.contents if not isinstance(x, ContentImage)]
+            if non_images:
+                stripped.append(turn.model_copy(update={"contents": non_images}))
 
-        # Count the tokens in image contents
-        image_tokens = sum(
-            self._image_token_count(x)
-            for x in turn.contents
-            if isinstance(x, ContentImage)
-        )
-
-        # For other contents, get the token count from the actual message param
-        other_contents = [x for x in turn.contents if not isinstance(x, ContentImage)]
-        other_full = self._turns_as_inputs([UserTurn(other_contents)])
+        other_full = self._turns_as_inputs(stripped)
         other_tokens = len(encoding.encode(str(other_full)))
 
         return other_tokens + image_tokens
 
     async def token_count_async(
         self,
-        *args: Content | str,
+        turns: list[Turn],
+        *,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        return self.token_count(*args, tools=tools, data_model=data_model)
+        return self.token_count(turns, tools=tools, data_model=data_model)
 
     @staticmethod
     def _image_token_count(image: ContentImage) -> int:
@@ -273,9 +342,8 @@ class OpenAIAbstractProvider(
         data_model: Optional[type[BaseModel]],
     ) -> SubmitInputArgsT: ...
 
-    @staticmethod
     @abstractmethod
-    def _turns_as_inputs(turns: list[Turn]) -> list[Any]: ...
+    def _turns_as_inputs(self, turns: list[Turn]) -> list[Any]: ...
 
     @staticmethod
     @abstractmethod

@@ -1,7 +1,17 @@
 import tempfile
 
 import pytest
-from chatlas import AssistantTurn, ChatAnthropic, ChatGoogle, ChatOpenAI
+from chatlas import (
+    AssistantTurn,
+    ChatAnthropic,
+    ChatGoogle,
+    ChatGroq,
+    ChatOpenAI,
+    ChatVertex,
+    ContentToolRequest,
+    ContentToolResult,
+    UserTurn,
+)
 from chatlas._batch_chat import (
     BatchJob,
     batch_chat,
@@ -10,6 +20,8 @@ from chatlas._batch_chat import (
     batch_chat_text,
 )
 from chatlas._provider import BatchStatus
+from chatlas._turn import Turn
+from chatlas.types import ContentImageInline
 from pydantic import BaseModel
 
 from .conftest import VCR_MATCH_ON_WITHOUT_BODY, make_vcr_config
@@ -69,6 +81,45 @@ def test_can_retrieve_batch(test_batch_dir):
     assert capitals[1].name == "Berlin"
 
 
+def test_can_retrieve_google_batch(test_batch_dir):
+    """Replays a real, completed Gemini batch job recorded live end-to-end
+    (submit -> poll -> retrieve -> parse). This is also a regression test for
+    a real crash found during that live run: gemini-3.6-flash attaches a
+    non-UTF-8 thought_signature byte blob to every response part, which broke
+    JSON-serializing the on-disk batch state (fixed via model_dump(mode="json")
+    in GoogleProvider's batch_submit/batch_poll/batch_retrieve)."""
+    chat = ChatGoogle(model="gemini-flash-latest")
+    prompts = ["What's the capital of France?", "What's the capital of Germany?"]
+
+    chats = batch_chat(
+        chat,
+        prompts,
+        test_batch_dir / "google-capitals.json",
+    )
+    assert chats is not None
+    assert len(chats) == 2
+    assert chats[0] is not None
+    assert chats[1] is not None
+    turns1 = chats[0].get_turns()
+    turns2 = chats[1].get_turns()
+    assert len(turns1) == 2
+    assert len(turns2) == 2
+    assert isinstance(turns1[1], AssistantTurn)
+    assert turns1[1].tokens is not None
+
+    out = batch_chat_text(
+        chat,
+        prompts,
+        test_batch_dir / "google-capitals.json",
+    )
+    assert out is not None
+    assert len(out) == 2
+    assert out[0] is not None
+    assert out[1] is not None
+    assert "Paris" in out[0]
+    assert "Berlin" in out[1]
+
+
 @pytest.mark.vcr
 def test_can_submit_openai_batch():
     with tempfile.NamedTemporaryFile() as temp_file:
@@ -91,10 +142,73 @@ def test_can_submit_anthropic_batch():
         assert job.stage == "waiting"
 
 
+def test_batch_normalizes_rich_tool_results_for_provider():
+    request = ContentToolRequest(id="plot-1", name="plot", arguments={})
+    image = ContentImageInline(data="aGVsbG8=", image_content_type="image/png")
+    result = ContentToolResult(value=image, model_format="as_is", request=request)
+    chat = ChatAnthropic(model="claude-sonnet-4-5", api_key="dummy")
+    chat.set_turns(
+        [
+            UserTurn("plot the data"),
+            AssistantTurn([request]),
+            UserTurn([result]),
+            AssistantTurn("The chart is ready."),
+        ]
+    )
+    provider_conversations: list[list[Turn]] | None = None
+
+    def batch_submit_mock(
+        conversations: list[list[Turn]], _data_model: type[BaseModel] | None = None
+    ) -> dict[str, str]:
+        nonlocal provider_conversations
+        provider_conversations = conversations
+        return {"id": "123"}
+
+    with tempfile.NamedTemporaryFile() as temp_file:
+        job = BatchJob(chat, ["What does it show?"], temp_file.name, wait=False)
+        job.provider.batch_submit = batch_submit_mock
+        job.step()
+
+    assert provider_conversations is not None
+    provider_result_turn = provider_conversations[0][2]
+    assert isinstance(provider_result_turn, UserTurn)
+    assert any(isinstance(x, ContentImageInline) for x in provider_result_turn.contents)
+    assert chat.get_turns()[2].contents == [result]
+
+
+def test_groq_batch_support_via_inheritance():
+    """ChatGroq() gets full OpenAI-shaped batch support purely via inheritance.
+
+    Groq's real batch API (verified against ellmer's provider-groq.R) is the
+    OpenAI Batches API shape, verbatim -- so no Groq-specific batch code is
+    needed. This guards against something later overriding that inheritance.
+    """
+    from chatlas._provider_openai_generic import OpenAIAbstractProvider
+
+    chat = ChatGroq(api_key="dummy")
+    provider_cls = type(chat.provider)
+    assert chat.provider.has_batch_support()
+    assert provider_cls.batch_submit is OpenAIAbstractProvider.batch_submit
+    assert provider_cls.batch_poll is OpenAIAbstractProvider.batch_poll
+    assert provider_cls.batch_status is OpenAIAbstractProvider.batch_status
+    assert provider_cls.batch_retrieve is OpenAIAbstractProvider.batch_retrieve
+
+
+@pytest.mark.vcr
+def test_can_submit_google_batch():
+    with tempfile.NamedTemporaryFile() as temp_file:
+        chat = ChatGoogle()
+        prompts = ["What's the capital of France?", "What's the capital of Germany?"]
+        job = BatchJob(chat, prompts, temp_file.name, wait=False)
+        assert job.stage == "submitting"
+        job.step()
+        assert job.stage == "waiting"
+
+
 def test_informative_errors(test_batch_dir):
     with pytest.raises(ValueError, match="not supported by this provider"):
         batch_chat(
-            ChatGoogle(),
+            ChatVertex(),
             [],
             "foo.json",
         )
@@ -216,3 +330,20 @@ def test_can_avoid_blocking():
         )
 
         assert job.step_until_done() is None
+
+
+def test_batch_chat_returns_none_when_incomplete():
+    with tempfile.NamedTemporaryFile(suffix=".json") as temp_file:
+        chat = ChatOpenAIMockBatchSubmit(working=True)
+        prompts = ["What's your name?"]
+
+        result = batch_chat(chat, prompts, temp_file.name, wait=False)
+        assert result is None
+
+        result_text = batch_chat_text(chat, prompts, temp_file.name, wait=False)
+        assert result_text is None
+
+        result_structured = batch_chat_structured(
+            chat, prompts, temp_file.name, CountryCapital, wait=False
+        )
+        assert result_structured is None

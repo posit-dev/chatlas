@@ -18,21 +18,32 @@ import orjson
 from pydantic import BaseModel
 
 from ._chat import Chat
+from ._connect import connect_viewer_headers
 from ._content import (
+    PROVIDER_ANNOTATION_TYPES,
     Content,
+    ContentCitation,
+    ContentDocument,
     ContentImageInline,
     ContentImageRemote,
     ContentJson,
     ContentPDF,
     ContentText,
     ContentThinking,
+    ContentThinkingDelta,
     ContentToolRequest,
     ContentToolRequestFetch,
     ContentToolRequestSearch,
     ContentToolResponseFetch,
     ContentToolResponseSearch,
     ContentToolResult,
+    ContentUploaded,
+    ProviderAnnotation,
+    WebSource,
+    check_image_content_type_supported,
 )
+from ._content_file import ensure_bytes, materialize_url_content
+from ._files import FileMetadata, maybe_write, open_binary
 from ._logging import log_model_default
 from ._provider import (
     BatchStatus,
@@ -40,23 +51,41 @@ from ._provider import (
     Provider,
     StandardModelParamNames,
     StandardModelParams,
+    no_file_management,
 )
 from ._tokens import get_price_info
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
 from ._tools_builtin import ToolWebFetch, ToolWebSearch
-from ._turn import AssistantTurn, SystemTurn, Turn, UserTurn, user_turn
+from ._turn import (
+    AssistantTurn,
+    FinishReason,
+    SystemTurn,
+    Turn,
+    UserTurn,
+    check_finish_reason,
+)
 from ._utils import split_http_client_kwargs
 
 if TYPE_CHECKING:
+    import os
+    from typing import IO
+
     from anthropic.types import (
+        ContentBlock,
         Message,
         MessageParam,
         RawMessageStreamEvent,
+        ServerToolUseBlock,
         TextBlock,
         ThinkingBlock,
         ThinkingBlockParam,
         ToolUnionParam,
         ToolUseBlock,
+        WebFetchToolResultBlock,
+        WebSearchToolResultBlock,
+    )
+    from anthropic.types.beta.beta_file_metadata import (
+        BetaFileMetadata as AnthropicFileMetadata,
     )
     from anthropic.types.cache_control_ephemeral_param import CacheControlEphemeralParam
     from anthropic.types.document_block_param import DocumentBlockParam
@@ -64,6 +93,7 @@ if TYPE_CHECKING:
     from anthropic.types.message_create_params import MessageCreateParamsNonStreaming
     from anthropic.types.messages.batch_create_params import Request as BatchRequest
     from anthropic.types.model_param import ModelParam
+    from anthropic.types.output_config_param import OutputConfigParam
     from anthropic.types.text_block_param import TextBlockParam
     from anthropic.types.thinking_config_enabled_param import ThinkingConfigEnabledParam
     from anthropic.types.tool_result_block_param import ToolResultBlockParam
@@ -84,13 +114,45 @@ else:
     RawMessageStreamEvent = object
 
 
+def supports_structured_outputs(model: str) -> bool:
+    """
+    Check if the model supports the structured outputs API.
+
+    https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+
+    The pattern isn't anchored to the start, so Bedrock IDs (`anthropic.claude-...`,
+    or with a cross-region prefix such as `us.anthropic.claude-...`) match too.
+    """
+    return bool(re.search(r"claude-[a-z]+-(4-[5-9]|[5-9]|[1-9]\d)(-|$)", model))
+
+
+StructuredOutputMode = Literal["auto", "native", "tool"]
+
+ReasoningEffort = Literal["low", "medium", "high", "xhigh", "max"]
+
+
+def reasoning_kwargs(
+    reasoning: "int | ReasoningEffort | ThinkingConfigEnabledParam | None",
+) -> "SubmitInputArgs":
+    """Translate a `reasoning` argument into the `thinking` request arguments."""
+    if isinstance(reasoning, str):
+        output_config: "OutputConfigParam" = {"effort": reasoning}
+        return {"thinking": {"type": "adaptive"}, "output_config": output_config}
+    if isinstance(reasoning, int):
+        return {"thinking": {"type": "enabled", "budget_tokens": reasoning}}
+    if reasoning is not None:
+        return {"thinking": reasoning}
+    return {}
+
+
 def ChatAnthropic(
     *,
     system_prompt: Optional[str] = None,
     model: "Optional[ModelParam]" = None,
     max_tokens: int = 4096,
-    reasoning: Optional["int | ThinkingConfigEnabledParam"] = None,
+    reasoning: Optional["int | ReasoningEffort | ThinkingConfigEnabledParam"] = None,
     cache: Literal["5m", "1h", "none"] = "5m",
+    structured_output_mode: StructuredOutputMode = "auto",
     api_key: Optional[str] = None,
     kwargs: Optional["ChatClientArgs"] = None,
 ) -> Chat["SubmitInputArgs", Message]:
@@ -141,23 +203,37 @@ def ChatAnthropic(
     max_tokens
         Maximum number of tokens to generate before stopping.
     reasoning
-        Determines how many tokens Claude can be allocated to reasoning. Must be
-        ≥1024 and less than `max_tokens`. Larger budgets can enable more
-        thorough analysis for complex problems, improving response quality.  See
-        [extended
+        Controls Claude's extended thinking. Pass a string effort level
+        (`"low"`, `"medium"`, `"high"`, `"xhigh"`, or `"max"`) to enable
+        adaptive thinking, where Claude decides how much to think based on the
+        requested effort. Alternatively, pass an integer to set a fixed
+        thinking budget (the number of tokens allocated to reasoning; must be
+        ≥1024 and less than `max_tokens`). Fixed budgets are deprecated on
+        Claude Opus 4.6 / Sonnet 4.6 and rejected by later models (including
+        the default, Claude Sonnet 5), so use an effort level there. See [extended
         thinking](https://docs.claude.com/en/docs/build-with-claude/extended-thinking)
         for details.
     cache
         How long to cache inputs? Defaults to "5m" (five minutes).
         Set to "none" to disable caching or "1h" to cache for one hour.
         See the Caching section for details.
+    structured_output_mode
+        How to handle structured data extraction (i.e., `data_model`).
+        `"auto"` (default) uses Anthropic's native `output_config` API for
+        models that support it and falls back to a tool-based approach for
+        older models. `"native"` forces the `output_config` API (which
+        supports streaming). `"tool"` forces the legacy tool-based approach
+        (which does not support streaming).
     api_key
         The API key to use for authentication. You generally should not supply
         this directly, but instead set the `ANTHROPIC_API_KEY` environment
         variable.
     kwargs
         Additional arguments to pass to the `anthropic.Anthropic()` client
-        constructor.
+        constructor. Note that the client defaults `base_url` to the
+        `ANTHROPIC_BASE_URL` environment variable when it is set, so setting
+        that variable is enough to route requests through a proxy or
+        gateway.
 
     Returns
     -------
@@ -242,13 +318,9 @@ def ChatAnthropic(
     """
 
     if model is None:
-        model = log_model_default("claude-sonnet-4-5")
+        model = log_model_default("claude-sonnet-5")
 
-    kwargs_chat: "SubmitInputArgs" = {}
-    if reasoning is not None:
-        if isinstance(reasoning, int):
-            reasoning = {"type": "enabled", "budget_tokens": reasoning}
-        kwargs_chat = {"thinking": reasoning}
+    kwargs_chat = reasoning_kwargs(reasoning)
 
     return Chat(
         provider=AnthropicProvider(
@@ -256,6 +328,7 @@ def ChatAnthropic(
             model=model,
             max_tokens=max_tokens,
             cache=cache,
+            structured_output_mode=structured_output_mode,
             kwargs=kwargs,
         ),
         system_prompt=system_prompt,
@@ -263,9 +336,48 @@ def ChatAnthropic(
     )
 
 
+# https://docs.anthropic.com/en/api/handling-stop-reasons
+_ANTHROPIC_FINISH_REASON_MAP: dict[str, FinishReason] = {
+    "end_turn": "success",
+    "tool_use": "tool_use",
+    "max_tokens": "max_tokens",
+    "model_context_window_exceeded": "context_window",
+    "stop_sequence": "stop_sequence",
+    "refusal": "content_filter",
+}
+
+
+def normalize_finish_reason(reason: str | None) -> str | None:
+    if reason is None:
+        return None
+    return _ANTHROPIC_FINISH_REASON_MAP.get(reason, reason)
+
+
+def serving_model(completion: Message) -> str:
+    """
+    The model that actually served the response.
+
+    A server-side refusal fallback
+    (https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback)
+    can route a request to a different model than the one requested.
+    `completion.model` is unreliable for a mid-response fallback in a stream
+    (it keeps the requested model named at `message_start`), so prefer the
+    last `fallback` content block's `to.model`.
+    """
+    served_model = None
+    for content in completion.content:
+        if getattr(content, "type", None) == "fallback":
+            to = getattr(content, "to", None)
+            if isinstance(to, dict) and "model" in to:
+                served_model = to["model"]
+    return served_model or completion.model
+
+
 class AnthropicProvider(
     Provider[Message, RawMessageStreamEvent, Message, "SubmitInputArgs"]
 ):
+    supported_builtin_tools = (ToolWebSearch, ToolWebFetch)
+
     def __init__(
         self,
         *,
@@ -274,6 +386,7 @@ class AnthropicProvider(
         api_key: Optional[str] = None,
         name: str = "Anthropic",
         cache: Literal["5m", "1h", "none"] = "5m",
+        structured_output_mode: StructuredOutputMode = "auto",
         kwargs: Optional["ChatClientArgs"] = None,
     ):
         super().__init__(name=name, model=model)
@@ -286,6 +399,7 @@ class AnthropicProvider(
             )
         self._max_tokens = max_tokens
         self._cache: Literal["5m", "1h", "none"] = cache
+        self._structured_output_mode = structured_output_mode
 
         kwargs_full: "ChatClientArgs" = {
             "api_key": api_key,
@@ -297,6 +411,13 @@ class AnthropicProvider(
         # TODO: worth bringing in sync types?
         self._client = Anthropic(**sync_kwargs)  # type: ignore
         self._async_client = AsyncAnthropic(**async_kwargs)
+
+    def close(self) -> None:
+        self._client.close()
+
+    async def close_async(self) -> None:
+        self.close()
+        await self._async_client.close()
 
     def list_models(self):
         models = self._client.models.list()
@@ -400,35 +521,30 @@ class AnthropicProvider(
     ) -> "SubmitInputArgs":
         tool_schemas = [self._anthropic_tool_schema(tool) for tool in tools.values()]
 
-        # If data extraction is requested, add a "mock" tool with parameters inferred from the data model
-        data_model_tool: Tool | None = None
-        if data_model is not None:
+        mode = self._structured_output_mode
+        use_native = mode == "native" or (
+            mode == "auto" and supports_structured_outputs(self.model)
+        )
 
-            def _structured_tool_call(**kwargs: Any):
-                """Extract structured data"""
-                pass
+        if data_model is not None and use_native:
+            from anthropic import transform_schema
 
-            data_model_tool = Tool.from_func(_structured_tool_call)
-
-            data_model_schema = basemodel_to_param_schema(data_model)
-
-            # Extract $defs from the nested schema and place at top level
-            # JSON Schema $ref pointers like "#/$defs/..." need $defs at the root
-            defs = data_model_schema.pop("$defs", None)
-
-            params: dict[str, Any] = {
-                "type": "object",
-                "properties": {
-                    "data": data_model_schema,
+            output_config: "OutputConfigParam" = {
+                "format": {
+                    "type": "json_schema",
+                    "schema": transform_schema(data_model),
                 },
             }
-            if defs:
-                params["$defs"] = defs
-
-            data_model_tool.schema["function"]["parameters"] = params
-
+            # Preserve adaptive-thinking effort set via the `reasoning` param,
+            # since this output_config otherwise overwrites the one in kwargs.
+            kwargs_output_config = (kwargs or {}).get("output_config")
+            if isinstance(kwargs_output_config, dict):
+                effort = kwargs_output_config.get("effort")
+                if effort is not None:
+                    output_config["effort"] = effort
+        elif data_model is not None:
+            data_model_tool = self.create_data_model_tool(data_model)
             tool_schemas.append(self._anthropic_tool_schema(data_model_tool))
-
             if stream:
                 stream = False
                 warnings.warn(
@@ -445,10 +561,12 @@ class AnthropicProvider(
             **(kwargs or {}),
         }
 
-        if data_model_tool:
+        if data_model is not None and use_native:
+            kwargs_full["output_config"] = output_config  # type: ignore[reportPossiblyUnbound]
+        elif data_model is not None:
             kwargs_full["tool_choice"] = {
                 "type": "tool",
-                "name": data_model_tool.name,
+                "name": data_model_tool.name,  # type: ignore[reportPossiblyUnbound]
             }
 
         if "system" not in kwargs_full:
@@ -461,15 +579,82 @@ class AnthropicProvider(
                     sys_param["cache_control"] = self._cache_control()
                 kwargs_full["system"] = [sys_param]
 
+        if has_uploaded(turns):
+            headers = dict(kwargs_full.get("extra_headers") or {})
+            headers.setdefault("anthropic-beta", "files-api-2025-04-14")
+            kwargs_full["extra_headers"] = headers
+
+        viewer_headers = connect_viewer_headers(str(self._client.base_url))
+        if viewer_headers:
+            headers = dict(kwargs_full.get("extra_headers") or {})
+            headers.update(viewer_headers)
+            kwargs_full["extra_headers"] = headers
+
         return kwargs_full
 
-    def stream_content(self, chunk) -> Optional[Content]:
+    @staticmethod
+    def create_data_model_tool(data_model: type[BaseModel]) -> Tool:
+        def _structured_tool_call(**kwargs: Any):
+            """Extract structured data"""
+            pass
+
+        data_model_tool = Tool.from_func(_structured_tool_call)
+
+        data_model_schema = basemodel_to_param_schema(data_model)
+
+        # Extract $defs from the nested schema and place at top level
+        # JSON Schema $ref pointers like "#/$defs/..." need $defs at the root
+        defs = data_model_schema.pop("$defs", None)
+
+        params: dict[str, Any] = {
+            "type": "object",
+            "properties": {
+                "data": data_model_schema,
+            },
+        }
+        if defs:
+            params["$defs"] = defs
+
+        data_model_tool.schema["function"]["parameters"] = params
+
+        return data_model_tool
+
+    def stream_content(self, chunk, completion, turns=()) -> list[Content]:
         if chunk.type == "content_block_delta":
             if chunk.delta.type == "text_delta":
-                return ContentText.model_construct(text=chunk.delta.text)
+                return [ContentText.model_construct(text=chunk.delta.text)]
             if chunk.delta.type == "thinking_delta":
-                return ContentThinking(thinking=chunk.delta.thinking)
-        return None
+                return [ContentThinkingDelta(thinking=chunk.delta.thinking)]
+            return []
+        if chunk.type == "content_block_start":
+            block = chunk.content_block
+            if block.type == "web_search_tool_result":
+                return [anthropic_search_result(block)]
+            if block.type == "web_fetch_tool_result":
+                return [anthropic_fetch_result(block)]
+            return []
+        if chunk.type == "content_block_stop":
+            # By now `stream_merge_chunks` has accumulated this block's text,
+            # citations, and (for server tool use) input JSON onto `completion`,
+            # so the same helpers as the final-turn path can read it off there.
+            if completion is None or chunk.index >= len(completion.content):
+                return []
+            block = completion.content[chunk.index]
+            if block.type == "text":
+                # list() widens list[ContentCitation] to the list[Content] return
+                return list(
+                    anthropic_citations(
+                        block,
+                        fetch_sources=anthropic_document_sources(
+                            turns, completion.content
+                        ),
+                    )
+                )
+            if block.type == "server_tool_use":
+                request = anthropic_server_tool_request(block)
+                return [request] if request is not None else []
+            return []
+        return []
 
     def stream_merge_chunks(self, completion, chunk):
         if chunk.type == "message_start":
@@ -501,9 +686,13 @@ class AnthropicProvider(
                 this_content.signature += chunk.delta.signature
             elif chunk.delta.type == "citations_delta":
                 # https://docs.claude.com/en/docs/build-with-claude/citations#streaming-support
-                # Accumulate citations on the content block
-                if hasattr(this_content, "citations"):
-                    this_content.citations.append(chunk.delta.citation)  # type: ignore
+                # Accumulate citations on the content block. Anthropic sends
+                # `citations: []` on blocks that will carry citations, but the
+                # field is omitted (hence None) on plain text blocks.
+                if this_content.type == "text":
+                    if this_content.citations is None:
+                        this_content.citations = []
+                    this_content.citations.append(chunk.delta.citation)
         elif chunk.type == "content_block_stop":
             this_content = completion.content[chunk.index]
             if this_content.type == "tool_use" and isinstance(this_content.input, str):
@@ -515,14 +704,29 @@ class AnthropicProvider(
             completion.stop_reason = chunk.delta.stop_reason
             completion.stop_sequence = chunk.delta.stop_sequence
             completion.usage.output_tokens = chunk.usage.output_tokens
+            # Usage on message_delta is cumulative and, with server tools, can
+            # exceed message_start's input and cache counts. Fields are omitted
+            # when not applicable, in which case message_start's value stands.
+            if chunk.usage.input_tokens is not None:
+                completion.usage.input_tokens = chunk.usage.input_tokens
+            if chunk.usage.cache_creation_input_tokens is not None:
+                completion.usage.cache_creation_input_tokens = (
+                    chunk.usage.cache_creation_input_tokens
+                )
+            if chunk.usage.cache_read_input_tokens is not None:
+                completion.usage.cache_read_input_tokens = (
+                    chunk.usage.cache_read_input_tokens
+                )
+            if chunk.usage.server_tool_use is not None:
+                completion.usage.server_tool_use = chunk.usage.server_tool_use
 
         return completion
 
-    def stream_turn(self, completion, has_data_model):
-        return self._as_turn(completion, has_data_model)
+    def stream_turn(self, completion, has_data_model, turns=()):
+        return self._as_turn(completion, has_data_model, turns)
 
-    def value_turn(self, completion, has_data_model):
-        return self._as_turn(completion, has_data_model)
+    def value_turn(self, completion, has_data_model, turns=()):
+        return self._as_turn(completion, has_data_model, turns)
 
     def value_tokens(self, completion):
         usage = completion.usage
@@ -540,45 +744,57 @@ class AnthropicProvider(
             usage.cache_read_input_tokens if usage.cache_read_input_tokens else 0,
         )
 
+    def value_cost(
+        self,
+        completion,
+        tokens: tuple[int, int, int] | None = None,
+    ) -> float | None:
+        """
+        Compute the cost for a completion, pricing a refusal fallback at the
+        serving model's rate rather than the requested model's.
+        """
+        from ._tokens import get_token_cost
+
+        if tokens is None:
+            tokens = self.value_tokens(completion)
+        if tokens is None:
+            return None
+
+        model = serving_model(completion) if completion is not None else self.model
+        return get_token_cost(self.name, model, tokens)
+
     def token_count(
         self,
-        *args: Content | str,
+        turns: list[Turn],
+        *,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        kwargs = self._token_count_args(
-            *args,
-            tools=tools,
-            data_model=data_model,
-        )
+        kwargs = self._token_count_args(turns, tools=tools, data_model=data_model)
         res = self._client.messages.count_tokens(**kwargs)
         return res.input_tokens
 
     async def token_count_async(
         self,
-        *args: Content | str,
+        turns: list[Turn],
+        *,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        kwargs = self._token_count_args(
-            *args,
-            tools=tools,
-            data_model=data_model,
-        )
+        kwargs = self._token_count_args(turns, tools=tools, data_model=data_model)
         res = await self._async_client.messages.count_tokens(**kwargs)
         return res.input_tokens
 
     def _token_count_args(
         self,
-        *args: Content | str,
+        turns: list[Turn],
+        *,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> dict[str, Any]:
-        turn = user_turn(*args)
-
         kwargs = self._chat_perform_args(
             stream=False,
-            turns=[turn],
+            turns=turns,
             tools=tools,
             data_model=data_model,
         )
@@ -589,20 +805,40 @@ class AnthropicProvider(
             "system",
             "tools",
             "tool_choice",
+            "extra_headers",
         ]
 
         return {arg: kwargs[arg] for arg in args_to_keep if arg in kwargs}
 
     def translate_model_params(self, params: StandardModelParams) -> "SubmitInputArgs":
         res: "SubmitInputArgs" = {}
-        if "temperature" in params:
-            res["temperature"] = params["temperature"]
 
-        if "top_p" in params:
-            res["top_p"] = params["top_p"]
-
-        if "top_k" in params:
-            res["top_k"] = params["top_k"]
+        # anthropic>=1.0 removed these sampling parameters from the request
+        # schema; Claude 4.7 and later reject non-default values with a 400.
+        # Forward them via `extra_body` so older models that still honor them
+        # keep working.
+        removed = [p for p in ("temperature", "top_p", "top_k") if p in params]
+        if removed:
+            warnings.warn(
+                f"The {', '.join(removed)} sampling parameter(s) are deprecated by "
+                "Anthropic: Claude 4.7 and later models return a 400 error when they "
+                "are set to a non-default value, and API version 2026-10-21 removes "
+                "them for every model "
+                "(https://platform.claude.com/docs/en/about-claude/model-deprecations). "
+                "They are forwarded via `extra_body` for older models that still "
+                "honor them; this forwarding is deprecated and will be removed in a "
+                "future release.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            extra_body: dict[str, Any] = {}
+            if "temperature" in params:
+                extra_body["temperature"] = params["temperature"]
+            if "top_p" in params:
+                extra_body["top_p"] = params["top_p"]
+            if "top_k" in params:
+                extra_body["top_k"] = params["top_k"]
+            res["extra_body"] = extra_body
 
         if "max_tokens" in params:
             res["max_tokens"] = params["max_tokens"]
@@ -621,6 +857,61 @@ class AnthropicProvider(
             "stop_sequences",
         }
 
+    def file_upload(
+        self,
+        file: "str | os.PathLike[str] | IO[bytes]",
+        *,
+        mime_type: Optional[str] = None,
+    ) -> ContentUploaded:
+        with open_binary(file) as f:
+            obj = self._client.beta.files.upload(file=f)
+        return anthropic_uploaded(obj, mime_type)
+
+    async def file_upload_async(
+        self,
+        file: "str | os.PathLike[str] | IO[bytes]",
+        *,
+        mime_type: Optional[str] = None,
+    ) -> ContentUploaded:
+        with open_binary(file) as f:
+            obj = await self._async_client.beta.files.upload(file=f)
+        return anthropic_uploaded(obj, mime_type)
+
+    def file_list(self) -> list[FileMetadata]:
+        return [anthropic_meta(o) for o in self._client.beta.files.list()]
+
+    async def file_list_async(self) -> list[FileMetadata]:
+        page = await self._async_client.beta.files.list()
+        return [anthropic_meta(o) async for o in page]
+
+    def file_get(self, id: str) -> FileMetadata:  # noqa: A002
+        return anthropic_meta(self._client.beta.files.retrieve_metadata(id))
+
+    async def file_get_async(self, id: str) -> FileMetadata:  # noqa: A002
+        return anthropic_meta(await self._async_client.beta.files.retrieve_metadata(id))
+
+    def file_download(
+        self,
+        id: str,  # noqa: A002
+        path: "str | os.PathLike[str] | None" = None,
+    ) -> bytes:
+        data = self._client.beta.files.download(id).read()
+        return maybe_write(data, path)
+
+    async def file_download_async(
+        self,
+        id: str,  # noqa: A002
+        path: "str | os.PathLike[str] | None" = None,
+    ) -> bytes:
+        resp = await self._async_client.beta.files.download(id)
+        return maybe_write(await resp.read(), path)
+
+    def file_delete(self, id: str) -> None:  # noqa: A002
+        self._client.beta.files.delete(id)
+
+    async def file_delete_async(self, id: str) -> None:  # noqa: A002
+        await self._async_client.beta.files.delete(id)
+
     def _as_message_params(self, turns: Sequence[Turn]) -> list["MessageParam"]:
         messages: list["MessageParam"] = []
         for i, turn in enumerate(turns):
@@ -629,12 +920,22 @@ class AnthropicProvider(
             if not isinstance(turn, (UserTurn, AssistantTurn)):
                 raise ValueError(f"Unknown role {turn.role}")
 
-            content = [self._as_content_block(c) for c in turn.contents]
+            content: list[ContentBlockParam] = [
+                self._as_content_block(self._as_replayable_content(c))
+                for c in turn.contents
+                if not isinstance(c, PROVIDER_ANNOTATION_TYPES)
+                or anthropic_replayable(c)
+            ]
 
-            # Drop empty assistant turns to avoid an API error
-            # (all messages must have non-empty content)
+            # An assistant turn with no content can't simply be dropped:
+            # doing so could produce two consecutive user messages,
+            # violating the API's user/assistant alternation requirement.
+            # Send a placeholder instead (the API also requires all
+            # messages to have non-empty content).
             if turn.role == "assistant" and len(content) == 0:
-                continue
+                content = [
+                    cast("TextBlockParam", {"type": "text", "text": "[empty string]"})
+                ]
 
             # Add cache control to the last content block in the last turn
             # https://docs.claude.com/en/docs/build-with-claude/prompt-caching#how-automatic-prefix-checking-works
@@ -644,9 +945,20 @@ class AnthropicProvider(
                 if content[-1].get("type") != "thinking":
                     content[-1]["cache_control"] = self._cache_control()  # type: ignore
 
-            role = "user" if isinstance(turn, UserTurn) else "assistant"
-            messages.append({"role": role, "content": content})
+            role: Literal["user", "assistant"] = (
+                "user" if isinstance(turn, UserTurn) else "assistant"
+            )
+            messages.append(cast("MessageParam", {"role": role, "content": content}))
         return messages
+
+    @staticmethod
+    def _as_replayable_content(content: Content) -> Content:
+        # The API rejects unsigned thinking blocks, so replay them as text
+        if isinstance(content, ContentThinking) and not (content.extra or {}).get(
+            "signature"
+        ):
+            return ContentText(text=str(content))
+        return content
 
     @staticmethod
     def _as_content_block(content: Content) -> "ContentBlockParam":
@@ -656,20 +968,58 @@ class AnthropicProvider(
             text = orjson.dumps(content.value).decode("utf-8")
             return {"text": text, "type": "text"}
         elif isinstance(content, ContentPDF):
+            if content.url is not None:
+                return {
+                    "type": "document",
+                    "source": {"type": "url", "url": content.url},
+                }
+            data = ensure_bytes(content, "PDF")
             return {
                 "type": "document",
                 "source": {
                     "type": "base64",
                     "media_type": "application/pdf",
-                    "data": base64.b64encode(content.data).decode("utf-8"),
+                    "data": base64.b64encode(data).decode("utf-8"),
+                },
+            }
+        elif isinstance(content, ContentDocument):
+            if not is_anthropic_text_document(content.mime_type):
+                raise ValueError(
+                    f"Anthropic doesn't support document content type "
+                    f"'{content.mime_type}'. Convert the file to plain text "
+                    "or PDF first (see content_pdf_file())."
+                )
+            data = ensure_bytes(content, "document")
+            try:
+                text = data.decode("utf-8")
+            except UnicodeDecodeError as e:
+                raise ValueError(
+                    "Anthropic requires document content to be UTF-8 text, "
+                    f"but '{content.filename}' ({content.mime_type}) could "
+                    f"not be decoded: {e}. Convert the file to plain text or "
+                    "PDF first (see content_pdf_file())."
+                ) from e
+            return {
+                "type": "document",
+                # Coercing to `text/plain` loses the real MIME type, so `title`
+                # is the only thing left telling the model what it's looking at
+                # (and how to refer to it in a multi-document prompt).
+                "title": content.filename,
+                "source": {
+                    "type": "text",
+                    "media_type": "text/plain",
+                    "data": text,
                 },
             }
         elif isinstance(content, ContentImageInline):
+            media_type = check_image_content_type_supported(
+                "Anthropic", content.image_content_type
+            )
             return {
                 "type": "image",
                 "source": {
                     "type": "base64",
-                    "media_type": content.image_content_type,
+                    "media_type": media_type,
                     "data": content.data or "",
                 },
             }
@@ -716,11 +1066,29 @@ class AnthropicProvider(
         ):
             # extra contains the full original content block param
             return cast("ContentBlockParam", content.extra)
+        elif isinstance(content, ContentUploaded):
+            if content.provider != "anthropic":
+                raise ValueError(
+                    f"This file was uploaded to provider '{content.provider}', "
+                    "but is being used with Anthropic. Re-upload it with a "
+                    "ChatAnthropic() chat."
+                )
+            # The stable ImageBlockParam/DocumentBlockParam types don't yet
+            # model a file-reference source (only the beta types do), but the
+            # standard /v1/messages endpoint accepts this shape when the
+            # `anthropic-beta: files-api-2025-04-14` header is set (verified
+            # against the live API).
+            source = {"type": "file", "file_id": content.id}
+            if content.mime_type.startswith("image/"):
+                return cast("ContentBlockParam", {"type": "image", "source": source})
+            return cast("ContentBlockParam", {"type": "document", "source": source})
 
         raise ValueError(f"Unknown content type: {type(content)}")
 
-    @staticmethod
-    def _anthropic_tool_schema(tool: "Tool | ToolBuiltIn") -> "ToolUnionParam":
+    def _anthropic_tool_schema(self, tool: "Tool | ToolBuiltIn") -> "ToolUnionParam":
+        if isinstance(tool, ToolBuiltIn):
+            self.check_builtin_tool_support(tool)
+
         if isinstance(tool, ToolWebSearch):
             return tool.get_definition("anthropic")
         if isinstance(tool, ToolWebFetch):
@@ -751,13 +1119,38 @@ class AnthropicProvider(
 
         return res
 
-    def _as_turn(self, completion: Message, has_data_model=False) -> AssistantTurn:
+    def _as_turn(
+        self,
+        completion: Message,
+        has_data_model=False,
+        turns: Sequence[Turn] = (),
+    ) -> AssistantTurn:
+        finish_reason = normalize_finish_reason(completion.stop_reason)
+        if has_data_model:
+            # Must precede the JSON parse below; see check_finish_reason().
+            check_finish_reason(finish_reason, "error")
+
         contents = []
+        fetch_sources = anthropic_document_sources(turns, completion.content)
+
+        # Detect which structured output approach was used:
+        # - Old approach: has a _structured_tool_call tool_use block
+        # - New approach: has_data_model=True but no _structured_tool_call (JSON in text)
+        uses_old_tool_approach = has_data_model and any(
+            c.type == "tool_use" and c.name == "_structured_tool_call"
+            for c in completion.content
+        )
+        uses_new_output_format = has_data_model and not uses_old_tool_approach
+
         for content in completion.content:
             if content.type == "text":
-                contents.append(ContentText(text=content.text))
+                if uses_new_output_format:
+                    contents.append(ContentJson(value=orjson.loads(content.text)))
+                else:
+                    contents.append(ContentText(text=content.text))
+                    contents.extend(anthropic_citations(content, fetch_sources))
             elif content.type == "tool_use":
-                if has_data_model and content.name == "_structured_tool_call":
+                if uses_old_tool_approach and content.name == "_structured_tool_call":
                     if not isinstance(content.input, dict):
                         raise ValueError(
                             "Expected data extraction tool to return a dictionary."
@@ -785,90 +1178,21 @@ class AnthropicProvider(
                     )
                 )
             elif content.type == "server_tool_use":
-                # Unfortunately, content.model_dump() includes fields like "url"
-                # that aren't acceptable as API input, so we manually construct
-                # the extra dict
-                if isinstance(content.input, str):
-                    input_data = orjson.loads(content.input)
-                else:
-                    input_data = content.input
-
-                extra = {
-                    "type": content.type,
-                    "id": content.id,
-                    "name": content.name,
-                    "input": input_data,
-                }
-                # https://docs.claude.com/en/docs/agents-and-tools/tool-use/web-search-tool#response
-                if content.name == "web_search":
-                    contents.append(
-                        ContentToolRequestSearch(
-                            query=str(input_data.get("query", "")),
-                            extra=extra,
-                        )
-                    )
-                # https://docs.claude.com/en/docs/agents-and-tools/tool-use/web-fetch-tool#response
-                elif content.name == "web_fetch":
-                    # N.B. type checker thinks this is unreachable due to
-                    # ToolUnionParam not including BetaWebFetchTool20250910Param
-                    # yet
-                    contents.append(
-                        ContentToolRequestFetch(
-                            url=str(input_data.get("url", "")),
-                            extra=extra,
-                        )
-                    )
-                else:
+                request = anthropic_server_tool_request(content)
+                if request is None:
                     raise ValueError(f"Unknown server tool: {content.name}")
+                contents.append(request)
             elif content.type == "web_search_tool_result":
-                # https://docs.claude.com/en/docs/agents-and-tools/tool-use/web-search-tool#response
-                urls: list[str] = []
-                if isinstance(content.content, list):
-                    urls = [x.url for x in content.content]
-                # Manually construct the extra dict to avoid SDK-internal
-                # fields (e.g., "caller") that the API doesn't accept
-                extra = {
-                    "type": content.type,
-                    "tool_use_id": content.tool_use_id,
-                    "content": [x.model_dump() for x in content.content]
-                    if isinstance(content.content, list)
-                    else content.content.model_dump(),
-                }
-                contents.append(
-                    ContentToolResponseSearch(
-                        urls=urls,
-                        extra=extra,
-                    )
-                )
+                contents.append(anthropic_search_result(content))
             elif content.type == "web_fetch_tool_result":
-                # N.B. type checker thinks this is unreachable due to
-                # ToolUnionParam not including BetaWebFetchTool20250910Param
-                # yet.
-                content_fetch = getattr(content, "content", None)
-                if content_fetch is None:
-                    raise ValueError(
-                        "web_fetch_tool_result content is empty. Please report this issue."
-                    )
-                # content_fetch is a BetaWebFetchBlock (has .url) or
-                # BetaWebFetchToolResultErrorBlock (error case)
-                url = getattr(content_fetch, "url", "failed")
-                # Manually construct the extra dict to avoid SDK-internal
-                # fields (e.g., "caller") that the API doesn't accept
-                extra = {
-                    "type": content.type,
-                    "tool_use_id": content.tool_use_id,  # type: ignore
-                    "content": content_fetch.model_dump(exclude_none=True),
-                }
-                contents.append(
-                    ContentToolResponseFetch(
-                        url=url,
-                        extra=extra,
-                    )
-                )
+                contents.append(anthropic_fetch_result(content))
+            elif content.type == "fallback":
+                # https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
+                pass
 
         return AssistantTurn(
             contents,
-            finish_reason=completion.stop_reason,
+            finish_reason=finish_reason,
             completion=completion,
         )
 
@@ -883,6 +1207,7 @@ class AnthropicProvider(
         from anthropic import NotGiven
 
         requests: list["BatchRequest"] = []
+        extra_headers: dict[str, str] = {}
 
         for i, turns in enumerate(conversations):
             kwargs = self._chat_perform_args(
@@ -898,17 +1223,33 @@ class AnthropicProvider(
                 "max_tokens": kwargs.get("max_tokens", 4096),
             }
 
-            # If data_model, tools/tool_choice should be present
             tools = kwargs.get("tools")
             tool_choice = kwargs.get("tool_choice")
+            output_config = kwargs.get("output_config")
             if tools and not isinstance(tools, NotGiven):
                 params["tools"] = tools
             if tool_choice and not isinstance(tool_choice, NotGiven):
                 params["tool_choice"] = tool_choice
+            if output_config and not isinstance(output_config, NotGiven):
+                params["output_config"] = output_config
 
             requests.append({"custom_id": f"request-{i}", "params": params})
 
-        batch = self._client.messages.batches.create(requests=requests)
+            # The beta header applies to the batch-create HTTP request as a
+            # whole (not to individual requests within the batch), so union
+            # it across conversations rather than keeping only the last one.
+            headers = kwargs.get("extra_headers")
+            if headers:
+                for k, v in headers.items():
+                    if isinstance(v, str):
+                        extra_headers[k] = v
+
+        if extra_headers:
+            batch = self._client.messages.batches.create(
+                requests=requests, extra_headers=extra_headers
+            )
+        else:
+            batch = self._client.messages.batches.create(requests=requests)
         return batch.model_dump()
 
     def batch_poll(self, batch):
@@ -976,11 +1317,41 @@ class AnthropicProvider(
         }
 
 
+def has_uploaded(turns: list[Turn]) -> bool:
+    return any(isinstance(c, ContentUploaded) for t in turns for c in t.contents)
+
+
+def anthropic_uploaded(
+    obj: "AnthropicFileMetadata", mime_type: Optional[str]
+) -> ContentUploaded:
+    return ContentUploaded(
+        id=obj.id,
+        mime_type=mime_type or obj.mime_type,
+        provider="anthropic",
+        extra={"filename": obj.filename, "size_bytes": obj.size_bytes},
+    )
+
+
+def anthropic_meta(obj: "AnthropicFileMetadata") -> FileMetadata:
+    return FileMetadata(
+        id=obj.id,
+        filename=obj.filename,
+        mime_type=obj.mime_type,
+        size_bytes=obj.size_bytes,
+        created_at=obj.created_at,
+        expires_at=None,
+        provider="anthropic",
+        extra=obj,
+    )
+
+
 def ChatBedrockAnthropic(
     *,
     model: Optional[str] = None,
     max_tokens: int = 4096,
-    cache: Literal["5m", "1h", "none"] = "none",
+    reasoning: Optional["int | ReasoningEffort | ThinkingConfigEnabledParam"] = None,
+    cache: Literal["5m", "none"] = "5m",
+    structured_output_mode: StructuredOutputMode = "auto",
     aws_secret_key: Optional[str] = None,
     aws_access_key: Optional[str] = None,
     aws_region: Optional[str] = None,
@@ -1005,6 +1376,30 @@ def ChatBedrockAnthropic(
 
     Consider using the approach outlined in this guide to manage your AWS credentials:
     <https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html>
+
+    Rather than passing credentials directly (via `aws_access_key`,
+    `aws_secret_key`, etc.), a common and more secure approach is to configure a
+    named profile in `~/.aws/config` and reference it via the `aws_profile`
+    argument (or the `AWS_PROFILE` environment variable). This works with both
+    static credentials and AWS IAM Identity Center (SSO).
+
+    For SSO-based profiles, log in from your terminal before starting a chat so
+    that a valid session token is available:
+
+    ```bash
+    aws sso login --profile my-profile
+    ```
+
+    Then reference that profile:
+
+    ```python
+    from chatlas import ChatBedrockAnthropic
+
+    chat = ChatBedrockAnthropic(aws_profile="my-profile")
+    ```
+
+    If the SSO session expires, you'll see an authentication error; just run
+    `aws sso login` again to refresh it.
     :::
 
     ::: {.callout-note}
@@ -1036,10 +1431,24 @@ def ChatBedrockAnthropic(
         The model to use for the chat.
     max_tokens
         Maximum number of tokens to generate before stopping.
+    reasoning
+        Controls Claude's extended thinking, as in `ChatAnthropic`. Pass a
+        string effort level (`"low"`, `"medium"`, `"high"`, `"xhigh"`, or
+        `"max"`) to enable adaptive thinking. Alternatively, pass an integer to
+        set a fixed thinking budget (must be ≥1024 and less than `max_tokens`).
+        Fixed budgets are deprecated on Claude Opus 4.6 / Sonnet 4.6 and
+        rejected by later models (including the default, Claude Sonnet 5). See
+        [extended
+        thinking](https://docs.claude.com/en/docs/build-with-claude/extended-thinking)
+        for details.
     cache
-        How long to cache inputs? Defaults to "5m" (five minutes).
-        Set to "none" to disable caching or "1h" to cache for one hour.
-        See the Caching section of `ChatAnthropic` for details.
+        How long to cache inputs? Defaults to "5m" (5-minute TTL), matching
+        `ChatAnthropic`. Set to "none" to disable caching. Note that Bedrock
+        only supports a 5-minute TTL (unlike the direct Anthropic API which
+        also offers "1h").
+    structured_output_mode
+        How to handle structured data extraction (i.e., `data_model`).
+        See `ChatAnthropic` for details.
     aws_secret_key
         The AWS secret key to use for authentication.
     aws_access_key
@@ -1048,7 +1457,12 @@ def ChatBedrockAnthropic(
         The AWS region to use. Defaults to the AWS_REGION environment variable.
         If that is not set, defaults to `'us-east-1'`.
     aws_profile
-        The AWS profile to use.
+        The name of an AWS profile (as configured in `~/.aws/config` or
+        `~/.aws/credentials`) to use for authentication. Defaults to the
+        `AWS_PROFILE` environment variable. This is often the most convenient
+        way to authenticate, especially for AWS IAM Identity Center (SSO)
+        profiles: run `aws sso login --profile <name>` in your terminal first,
+        then pass the profile name here.
     aws_session_token
         The AWS session token to use.
     base_url
@@ -1115,13 +1529,16 @@ def ChatBedrockAnthropic(
     """
 
     if model is None:
-        model = log_model_default("us.anthropic.claude-sonnet-4-5-20250929-v1:0")
+        model = log_model_default("us.anthropic.claude-sonnet-5")
+
+    kwargs_chat = reasoning_kwargs(reasoning)
 
     return Chat(
         provider=AnthropicBedrockProvider(
             model=model,
             max_tokens=max_tokens,
             cache=cache,
+            structured_output_mode=structured_output_mode,
             aws_secret_key=aws_secret_key,
             aws_access_key=aws_access_key,
             aws_region=aws_region,
@@ -1131,10 +1548,28 @@ def ChatBedrockAnthropic(
             kwargs=kwargs,
         ),
         system_prompt=system_prompt,
+        kwargs_chat=kwargs_chat,
     )
 
 
+# Bedrock's Anthropic client has no `.beta.files`.
+@no_file_management
 class AnthropicBedrockProvider(AnthropicProvider):
+    # Bedrock hosts Claude but not Anthropic's server-side tools:
+    # https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool
+    supported_builtin_tools = ()
+
+    unsupported_builtin_tool_hint = (
+        "Amazon Bedrock does not run Anthropic's server-side tools; "
+        "`ChatAnthropic()` does."
+    )
+
+    @staticmethod
+    def _as_content_block(content: Content) -> "ContentBlockParam":
+        # Bedrock's InvokeModel API can't fetch `url` sources:
+        # https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock
+        return AnthropicProvider._as_content_block(materialize_url_content(content))
+
     def __init__(
         self,
         *,
@@ -1145,7 +1580,8 @@ class AnthropicBedrockProvider(AnthropicProvider):
         aws_profile: str | None,
         aws_session_token: str | None,
         max_tokens: int = 4096,
-        cache: Literal["5m", "1h", "none"] = "none",
+        cache: Literal["5m", "none"] = "5m",
+        structured_output_mode: StructuredOutputMode = "auto",
         base_url: str | None,
         name: str = "AWS/Bedrock",
         kwargs: Optional["ChatBedrockClientArgs"] = None,
@@ -1155,6 +1591,7 @@ class AnthropicBedrockProvider(AnthropicProvider):
             model=model,
             max_tokens=max_tokens,
             cache=cache,
+            structured_output_mode=structured_output_mode,
         )
 
         try:
@@ -1178,6 +1615,18 @@ class AnthropicBedrockProvider(AnthropicProvider):
         self._client = AnthropicBedrock(**kwargs_full)  # type: ignore
         self._async_client = AsyncAnthropicBedrock(**kwargs_full)  # type: ignore
 
+    def _chat_perform_args(
+        self,
+        stream: bool,
+        turns: list[Turn],
+        tools: dict[str, Tool | ToolBuiltIn],
+        data_model: Optional[type[BaseModel]] = None,
+        kwargs: Optional["SubmitInputArgs"] = None,
+    ) -> "SubmitInputArgs":
+        return bedrock_anthropic_version(
+            super()._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        )
+
     def list_models(self):
         # boto3 should come via anthropic's bedrock extras
         import boto3
@@ -1200,3 +1649,240 @@ class AnthropicBedrockProvider(AnthropicProvider):
             res.append(info)
 
         return res
+
+
+def anthropic_citations(
+    block: "TextBlock",
+    fetch_sources: Sequence[Optional[WebSource]] = (),
+) -> list[ContentCitation]:
+    """ContentCitations for one fully-accumulated text block."""
+    out: list[ContentCitation] = []
+    for c in block.citations or []:
+        # `url`/`title` only exist on the web-search/search-result members of the
+        # TextCitation union (document citations carry `document_title` instead).
+        url = getattr(c, "url", None)
+        source = None
+        if url:
+            source = WebSource(url=url, title=getattr(c, "title", None))
+        else:
+            document_index = getattr(c, "document_index", None)
+            if (
+                isinstance(document_index, int)
+                and not isinstance(document_index, bool)
+                and 0 <= document_index < len(fetch_sources)
+            ):
+                resolved = fetch_sources[document_index]
+                if resolved is not None:
+                    source = WebSource(
+                        url=resolved.url,
+                        title=getattr(c, "document_title", None),
+                    )
+        out.append(
+            ContentCitation(
+                source=source,
+                # Anthropic scopes a citation to the text block it arrived on.
+                grounded_span=block.text,
+                cited_quote=c.cited_text,
+                extra=c.model_dump(exclude_none=True),
+            )
+        )
+    return out
+
+
+def anthropic_document_sources(
+    turns: Sequence[Turn], contents: Sequence["ContentBlock"]
+) -> list[Optional[WebSource]]:
+    """Ordered document slots for `document_index` citations in `contents`.
+
+    Anthropic's `document_index` counts every document-shaped content block
+    across the *whole* request (spanning prior turns), not just this
+    completion's own fetches -- a `web_fetch_tool_result`'s embedded document
+    and a user-attached PDF/text document share one index space. `turns` (the
+    prior history plus the newest user turn) supplies everything that
+    precedes this completion in that space; `contents` supplies this
+    completion's own new fetches, appended last. A slot with no representable
+    URL (e.g. an uploaded PDF) stays `None` so later slots still land on the
+    right index -- it never fabricates a source.
+    """
+    from anthropic.types import WebFetchBlock
+
+    sources: list[Optional[WebSource]] = []
+    for turn in turns:
+        if isinstance(turn, SystemTurn):
+            continue
+        for content in turn.contents:
+            if isinstance(content, ContentToolResponseFetch):
+                if content.status == "success" and anthropic_replayable(content):
+                    sources.append(WebSource(url=content.url))
+            elif isinstance(content, (ContentPDF, ContentDocument)):
+                sources.append(WebSource(url=content.url) if content.url else None)
+            elif isinstance(content, ContentUploaded):
+                if not content.mime_type.startswith("image/"):
+                    sources.append(None)
+            elif isinstance(content, ContentToolResult):
+                sources.extend(anthropic_tool_result_document_sources(content))
+
+    for block in contents:
+        if block.type != "web_fetch_tool_result":
+            continue
+        result = block.content
+        if isinstance(result, WebFetchBlock):
+            sources.append(WebSource(url=result.url))
+
+    return sources
+
+
+def anthropic_tool_result_document_sources(
+    content: ContentToolResult,
+) -> list[Optional[WebSource]]:
+    """Document slots taken by raw `document` blocks in a tool result.
+
+    A tool can return Anthropic blocks as-is (`model_format="as_is"`), and
+    any `document` block among them is sent inside the `tool_result` and
+    counts toward `document_index`. (`search_result` blocks have their own
+    `search_result_index`, so they don't take a slot.)
+    """
+    # Only an as-is value can carry raw blocks; every other format serializes
+    # to a string. Skip those without rendering them -- this runs for every
+    # citation, and rendering can mean `.to_json()`/`.to_pandas()` calls.
+    if content.model_format != "as_is":
+        return []
+    value = content.get_model_value()
+    if not isinstance(value, list):
+        return []
+    sources: list[Optional[WebSource]] = []
+    for block in value:
+        if not isinstance(block, dict) or block.get("type") != "document":
+            continue
+        source = block.get("source")
+        url = None
+        if isinstance(source, dict) and source.get("type") == "url":
+            url = source.get("url")
+        sources.append(WebSource(url=url) if url else None)
+    return sources
+
+
+def anthropic_server_tool_request(
+    block: "ServerToolUseBlock",
+) -> Optional[ContentToolRequestSearch | ContentToolRequestFetch]:
+    """Search/fetch request from a server_tool_use block, or None if unknown.
+
+    Mid-stream `input` is the accumulated JSON string rather than a dict.
+    """
+    if isinstance(block.input, str):
+        try:
+            input_data = cast(dict[str, Any], orjson.loads(block.input or "{}"))
+        except orjson.JSONDecodeError:
+            return None
+    else:
+        input_data = block.input
+    if not input_data:
+        return None
+
+    # block.model_dump() includes fields like "url" that aren't acceptable as API
+    # input, so build `extra` by hand.
+    extra = {
+        "type": block.type,
+        "id": block.id,
+        "name": block.name,
+        "input": input_data,
+    }
+    # https://docs.claude.com/en/docs/agents-and-tools/tool-use/web-search-tool#response
+    if block.name == "web_search":
+        return ContentToolRequestSearch(
+            query=str(input_data.get("query", "")), extra=extra
+        )
+    # https://docs.claude.com/en/docs/agents-and-tools/tool-use/web-fetch-tool#response
+    if block.name == "web_fetch":
+        return ContentToolRequestFetch(url=str(input_data.get("url", "")), extra=extra)
+    return None
+
+
+def anthropic_search_result(
+    block: "WebSearchToolResultBlock",
+) -> ContentToolResponseSearch:
+    """Search results from a web_search_tool_result block."""
+    content = block.content
+    if isinstance(content, list):
+        sources = [WebSource(url=x.url, title=x.title) for x in content]
+        raw: object = [x.model_dump() for x in content]
+    else:
+        sources = []
+        raw = content.model_dump()
+    # Build `extra` by hand to avoid SDK-internal fields (e.g. "caller") that the
+    # API doesn't accept.
+    return ContentToolResponseSearch(
+        sources=sources,
+        extra={
+            "type": block.type,
+            "tool_use_id": block.tool_use_id,
+            "content": raw,
+        },
+    )
+
+
+def anthropic_fetch_result(
+    block: "WebFetchToolResultBlock",
+) -> ContentToolResponseFetch:
+    """Fetch result from a web_fetch_tool_result block."""
+    from anthropic.types import WebFetchBlock
+
+    content = block.content
+    extra = {
+        "type": block.type,
+        "tool_use_id": block.tool_use_id,
+        "content": content.model_dump(exclude_none=True),
+    }
+    # Either a WebFetchBlock (has .url) or a WebFetchToolResultErrorBlock.
+    # `status` is normalized to success/error; the native reason (e.g.
+    # `url_not_allowed`) stays in `extra`.
+    if isinstance(content, WebFetchBlock):
+        return ContentToolResponseFetch(url=content.url, status="success", extra=extra)
+    return ContentToolResponseFetch(url="failed", status="error", extra=extra)
+
+
+ANTHROPIC_SERVER_TOOL_BLOCK_TYPES = frozenset(
+    {"server_tool_use", "web_search_tool_result", "web_fetch_tool_result"}
+)
+
+
+def anthropic_replayable(content: ProviderAnnotation) -> bool:
+    """Whether `content.extra` holds an Anthropic block param we can resend.
+
+    Anthropic wants its server-side tool blocks back in the conversation history
+    (citations reference the search results they came from), so we replay the raw
+    block stashed in `extra`. Content produced by another provider carries that
+    provider's payload instead, which we can't translate -- drop it rather than
+    send something the API will reject.
+    """
+    extra = content.extra
+    return (
+        isinstance(extra, dict)
+        and extra.get("type") in ANTHROPIC_SERVER_TOOL_BLOCK_TYPES
+    )
+
+
+def bedrock_anthropic_version(res: "SubmitInputArgs") -> "SubmitInputArgs":
+    # anthropic 2.x defaults the Bedrock request body's `anthropic_version` to
+    # the latest API version; keep sending the value Bedrock has always been
+    # sent (the SDK applies the default with `setdefault`, so an explicit body
+    # value wins). inspect-ai made the same call (UKGovernmentBEIS/inspect_ai#6003).
+    extra_body = dict(cast(dict[str, Any], res.get("extra_body") or {}))
+    extra_body.setdefault("anthropic_version", "bedrock-2023-05-31")
+    res["extra_body"] = extra_body
+    return res
+
+
+def is_anthropic_text_document(mime_type: str) -> bool:
+    """Whether Anthropic's `text/plain` document source can hold this MIME type.
+
+    Anthropic's document block only has one text-ish source variant --
+    `PlainTextSourceParam`, whose `media_type` is literally `"text/plain"` --
+    so any MIME type that's really just decodable text (Markdown, CSV, code,
+    JSON, XML, ...) is coerced to that on the way out. Binary formats like
+    docx/xlsx have no equivalent and must be converted first.
+    """
+    return mime_type.startswith("text/") or mime_type in (
+        "application/json",
+        "application/xml",
+    )

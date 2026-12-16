@@ -1,15 +1,27 @@
+import base64
+from typing import Optional, cast
+
 import httpx
 import pytest
 from chatlas import ChatOpenAICompletions
 from chatlas._content import (
+    ContentDocument,
+    ContentImageInline,
+    ContentPDF,
     ContentText,
     ContentThinking,
+    ContentThinkingDelta,
     ContentToolRequest,
     ContentToolResult,
+    ContentUploaded,
 )
 from chatlas._provider_openai_completions import OpenAICompletionsProvider
+from chatlas._provider_openai_completions import (
+    normalize_finish_reason as completions_normalize_finish_reason,
+)
 from chatlas._turn import AssistantTurn, UserTurn
 from openai.types.chat import ChatCompletion
+from pydantic import BaseModel
 
 from .conftest import (
     assert_data_extraction,
@@ -17,6 +29,7 @@ from .conftest import (
     assert_images_remote,
     assert_list_models,
     assert_pdf_local,
+    assert_pdf_remote,
     assert_tools_async,
     assert_tools_parallel,
     assert_tools_sequential,
@@ -27,9 +40,25 @@ from .conftest import (
 )
 
 
+def test_normalize_finish_reason_maps_known_reasons():
+    assert completions_normalize_finish_reason("stop") == "success"
+    assert completions_normalize_finish_reason("length") == "max_tokens"
+    assert completions_normalize_finish_reason("content_filter") == "content_filter"
+    assert completions_normalize_finish_reason("tool_calls") == "tool_use"
+
+
+def test_normalize_finish_reason_passes_through_unknown():
+    assert completions_normalize_finish_reason("function_call") == "function_call"
+
+
+def test_normalize_finish_reason_handles_none():
+    assert completions_normalize_finish_reason(None) is None
+
+
 @pytest.mark.vcr
 def test_openai_simple_request():
     chat = ChatOpenAICompletions(
+        model="gpt-5.4",
         system_prompt="Be as terse as possible; no punctuation",
     )
     chat.chat("What is 1 + 1?")
@@ -37,15 +66,16 @@ def test_openai_simple_request():
     assert turn is not None
     assert turn.tokens is not None
     assert len(turn.tokens) == 3
-    assert turn.tokens[0] == 27
+    assert turn.tokens[0] == 26
     # Not testing turn.tokens[1] because it's not deterministic. Typically 1 or 2.
-    assert turn.finish_reason == "stop"
+    assert turn.finish_reason == "success"
 
 
 @pytest.mark.vcr
 @pytest.mark.asyncio
 async def test_openai_simple_streaming_request():
     chat = ChatOpenAICompletions(
+        model="gpt-5.4",
         system_prompt="Be as terse as possible; no punctuation",
     )
     res = []
@@ -54,44 +84,59 @@ async def test_openai_simple_streaming_request():
     assert "2" in "".join(res)
     turn = chat.get_last_turn()
     assert turn is not None
-    assert turn.finish_reason == "stop"
+    assert turn.finish_reason == "success"
 
 
 @pytest.mark.vcr
 def test_openai_respects_turns_interface():
-    assert_turns_system(ChatOpenAICompletions)
-    assert_turns_existing(ChatOpenAICompletions)
+    def chat_fun(**kwargs):
+        return ChatOpenAICompletions(model="gpt-5.4", **kwargs)
+
+    assert_turns_system(chat_fun)
+    assert_turns_existing(chat_fun)
 
 
 @pytest.mark.vcr
 def test_openai_tool_variations():
-    assert_tools_simple(ChatOpenAICompletions)
-    assert_tools_simple_stream_content(ChatOpenAICompletions)
-    assert_tools_parallel(ChatOpenAICompletions)
-    assert_tools_sequential(ChatOpenAICompletions, total_calls=6)
+    def chat_fun(**kwargs):
+        return ChatOpenAICompletions(model="gpt-5.4", **kwargs)
+
+    assert_tools_simple(chat_fun)
+    assert_tools_simple_stream_content(chat_fun)
+    assert_tools_parallel(chat_fun)
+    assert_tools_sequential(chat_fun, total_calls=6)
 
 
 @pytest.mark.vcr
 @pytest.mark.asyncio
 async def test_openai_tool_variations_async():
-    await assert_tools_async(ChatOpenAICompletions)
+    def chat_fun(**kwargs):
+        return ChatOpenAICompletions(model="gpt-5.4", **kwargs)
+
+    await assert_tools_async(chat_fun)
 
 
 @pytest.mark.vcr
 def test_data_extraction():
-    assert_data_extraction(ChatOpenAICompletions)
+    def chat_fun(**kwargs):
+        return ChatOpenAICompletions(model="gpt-5.4", **kwargs)
+
+    assert_data_extraction(chat_fun)
 
 
 @pytest.mark.vcr
 def test_openai_images():
-    assert_images_inline(ChatOpenAICompletions)
-    assert_images_remote(ChatOpenAICompletions)
+    def chat_fun(**kwargs):
+        return ChatOpenAICompletions(model="gpt-5.4", **kwargs)
+
+    assert_images_inline(chat_fun)
+    assert_images_remote(chat_fun)
 
 
 @pytest.mark.vcr
 @pytest.mark.asyncio
 async def test_openai_logprobs():
-    chat = ChatOpenAICompletions()
+    chat = ChatOpenAICompletions(model="gpt-5.4")
     chat.set_model_params(log_probs=True)
 
     pieces = []
@@ -109,7 +154,22 @@ async def test_openai_logprobs():
 
 @pytest.mark.vcr
 def test_openai_pdf():
-    assert_pdf_local(ChatOpenAICompletions)
+    def chat_fun(**kwargs):
+        return ChatOpenAICompletions(model="gpt-5.4", **kwargs)
+
+    assert_pdf_local(chat_fun)
+
+
+# No document counterpart here: OpenAI's own endpoint 400s on any non-PDF
+# `file_data`, and the compatible backends that may accept one aren't
+# recordable. `test_completions_document_passes_mime_type_through` covers the
+# serialization instead.
+@pytest.mark.vcr
+def test_openai_completions_pdf_url():
+    def chat_fun(**kwargs):
+        return ChatOpenAICompletions(model="gpt-5.4", **kwargs)
+
+    assert_pdf_remote(chat_fun)
 
 
 def test_openai_custom_http_client():
@@ -121,74 +181,469 @@ def test_openai_list_models():
     assert_list_models(ChatOpenAICompletions)
 
 
-def test_tool_results_ordering():
-    """Ensure tool results precede user text in _turns_as_inputs."""
-    req = ContentToolRequest(id="call_123", name="my_tool", arguments={})
+def test_stream_content_extracts_reasoning_content():
+    provider = OpenAICompletionsProvider(model="test")
 
-    # Simulate a user turn containing both a tool result and new user text
-    turn = UserTurn(
+    class FakeDelta:
+        def __init__(self, reasoning_content=None, content=None):
+            self.reasoning_content = reasoning_content
+            self.content = content
+
+    class FakeChoice:
+        def __init__(self, delta):
+            self.delta = delta
+
+    class FakeChunk:
+        def __init__(self, choices):
+            self.choices = choices
+
+    chunk = FakeChunk([FakeChoice(FakeDelta(reasoning_content="think"))])
+    result = provider.stream_content(chunk, None)
+    assert result == [ContentThinkingDelta(thinking="think")]
+
+    chunk = FakeChunk([FakeChoice(FakeDelta(content="hello"))])
+    result = provider.stream_content(chunk, None)
+    assert result == [ContentText(text="hello")]
+
+
+def test_stream_content_empty_reasoning_keeps_text():
+    """Some backends send `reasoning_content: ""` alongside the text of a chunk."""
+    from openai.types.chat import ChatCompletionChunk
+
+    provider = OpenAICompletionsProvider(model="test")
+
+    def chunk(**delta):
+        return ChatCompletionChunk.model_validate(
+            {
+                "id": "1",
+                "object": "chat.completion.chunk",
+                "created": 0,
+                "model": "test",
+                "choices": [{"index": 0, "delta": delta, "finish_reason": None}],
+            }
+        )
+
+    result = provider.stream_content(chunk(content="Hello", reasoning_content=""), None)
+    assert result == [ContentText(text="Hello")]
+
+    result = provider.stream_content(chunk(content="Hello", reasoning=""), None)
+    assert result == [ContentText(text="Hello")]
+
+    # A chunk with neither reasoning nor text adds nothing.
+    assert provider.stream_content(chunk(reasoning_content=""), None) == []
+
+
+def test_response_as_turn_extracts_reasoning_content():
+    from unittest.mock import Mock
+
+    completion = Mock()
+    message = Mock()
+    message.reasoning = None
+    message.reasoning_content = "Let me think..."
+    message.content = "The answer is 42."
+    message.tool_calls = None
+    completion.choices = [Mock(message=message, finish_reason="stop")]
+
+    turn = OpenAICompletionsProvider._response_as_turn(completion, has_data_model=False)
+    assert len(turn.contents) == 2
+    assert isinstance(turn.contents[0], ContentThinking)
+    assert turn.contents[0].thinking == "Let me think..."
+    assert isinstance(turn.contents[1], ContentText)
+    assert turn.contents[1].text == "The answer is 42."
+
+
+def test_stream_content_extracts_reasoning_field():
+    """Ollama (e.g. qwen3) returns thinking in a `reasoning` field (#981)."""
+    provider = OpenAICompletionsProvider(model="test")
+
+    class FakeDelta:
+        def __init__(self, reasoning=None, reasoning_content=None, content=None):
+            self.reasoning = reasoning
+            self.reasoning_content = reasoning_content
+            self.content = content
+
+    class FakeChoice:
+        def __init__(self, delta):
+            self.delta = delta
+
+    class FakeChunk:
+        def __init__(self, choices):
+            self.choices = choices
+
+    chunk = FakeChunk([FakeChoice(FakeDelta(reasoning="think"))])
+    result = provider.stream_content(chunk, None)
+    assert result == [ContentThinkingDelta(thinking="think")]
+
+
+def test_response_as_turn_extracts_reasoning_field():
+    """Ollama (e.g. qwen3) returns thinking in a `reasoning` field (#981)."""
+    from unittest.mock import Mock
+
+    completion = Mock()
+    message = Mock()
+    message.reasoning = "Let me think..."
+    message.reasoning_content = None
+    message.content = "The answer is 42."
+    message.tool_calls = None
+    completion.choices = [Mock(message=message, finish_reason="stop")]
+
+    turn = OpenAICompletionsProvider._response_as_turn(completion, has_data_model=False)
+    assert len(turn.contents) == 2
+    assert isinstance(turn.contents[0], ContentThinking)
+    assert turn.contents[0].thinking == "Let me think..."
+    assert isinstance(turn.contents[1], ContentText)
+    assert turn.contents[1].text == "The answer is 42."
+
+
+def test_turns_as_inputs_drops_thinking_by_default():
+    provider = OpenAICompletionsProvider(model="test")
+
+    turn = AssistantTurn(
         [
-            ContentToolResult(value="tool output", request=req),
-            ContentText(text="Here is some extra user text"),
+            ContentThinking(thinking="Let me think..."),
+            ContentText(text="The answer is 42."),
         ]
     )
-
-    inputs = OpenAICompletionsProvider._turns_as_inputs([turn])
-
-    # Must generate 2 distinct messages, and the tool message must come first
-    assert len(inputs) == 2
-    assert inputs[0]["role"] == "tool"
-    assert inputs[0]["tool_call_id"] == "call_123"
-    assert inputs[1]["role"] == "user"
-    assert inputs[1]["content"][0]["text"] == "Here is some extra user text"
+    result = provider._turns_as_inputs([turn])
+    assert len(result) == 1
+    msg = result[0]
+    assert msg["role"] == "assistant"
+    assert "reasoning_content" not in msg
+    assert msg["content"] == [{"type": "text", "text": "The answer is 42."}]
 
 
-def test_reasoning_content_serialization():
-    """Ensure ContentThinking is serialized to reasoning_content."""
-    # Simulate an Assistant turn containing both thinking and final text
+def test_turns_as_inputs_preserves_thinking_when_enabled():
+    provider = OpenAICompletionsProvider(model="test", preserve_thinking=True)
+
     turn = AssistantTurn(
-        [ContentThinking(thinking="Let me think..."), ContentText(text="Final answer")]
+        [
+            ContentThinking(thinking="Let me think..."),
+            ContentText(text="The answer is 42."),
+        ]
+    )
+    result = provider._turns_as_inputs([turn])
+    assert len(result) == 1
+    msg = result[0]
+    assert msg["role"] == "assistant"
+    assert msg["reasoning_content"] == "Let me think..."
+    assert msg["content"] == [{"type": "text", "text": "The answer is 42."}]
+
+
+def test_response_as_turn_treats_empty_content_as_none():
+    """Databricks returns content: '' for tool-only turns (#932 in ellmer)."""
+    from unittest.mock import Mock
+
+    mock_func = Mock(arguments="{}")
+    mock_func.name = "fn"
+
+    completion = Mock()
+    message = Mock()
+    message.reasoning = None
+    message.reasoning_content = None
+    message.content = ""
+    message.tool_calls = [Mock(type="function", id="call_1", function=mock_func)]
+    completion.choices = [Mock(message=message, finish_reason="stop")]
+
+    turn = OpenAICompletionsProvider._response_as_turn(completion, has_data_model=False)
+    assert not any(isinstance(c, ContentText) for c in turn.contents)
+    assert len(turn.contents) == 1
+    assert isinstance(turn.contents[0], ContentToolRequest)
+
+
+def test_turns_as_inputs_drops_empty_content_text():
+    """Empty ContentText (via model_construct) should be filtered during serialization."""
+    provider = OpenAICompletionsProvider(model="test")
+
+    # model_construct bypasses __init__, so text stays as ""
+    turn = AssistantTurn([ContentText.model_construct(text="")])
+    result = provider._turns_as_inputs([turn])
+    assert len(result) == 1
+    assert "content" not in result[0]
+
+    turn = AssistantTurn(
+        [ContentText.model_construct(text=""), ContentText(text="Hello")]
+    )
+    result = provider._turns_as_inputs([turn])
+    assert result[0]["content"] == [{"type": "text", "text": "Hello"}]
+
+
+@pytest.mark.parametrize("detail", ["low", "high"])
+def test_turns_as_inputs_inline_image_includes_non_default_detail(detail):
+    provider = OpenAICompletionsProvider(model="test")
+    turn = UserTurn(
+        [ContentImageInline(image_content_type="image/png", data="abcd", detail=detail)]
+    )
+    result = provider._turns_as_inputs([turn])
+    part = result[0]["content"][0]
+    assert part == {
+        "type": "image_url",
+        "image_url": {"url": "data:image/png;base64,abcd", "detail": detail},
+    }
+
+
+def test_turns_as_inputs_inline_image_omits_default_detail():
+    provider = OpenAICompletionsProvider(model="test")
+    turn = UserTurn([ContentImageInline(image_content_type="image/png", data="abcd")])
+    result = provider._turns_as_inputs([turn])
+    part = result[0]["content"][0]
+    assert part == {
+        "type": "image_url",
+        "image_url": {"url": "data:image/png;base64,abcd"},
+    }
+
+
+def test_completions_uploaded_document_serializes():
+    provider = OpenAICompletionsProvider(model="gpt-4o")
+    turn = UserTurn(
+        [ContentUploaded(id="file_1", mime_type="application/pdf", provider="openai")]
+    )
+    msgs = provider._turns_as_inputs([turn])
+    part = msgs[-1]["content"][0]
+    assert part["type"] == "file"
+    assert part["file"]["file_id"] == "file_1"
+
+
+def test_completions_uploaded_image_raises():
+    provider = OpenAICompletionsProvider(model="gpt-4o")
+    turn = UserTurn(
+        [ContentUploaded(id="img_1", mime_type="image/png", provider="openai")]
+    )
+    with pytest.raises(ValueError, match="Chat Completions API"):
+        provider._turns_as_inputs([turn])
+
+
+def test_completions_uploaded_wrong_provider_raises():
+    provider = OpenAICompletionsProvider(model="gpt-4o")
+    turn = UserTurn(
+        [ContentUploaded(id="x", mime_type="application/pdf", provider="anthropic")]
+    )
+    with pytest.raises(ValueError, match="uploaded to provider 'anthropic'"):
+        provider._turns_as_inputs([turn])
+
+
+def test_completions_pdf_downloads_bytes_when_only_url_set(monkeypatch):
+    raw = b"%PDF-1.4"
+    monkeypatch.setattr("chatlas._content_file.download_bytes", lambda url: raw)
+
+    provider = OpenAICompletionsProvider(model="gpt-4o")
+    turn = UserTurn([ContentPDF(filename="a.pdf", url="https://example.com/a.pdf")])
+    msgs = provider._turns_as_inputs([turn])
+    part = msgs[-1]["content"][0]
+    assert part["file"]["file_data"] == (
+        f"data:application/pdf;base64,{base64.b64encode(raw).decode('utf-8')}"
     )
 
-    inputs = OpenAICompletionsProvider._turns_as_inputs([turn])
 
-    assert len(inputs) == 1
-    assert inputs[0]["role"] == "assistant"
-    assert inputs[0].get("reasoning_content") == "Let me think..."
-    assert inputs[0]["content"][0]["text"] == "Final answer"
+@pytest.mark.parametrize(
+    "mime_type",
+    [
+        "text/plain",
+        "text/csv",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ],
+)
+def test_completions_document_passes_mime_type_through(mime_type):
+    """The document's own MIME type goes out untouched.
+
+    OpenAI's endpoint only accepts `application/pdf` here and 400s on the rest,
+    but this provider backs a dozen OpenAI-compatible services with differing
+    file support, so the decision belongs to whichever backend is configured.
+    """
+    provider = OpenAICompletionsProvider(model="gpt-4o")
+    turn = UserTurn([ContentDocument(data=b"x", filename="a.dat", mime_type=mime_type)])
+    msgs = provider._turns_as_inputs([turn])
+    part = msgs[-1]["content"][0]
+    assert part["type"] == "file"
+    assert part["file"]["filename"] == "a.dat"
+    assert part["file"]["file_data"] == (
+        f"data:{mime_type};base64,{base64.b64encode(b'x').decode('utf-8')}"
+    )
 
 
-def test_reasoning_content_deserialization():
-    """Ensure reasoning_content from OpenAI completion is parsed into ContentThinking."""
-    # Simulate a raw dictionary returned from the API
-    mock_data = {
-        "id": "chatcmpl-123",
-        "choices": [
+def test_completions_rejects_heic_images():
+    provider = OpenAICompletionsProvider(model="gpt-4o")
+    turn = UserTurn([ContentImageInline(image_content_type="image/heic", data="abcd")])
+    with pytest.raises(ValueError, match="image/heic"):
+        provider._turns_as_inputs([turn])
+
+
+def test_turns_as_inputs_empty_text_with_tool_request():
+    """Empty ContentText is stripped but tool requests are preserved."""
+    provider = OpenAICompletionsProvider(model="test")
+
+    turn = AssistantTurn(
+        [
+            ContentText.model_construct(text=""),
+            ContentToolRequest(id="call_1", name="fn", arguments={}),
+        ]
+    )
+    result = provider._turns_as_inputs([turn])
+    assert len(result) == 1
+    assert result[0]["role"] == "assistant"
+    assert "content" not in result[0]
+    assert len(result[0]["tool_calls"]) == 1
+
+
+def truncated_structured_completion() -> "ChatCompletion":
+    """A structured-output response cut short by the token limit (gh-315)."""
+    return ChatCompletion.construct(
+        id="c1",
+        object="chat.completion",
+        created=0,
+        model="gpt-4.1-nano",
+        choices=[
             {
-                "finish_reason": "stop",
                 "index": 0,
+                "finish_reason": "length",
                 "message": {
                     "role": "assistant",
-                    "content": "Final answer",
-                    "reasoning_content": "Thinking process",
+                    "content": '{"comments": [{"body": "trunc',
                 },
             }
         ],
-        "created": 123456,
-        "model": "deepseek-chat",
-        "object": "chat.completion",
-    }
-
-    mock_completion = ChatCompletion.model_validate(mock_data)
-
-    # Parse using our updated method
-    turn = OpenAICompletionsProvider._response_as_turn(
-        mock_completion, has_data_model=False
     )
 
-    # Verify ContentThinking is successfully parsed and precedes ContentText
-    assert len(turn.contents) == 2
-    assert isinstance(turn.contents[0], ContentThinking)
-    assert turn.contents[0].thinking == "Thinking process"
-    assert isinstance(turn.contents[1], ContentText)
-    assert turn.contents[1].text == "Final answer"
+
+def test_openai_completions_truncated_structured_output_errors_helpfully():
+    with pytest.raises(ValueError, match="max_tokens"):
+        OpenAICompletionsProvider._response_as_turn(
+            truncated_structured_completion(), has_data_model=True
+        )
+
+
+def test_openai_completions_truncated_plain_text_still_returns_a_turn():
+    turn = OpenAICompletionsProvider._response_as_turn(
+        truncated_structured_completion(), has_data_model=False
+    )
+
+    assert turn.text == '{"comments": [{"body": "trunc'
+    assert turn.finish_reason == "max_tokens"
+
+
+class _Person(BaseModel):
+    name: str
+    age: Optional[int] = None
+
+
+def _structured_request_args(provider: OpenAICompletionsProvider):
+    return provider._chat_perform_args(
+        stream=False, turns=[], tools={}, data_model=_Person
+    )
+
+
+def test_strict_mode_is_off_by_default():
+    # Strict mode (constrained decoding) is an OpenAI implementation detail,
+    # so the generic provider must not send it: backends that do prompt-based
+    # structured output would read the schema the standard way, and unknown
+    # `strict` flags can break them outright (ellmer#1135).
+    provider = OpenAICompletionsProvider(api_key="fake", model="test")
+    args = _structured_request_args(provider)
+    json_schema = args["response_format"]["json_schema"]  # type: ignore
+    assert "strict" not in json_schema
+
+
+def test_strict_mode_opt_in():
+    provider = OpenAICompletionsProvider(api_key="fake", model="test", strict=True)
+    args = _structured_request_args(provider)
+    json_schema = args["response_format"]["json_schema"]  # type: ignore
+    assert json_schema["strict"] is True
+
+
+def test_chat_openai_completions_strict_auto_detects_from_base_url():
+    assert ChatOpenAICompletions(api_key="fake").provider._strict is True
+    assert (
+        ChatOpenAICompletions(
+            api_key="fake", base_url="http://localhost:8000/v1"
+        ).provider._strict
+        is False
+    )
+    # An explicit value always wins over auto-detection
+    assert (
+        ChatOpenAICompletions(
+            api_key="fake", base_url="http://localhost:8000/v1", strict=True
+        ).provider._strict
+        is True
+    )
+    assert ChatOpenAICompletions(api_key="fake", strict=False).provider._strict is False
+
+
+def test_chat_openai_completions_base_url_defaults_to_env_var(monkeypatch):
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://localhost:8000/v1/")
+    chat = ChatOpenAICompletions(api_key="fake")
+    provider = cast(OpenAICompletionsProvider, chat.provider)
+
+    assert str(provider._client.base_url) == "http://localhost:8000/v1/"
+    # Strict mode auto-detection follows the resolved URL
+    assert provider._strict is False
+
+    chat = ChatOpenAICompletions(api_key="fake", base_url="https://api.openai.com/v1")
+    provider = cast(OpenAICompletionsProvider, chat.provider)
+    assert str(provider._client.base_url) == "https://api.openai.com/v1/"
+    assert provider._strict is True
+
+    chat = ChatOpenAICompletions(
+        api_key="fake", kwargs={"base_url": "https://api.openai.com/v1"}
+    )
+    provider = cast(OpenAICompletionsProvider, chat.provider)
+    assert str(provider._client.base_url) == "https://api.openai.com/v1/"
+    assert provider._strict is True
+
+
+def test_strict_defaults_are_set_per_provider():
+    from chatlas import ChatGroq, ChatHuggingFace, ChatOpenRouter, ChatPortkey
+
+    # Providers known to support OpenAI's strict mode opt in
+    assert ChatGroq(api_key="fake").provider._strict is True
+    # Other OpenAI-compatible providers default to standard JSON Schema
+    assert ChatOpenRouter(api_key="fake").provider._strict is False
+    assert ChatPortkey(api_key="fake").provider._strict is False
+    assert ChatHuggingFace(api_key="fake").provider._strict is False
+    # ... but can opt in
+    assert ChatOpenRouter(api_key="fake", strict=True).provider._strict is True
+    assert ChatPortkey(api_key="fake", strict=True).provider._strict is True
+    assert ChatHuggingFace(api_key="fake", strict=True).provider._strict is True
+
+
+def test_azure_completions_opts_into_strict():
+    from chatlas._provider_openai_azure import OpenAIAzureCompletionsProvider
+
+    provider = OpenAIAzureCompletionsProvider(
+        api_key="fake",
+        endpoint="https://example.openai.azure.com",
+        deployment_id="test",
+        api_version="2024-10-21",
+    )
+    assert provider._strict is True
+
+
+def test_tool_results_come_before_the_user_text_of_the_same_turn():
+    provider = OpenAICompletionsProvider(api_key="key", model="m")
+    request = ContentToolRequest(id="call_1", name="get_date", arguments={})
+    turns = [
+        UserTurn("What year is it?"),
+        AssistantTurn([request]),
+        UserTurn(
+            [
+                ContentToolResult(value="2001", request=request),
+                ContentText(text="try again"),
+            ]
+        ),
+    ]
+
+    inputs = provider._turns_as_inputs(turns)
+
+    assert [x["role"] for x in inputs] == ["user", "assistant", "tool", "user"]
+    assert inputs[2]["tool_call_id"] == "call_1"
+
+
+def test_load_tool_request_args_error_names_the_arguments():
+    from chatlas._provider_openai_completions import load_tool_request_args
+
+    with pytest.raises(ValueError) as excinfo:
+        load_tool_request_args('{"city": "Paris"', "get_weather")
+
+    message = str(excinfo.value)
+    assert "(get_weather)" in message
+    assert '\'{"city": "Paris"\'' in message
+    assert "{args}" not in message
+    assert 'input arguments: \'{"city": "Paris"\'. This can happen' in message

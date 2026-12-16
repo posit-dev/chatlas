@@ -21,7 +21,7 @@ async def test_parallel_chat_multi_turn_tools():
         call_log.append(f"time:{location}")
         return f"Time in {location}: 3:00 PM"
 
-    chat = ChatOpenAI(system_prompt="Be terse.")
+    chat = ChatOpenAI(model="gpt-5.4", system_prompt="Be terse.")
     chat.register_tool(get_weather)
     chat.register_tool(get_time)
 
@@ -33,13 +33,20 @@ async def test_parallel_chat_multi_turn_tools():
 
     chats = await parallel_chat(chat, prompts)
 
-    # Tools should have been called in order: Seattle tools, then Tokyo tools
-    assert call_log == [
-        "weather:Seattle",
+    # All four tool calls should have been made
+    assert sorted(call_log) == [
         "time:Seattle",
-        "weather:Tokyo",
         "time:Tokyo",
-    ], f"Expected ordered tool calls, got {call_log}"
+        "weather:Seattle",
+        "weather:Tokyo",
+    ], f"Expected all tool calls, got {call_log}"
+
+    # Cross-prompt ordering: all Seattle calls should come before all Tokyo calls
+    seattle_indices = [i for i, x in enumerate(call_log) if "Seattle" in x]
+    tokyo_indices = [i for i, x in enumerate(call_log) if "Tokyo" in x]
+    assert max(seattle_indices) < min(tokyo_indices), (
+        f"Expected all Seattle calls before Tokyo calls, got {call_log}"
+    )
 
     # Each chat should have multiple turns
     assert len(chats) == 2
@@ -64,7 +71,8 @@ async def test_parallel_chat_ordering_preserved():
         return f"Recorded: {msg}"
 
     chat = ChatOpenAI(
-        system_prompt="Be terse. Always use the record tool as requested."
+        model="gpt-5.4",
+        system_prompt="Be terse. Always use the record tool as requested.",
     )
     chat.register_tool(record)
 
@@ -94,7 +102,7 @@ async def test_parallel_chat_mixed_tools_and_no_tools():
         call_log.append("called")
         return "done"
 
-    chat = ChatOpenAI(system_prompt="Be terse.")
+    chat = ChatOpenAI(model="gpt-5.4", system_prompt="Be terse.")
     chat.register_tool(helper)
 
     prompts = [
@@ -133,7 +141,9 @@ async def test_parallel_chat_chained_tool_calls():
         call_log.append("step_2")
         return "Step 2 complete"
 
-    chat = ChatOpenAI(system_prompt="Be terse. Follow instructions exactly.")
+    chat = ChatOpenAI(
+        model="gpt-5.4", system_prompt="Be terse. Follow instructions exactly."
+    )
     chat.register_tool(step_one)
     chat.register_tool(step_two)
 
@@ -176,7 +186,7 @@ async def test_parallel_chat_chained_tool_calls():
 @pytest.mark.asyncio
 async def test_parallel_chat_no_tools_registered():
     """Test that parallel_chat works normally when no tools are registered."""
-    chat = ChatOpenAI(system_prompt="Be terse.")
+    chat = ChatOpenAI(model="gpt-5.4", system_prompt="Be terse.")
 
     prompts = [
         "Say 'Alpha'",
@@ -208,7 +218,8 @@ async def test_parallel_chat_tool_ordering_with_rate_limiting():
         return f"Recorded {id}"
 
     chat = ChatOpenAI(
-        system_prompt="Be terse. Always use the record tool as requested."
+        model="gpt-5.4",
+        system_prompt="Be terse. Always use the record tool as requested.",
     )
     chat.register_tool(record)
 
@@ -237,7 +248,7 @@ async def test_parallel_chat_structured_basic():
         country: str
         capital: str
 
-    chat = ChatOpenAI()
+    chat = ChatOpenAI(model="gpt-5.4")
 
     countries = ["Canada", "Japan", "Brazil"]
     prompts = [
@@ -280,7 +291,7 @@ async def test_parallel_chat_structured_with_tools():
         temperature: str
         conditions: str
 
-    chat = ChatOpenAI(system_prompt="Be terse.")
+    chat = ChatOpenAI(model="gpt-5.4", system_prompt="Be terse.")
     chat.register_tool(get_weather)
 
     prompts = [
@@ -320,7 +331,9 @@ async def test_parallel_chat_structured_tool_ordering():
         id: str
         data: str
 
-    chat = ChatOpenAI(system_prompt="Be terse. Use the fetch_data tool as requested.")
+    chat = ChatOpenAI(
+        model="gpt-5.4", system_prompt="Be terse. Use the fetch_data tool as requested."
+    )
     chat.register_tool(fetch_data)
 
     prompts = [

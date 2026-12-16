@@ -7,6 +7,287 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 -->
 
+
+## [Unreleased]
+
+### New features
+
+* Tools registered from an MCP server (via `.register_mcp_tools_stdio_async()`, `.register_mcp_tools_http_stream_async()`, or `Tool.from_mcp()`) now pass the tool result's `_meta` through to the `ContentToolResult`'s `extra` field. This lets MCP servers attach client-only metadata that isn't sent to the model — for example, shinychat's `display` hints, so a server can ask compatible chat UIs to open the tool-result card by default. Errored results still raise and never surface `_meta`.
+* MCP tool results that carry `structuredContent` now use it as the tool result's value (JSON-dumped for the model), instead of dropping it. The converted content blocks are preserved client-side under the `extra["content"]` key, merged with the `_meta` passthrough described above.
+
+* The result of `chat.files.get()` (and elements of `chat.files.list()`) can now be passed straight to `.chat()` (and anywhere else content is accepted), so a file uploaded in an earlier session can be reused from its id alone: `chat.chat("Summarize this.", chat.files.get("file_011CRabc..."))`. When the provider doesn't report a MIME type (OpenAI's Files API never does), it's guessed from the filename. For when you want the underlying `ContentUploaded` reference itself (e.g. to build a `UserTurn` by hand), `FileMetadata` gains a `.to_content()` method. This works via a new general convention: any object implementing `to_content() -> Content` (see `chatlas.types.SupportsContent`) is accepted anywhere content is passed, so third-party packages can make their own objects usable as chat inputs. (#417)
+
+### Changes
+
+* `ChatOpenAI()` and `ChatOpenAICompletions()` now default `base_url` to the `OPENAI_BASE_URL` environment variable when it's set, matching the official OpenAI SDK. Setting the variable is enough to route requests through a proxy or gateway, so you don't have to pass `base_url` on every call, and an explicit `base_url` still wins. Note that if you already have `OPENAI_BASE_URL` set for other tools (e.g., pointing at a local server), chatlas now sends requests (and your `OPENAI_API_KEY`) there too. `ChatOpenAI()`'s warning about non-OpenAI URLs now only fires for a `base_url` you pass explicitly. (#505)
+* The `snowflake` extra (i.e., `pip install "chatlas[snowflake]"`) no longer installs `snowflake-ml-python`, which pulled in the heavy torch ecosystem and blocked installation on Python 3.13+. `ChatSnowflake()` has used the Cortex REST API (`snowflake.core`) since v0.11.0, so it only needs `snowflake-core` and `snowflake-snowpark-python`.
+* The `eval` extra (i.e., `pip install "chatlas[eval]"`) now requires Python 3.11 or later, because the inspect-ai release that supports the current Anthropic SDK (v2) dropped Python 3.10. (#493)
+* Updated default models: `ChatGoogle()` and `ChatVertex()` now default to `gemini-3.7-flash` (previously `gemini-3.5-flash`), `ChatDatabricks()` to `databricks-claude-sonnet-5` (previously `databricks-claude-sonnet-4-6`), and `ChatSnowflake()` to `claude-sonnet-5` (previously `claude-sonnet-4-6`). (#500)
+
+### New features
+
+* Streamed responses now record the time to first token (in seconds) as the `gen_ai.response.time_to_first_chunk` attribute on the OpenTelemetry `chat` span.
+
+### Bug fixes
+
+* `ChatGoogle()` and `ChatVertex()` now count the tokens of content fetched by built-in tools (URL context, search, ...) as input tokens in `Turn.tokens` and the cost estimate. Gemini reports them as `tool_use_prompt_token_count`, separately from `prompt_token_count`, and they were left out.
+* A tool that returns a `ContentToolResult` whose value is a `Content` object other than an image/PDF/document (e.g. `ContentToolResult(value=ContentText(...), model_format="as_is")`, as MCP client adapters produce) no longer poisons the conversation: the next API request failed with a 400 (e.g. Anthropic's "`tool_result` content must either be a string or a list of content blocks") because the raw `Content` object was serialized into the request. Turn preparation now unwraps any such value to a plain value -- `ContentText` becomes its text, `ContentJson` its underlying data, and a list of non-file content joins into a single string -- so no provider ever sees a raw `Content` object in a tool-result value. (#494)
+* `.register_tool()` now keeps the description, parameters and `strict` setting of a `Tool` built with explicit `parameters=`, as `.set_tools()` does, instead of rebuilding them from the signature and docstring of `tool.func`. A `name=` override renames the tool without rebuilding it; passing `model=` still rebuilds the schema from that model. (#496)
+* Streaming from `ChatOpenAICompletions()` (and the providers built on it, such as `ChatOpenRouter()` and `ChatGroq()`) no longer drops a chunk's text when the same chunk carries an empty `reasoning` or `reasoning_content` field, as some OpenAI-compatible servers send.
+* `ChatOllama()` can now be created without a `model`, so `ChatOllama().list_models()` works. Sending a message without a model still raises an error that lists the available models. (#166)
+* `ChatGoogle()` now reports `finish_reason == "content_filter"` for Gemini's `IMAGE_SAFETY`, `IMAGE_PROHIBITED_CONTENT`, `IMAGE_RECITATION` and `LANGUAGE` finish reasons, instead of passing the raw Gemini string through, and reports `"tool_use"` (rather than `"success"`) when a turn ends with a tool request, as `ChatOpenAI()` does. (#473)
+* The error raised for a tool request with invalid JSON arguments from `ChatOpenAI()` and `ChatOpenAICompletions()` (and the providers built on them) now shows the offending arguments, instead of the literal text `{args}`.
+* When streaming with server tools such as web search, `ChatAnthropic()` (and `ChatBedrockAnthropic()`) no longer under-reports the turn's token usage and cost. Streamed turns previously kept the input and cache token counts from the start of the response, missing tokens consumed mid-turn (e.g. cache writes made while searching); they now report the same totals as the equivalent non-streamed request. (#466)
+* `content_image_url()` with a `data:` URL no longer silently drops the `detail` argument: the setting is now carried by inline image content and forwarded to OpenAI's Responses and Chat Completions APIs (regular image URLs already forwarded it). Other providers continue to ignore `detail`. (#467)
+* `ChatBedrock()` on a Converse model no longer drops redacted reasoning blocks when streaming. They were discarded as they arrived, so a streamed turn lost them, while a non-streamed one kept them. (#468)
+* `ChatBedrockAnthropic()` now uses native structured outputs for `data_model` on Claude 4.5 and later, as `ChatAnthropic()` does. Its Bedrock model IDs (`anthropic.claude-...`, `us.anthropic.claude-...`) weren't recognized, so it fell back to forcing a tool call, which Claude Opus 5.5 and Sonnet 5.5 reject with a 400.
+* `ChatAnthropic()` citations backed by `document_index` now count `document` blocks that a tool returns as-is (`ContentToolResult(..., model_format="as_is")`). Before, a citation of such a document, and every citation of a later document, resolved to the wrong source URL or none. (#381)
+* A tool written as a generator (see "Progressive results" in the tool-calling docs) now reports each yielded value in `.chat_async()` and `.stream_async()`, as it does in `.chat()`. A synchronous generator tool used to send the generator object itself (`<generator object ...>`) as its result. An `async def` generator tool now counts as an async tool, so `.chat()` raises the usual "Cannot use async tools in a synchronous chat" error instead of sending `<async_generator object ...>` as the result.
+* MCP tools registered with a `namespace` (in `.register_mcp_tools_http_stream_async()` or `.register_mcp_tools_stdio_async()`) can be called successfully. `Tool.from_mcp()` gains a `name` argument for setting the tool's name independently of the MCP tool's name. (#458)
+* The MCP client used by `.register_mcp_tools_http_stream_async()` and `.register_mcp_tools_stdio_async()` negotiates MCP protocol revision `2026-07-28` with servers that support it. (#456)
+* `ChatCloudflare()` no longer errors when a response (or a streamed chunk of one) consists only of a number, which Cloudflare sends as a JSON number instead of a string (e.g. `"content": 2`). The content is now coerced to a string instead of breaking text display, chunk merging, and final-turn assembly.
+* Structured-output requests to most OpenAI-compatible providers no longer include OpenAI's `strict` flag, which causes some backends to reject the request. Requests to OpenAI, `ChatGroq()`, `ChatAzureOpenAICompletions()`, and `ChatPosit()` models with an `openai/` prefix are unchanged. If structured output becomes less reliable for your provider (for example, OpenAI models behind a proxy), pass the new `strict=True` argument to `ChatOpenAICompletions()`, `ChatOpenRouter()`, `ChatPortkey()`, or `ChatHuggingFace()`.
+* `Chat.get_tokens()` no longer errors when the conversation ends with a user turn that has no completed assistant response yet (e.g. after a failed request or `add_turn()`), when assistant turns don't strictly alternate with user turns, or when the history holds a single user turn (which now returns an empty list). Token accounting is now driven off complete assistant turns instead of assuming strict user/assistant alternation.
+* `ChatBedrockAnthropic(reasoning=)` now accepts an effort level (`"low"`, `"medium"`, `"high"`, `"xhigh"` or `"max"`) to enable adaptive thinking, as `ChatAnthropic()` already did. It previously only took a token budget, which its default model (Claude Sonnet 5) rejects, so there was no way to turn on thinking with that model.
+* `ChatBedrock()` (with `api="messages"` or `api="responses"`) no longer sends a URL for `content_pdf_url()`/`content_document_url()` content, which `bedrock-mantle` rejects since it can't fetch URLs itself. The bytes are downloaded and sent instead, as they already were before URL passthrough was added. `ChatBedrockAnthropic()` gets the same fix, since Bedrock's InvokeModel API can't fetch `url` sources either. (#410)
+* Bedrock-backed providers now fail fast with a clear error for `content_image_url()` content (remote images were already rejected by Bedrock with an opaque API error, since it can't fetch URLs). Download the image and use `content_image_file()` instead. (#410)
+* `ChatOpenAI()` now sends `type: "message"` on every message-shaped input item to the Responses API (text, images, PDFs, documents, and uploaded-file references, across all roles). OpenAI infers the type when it's absent, but some OpenAI-compatible servers (e.g. llama.cpp) only infer it for system/developer/user items and reject replayed assistant items without it, which broke multi-turn conversations against those servers. This is a no-op against OpenAI itself.
+* `ChatBedrock()` (with the default `api="converse"`) no longer sends assistant turns with an empty `content` array, which Converse rejects. This happens when a response carries no content blocks, for example when a guardrail intervenes before the model produces any. A `"[empty string]"` placeholder is sent instead, matching how empty text content is already normalized. (#426)
+* `ChatPosit()` now handles setting `chat.model` to a model from the other family (Claude vs. non-Claude): the underlying provider is swapped so requests go to the correct endpoint, instead of failing with a mismatched request. The `cache` setting is preserved across switches.
+* Anthropic-backed providers (`ChatAnthropic()`, `ChatPosit()`, `ChatBedrock()`, etc.) no longer fail with `Invalid signature in thinking block` when the conversation history contains reasoning from a non-Claude model (e.g., after switching `chat.model` across families); such thinking is now replayed as plain text so the model can still see it.
+* `content_image_file()` no longer fails with `ValueError: unknown file extension` when `resize` uses the `!` (ignore aspect ratio) flag on an image larger than the requested box, e.g. `resize="200x200!"`. (#433)
+* `params(top_k=)` is no longer sent as `top_logprobs` for OpenAI-based providers (the two are unrelated; OpenAI has no `top_k` sampling parameter). `top_k` is now dropped with the standard unsupported-parameter warning. (#412)
+* `Chat.export()` and `interpolate_file()` now always read and write files as UTF-8. Previously they relied on the platform's default locale encoding, so on a non-UTF-8 locale `export()` could raise `UnicodeEncodeError` and `interpolate_file()` could silently return a corrupted (mojibake) prompt instead of the file's contents. (#437)
+* `ChatAnthropic()` no longer drops assistant turns that have no content; doing so could produce two consecutive user messages, violating the API's user/assistant alternation requirement. A `"[empty string]"` placeholder is sent instead, matching how empty text content is already normalized. (#416)
+* Providers built on the Chat Completions API (`ChatOpenAICompletions()`, `ChatGroq()`, `ChatOpenRouter()`, `ChatDeepSeek()`, etc.) now put the tool results of a turn ahead of the user's text in the same turn, as the API requires. Resuming a chat that ended with an unanswered tool request (or any turn that mixes tool results and new text) sent the user message first, which these APIs reject because a tool message must directly follow the assistant message that requested it. (#476)
+* `ChatBedrockAnthropic()` and `ChatBedrock(api="messages")` now work with anthropic SDK 2.0. That SDK changed the default API version it sends to Bedrock, which Bedrock rejects with `400 Invalid API version` for Claude models older than 4.7; chatlas now keeps sending the version Bedrock expects. (#493)
+* The Inspect integration (e.g., `chat.to_solver()`) no longer crashes on conversations that include thinking/reasoning content, which thinking-enabled Claude models produce. (#493)
+
+
+## [0.23.0] - 2026-09-04
+
+### New features
+
+* `Chat` gains `close()` and `close_async()` methods (plus context-manager support) for releasing resources held by the provider -- HTTP connection pools, the Snowflake Snowpark session/connection, and (via `close_async()`) MCP server sessions. This is useful in long-lived applications like Shiny that create a chat per user session: `session.on_ended(chat.close)`. Providers only close resources they created themselves; caller-supplied clients are left open.
+
+* `ChatSnowflake()` gains a `session` parameter for supplying an existing `snowflake.snowpark.Session`, mirroring `ChatDatabricks()`'s `workspace_client`. This lets one session be shared across multiple chats; `Chat.close()` only closes sessions that chatlas created itself, leaving caller-supplied sessions open.
+
+* When running on Posit Connect, chatlas now forwards the Shiny viewer's session token to Connect's LLM gateway (as a `Posit-Connect-User-Session-Token` header) so gateway usage can be attributed to the viewer. This happens automatically for Shiny content and only affects requests to the gateway.
+
+### Changes
+
+- `ChatHuggingFace()`'s default `model` is now `Qwen/Qwen3-235B-A22B-Instruct-2507` (previously `meta-llama/Llama-3.1-8B-Instruct`), matching ellmer's default. (#414)
+- `ChatBedrock()` now defaults `base_url` to the official AWS SDKs' endpoint override environment variables when set: `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` for `api="converse"`, and `AWS_ENDPOINT_URL_BEDROCK_MANTLE` for `api="messages"` and `api="responses"`. Similarly, `ChatAnthropic()` respects the `ANTHROPIC_BASE_URL` environment variable (via the anthropic SDK). Setting these variables is enough to route requests through a proxy or gateway, so you don't have to pass `base_url` on every call.
+
+### Bug fixes
+* `ChatBedrock()`'s default model (previously `"us.anthropic.claude-sonnet-4-6"`) is now `"us.anthropic.claude-sonnet-5"`, which mantle's `api="messages"` endpoint actually serves. Separately, the cross-region inference prefix (e.g. `"us."`) is now stripped from the model id sent in requests to `api="messages"` and `api="responses"`, since mantle rejects it even though Converse requires it. Previously, a mantle-only model with a cross-region prefix (e.g. `model="us.openai.gpt-5.4"`) would 404. (#411)
+* `ChatDatabricks()` no longer drops the assistant's reply from the conversation when a GPT-OSS endpoint streams typed content. The typed part array was merged into the accumulated completion before it was normalized, so every later text delta was appended to it one character at a time and the finished turn came back empty. (#409)
+* `.to_solver()` no longer corrupts the system prompt or the prior turns it reads out of Inspect AI's message state. The system prompt was being set to the `repr()` of the `ChatMessageSystem` object rather than its text, and message content arriving in Inspect AI's `str` form (rather than as a list of `Content`) was iterated one character at a time. (#407)
+* `ChatGoogle()` no longer raises `ValueError: Unknown content type: ContentThinking` on the second and later turns when `reasoning` is enabled; thinking content is now replayed to the model as thought parts, and the `thought_signature` on thought parts is preserved (previously only tool-call parts kept it). (#403)
+* `ChatOllama()` now distinguishes a remote endpoint it can't reach from a genuinely missing local install, and validates a supplied `model` against `/api/tags` at construction time instead of only when `model` is omitted. (#393)
+
+## [0.22.0] - 2026-08-25
+
+### Changes
+
+- `ChatAnthropic()`, `ChatBedrock()`, and `ChatPosit()` now require `anthropic>=1.0.0`. As a result, custom `http_client`s passed to Anthropic-backed providers must now be `httpx2` clients (rather than `httpx`), matching the anthropic SDK's own requirement.
+- `ChatBedrock()` and `ChatBedrockAnthropic()` now raise at construction if no AWS region can be resolved (from the `aws_region` argument, the `AWS_REGION`/`AWS_DEFAULT_REGION` environment variables, or the AWS profile), rather than silently defaulting to `us-east-1`. This behavior change is inherited from anthropic 1.0.
+- On Anthropic-backed providers, the `temperature`, `top_p`, and `top_k` model parameters are deprecated: anthropic 1.0 removed them from the request schema since current models ignore them. chatlas now forwards them via `extra_body` (with a `DeprecationWarning`) so older models that still honor them keep working; this forwarding will be removed in a future release.
+
+### Added
+
+- `Chat` gains a settable `.conversation_id` property. When set, the identifier is recorded as the `gen_ai.conversation.id` attribute on the OpenTelemetry `chat` and `invoke_agent` spans, allowing backends to group spans belonging to the same conversation (per the OpenTelemetry GenAI semantic conventions). Developer-facing: intended for frameworks that manage conversation history; chatlas never generates an identifier on its own.
+
+### Bug fixes
+
+* `ChatDatabricks()` no longer crashes on GPT-OSS endpoints that return `message.content` / `delta.content` as a list of typed parts instead of a plain string; text parts are concatenated back into a string and reasoning summaries become `ContentThinking`/`ContentThinkingDelta`, both streaming and non-streaming. (#392)
+
+## [0.21.2] - 2026-08-20
+
+### Bug fixes
+
+* Rich tool results containing images or PDFs remain semantic `ContentToolResult` objects in saved chat history, so restoring a conversation no longer exposes provider-only XML and media as user-authored content.
+* `ChatOpenAI()` web-search citations no longer report the inline Markdown source link as `ContentCitation.grounded_span`; OpenAI's citation offsets identify that marker rather than the answer text it supports. (#388)
+* `ChatOpenAI()` no longer crashes while streaming web-search citations with current OpenAI SDKs, which emit annotations as model objects rather than dictionaries.
+* `ChatAnthropic()` now identifies Claude 5 and later models as supporting native structured output, so automatic mode does not fall back to tools. (#390)
+
+## [0.21.1] - 2026-08-12
+
+### Bug fixes
+
+* `ChatGoogle()` and `ChatVertex()` now emit grounded citations immediately after
+  the answer text they support while streaming, before the related web search or
+  URL-fetch activity. This keeps streamed citations attached to their answer
+  text instead of separating them into a later activity segment.
+* OpenAI-based providers now support the OpenAI 3 SDK and its native `httpx2`
+  clients. Custom clients are typed and documented as `httpx2`; legacy `httpx`
+  clients remain supported at runtime during migration. (#387)
+* `ChatAnthropic()` citations backed by `document_index` (from `tool_web_fetch()` results and document/PDF attachments) now resolve to a source URL, instead of always coming back without one. Anthropic counts that index across every document-shaped block in the whole request, including ones from prior turns, which chatlas wasn't accounting for. (#382)
+* Token cost lookups (`.get_cost()`, `token_usage()`) no longer crash on models with no input price (e.g. output-only video generation models on Bedrock), and read ellmer's current pricing data format, which now wraps the price list in a versioned envelope rather than a bare array. (#382)
+* `Chat.to_solver()` now reports `total_tokens` including cached input tokens, matching what Inspect's own `generate()` path records. Previously the total was just input plus output, so under a prompt-cache hit an eval run through the solver under-reported its total by exactly the number of cached tokens. (#216)
+
+### Breaking changes
+
+* Custom `Provider` implementations must accept a `turns` keyword argument on `.stream_content()`, `.stream_turn()`, and `.value_turn()`. chatlas passes the complete request history to these hooks so providers can resolve response references to content from earlier turns. (#382)
+
+## [0.21.0] - 2026-08-04
+
+### New features
+
+* New `ChatBedrock()` gives full access to AWS Bedrock's model catalog — Nova, Llama, Mistral, DeepSeek, Qwen, plus the GPT-5 family, Grok 4.3, and Gemma 4 — not just Claude, none of which were previously available through chatlas. It replaces `ChatBedrockAnthropic()` as the recommended entrypoint; the right request format (`"converse"`, `"responses"`, or `"messages"`) is picked automatically from the model name, or set `api` explicitly.
+
+### Improvements
+
+* Updated default models to match the latest generation:
+  * Anthropic / BedrockAnthropic / Posit: `claude-sonnet-5`
+  * OpenAI / Completions / OpenRouter: `gpt-5.6-terra`
+* Echoing turns in the console and notebooks got a round of display improvements:
+  * Reasoning/thinking content now actually shows up — it used to silently disappear, since it was wrapped in literal `<thinking>` tags that a markdown renderer treated as an HTML block and dropped. It renders in a collapsible "Thinking" panel (a `<details>` block in notebooks) that stays open while streaming and collapses once done, and is capped to the most recent lines when long. (#361)
+  * Long tool results no longer flood the screen — they collapse/truncate with a clear count of what's hidden, scrolling internally in notebooks beyond a bounded height. (#361)
+  * Images from models or tools now render as compact thumbnails instead of raw base64 data.
+  * Web search, fetch, and citation activity is now visible too, grouped into a "Searched the web" / "Read the web" panel that marks which sources were actually cited. (#256)
+  * All of these size limits are tunable via `Chat.set_echo_options()` (`tool_result_max_lines`, `tool_result_max_height`, `thinking_max_lines`, `image_max_lines`, `web_activity_max_sources`), and can be turned off entirely with `None`.
+* Registering a built-in tool (`tool_web_search()`, `tool_web_fetch()`) with a provider that can't run it now fails immediately with a clear error naming the tool and provider, instead of silently no-op'ing or dying deep inside a later request. (#367)
+
+### Bug fixes
+
+* `echo="all"` no longer displays tool results twice — once in full as part of the user turn, and again on their own.
+* `Chat.set_echo_options(css_styles=)` now actually applies in notebooks.
+* Tool names and argument names are now HTML-escaped in notebook/shiny rendering, closing an HTML-injection hole.
+* A tool that reports progress by yielding more than once, or an MCP server that answers a call with several content parts (text plus an image, say), no longer breaks the request.
+* `register_mcp_tools_stdio_async()` and `register_mcp_tools_http_stream_async()` no longer fail when an MCP server leaves some tool annotations unset.
+* `ContentCitation`, `ContentToolRequestFetch`, and `ContentToolResponseFetch` now actually render, instead of silently vanishing due to a markdown link-reference parsing quirk.
+* `ChatAnthropic()` (and `ChatBedrockAnthropic()`) now bill refusal-fallback turns at the correct (serving model's) rate rather than the originally requested model's, mirroring [ellmer's equivalent fix](https://github.com/tidyverse/ellmer/pull/1058).
+
+### Breaking changes
+
+* `ChatGithub()` is now defunct: it always raises `RuntimeError`. GitHub Models was retired on 2026-07-30, so the underlying API no longer works. Use `ChatGoogle()` (offers a free tier) or `ChatPosit()` (offers a free trial) instead.
+
+## [0.20.0] - 2026-07-29
+
+### New features
+
+* New `content_document_file()` and `content_document_url()` prepare plain text, Markdown, CSV, code, and (on `ChatOpenAI()`) binary office files like `.docx`/`.xlsx`/`.doc`/`.xls`/`.rtf`/`.odt` for chat input, returning a new `ContentDocument` type. Previously the only way to attach a non-PDF file was to read and string-interpolate it yourself, which lost the filename and OpenAI's spreadsheet parsing. Provider support varies:
+  * `ChatOpenAI()` (Responses API) accepts every type above.
+  * `ChatGoogle()` accepts text-ish types; the binary office formats raise.
+  * `ChatAnthropic()` accepts documents it can treat as plain text; binary formats raise.
+  * `ChatOpenAICompletions()` sends the document as-is; OpenAI's own Chat Completions endpoint only accepts `application/pdf` and rejects the rest, though other OpenAI-compatible backends may accept more. Use `ChatOpenAI()` against OpenAI proper.
+
+  Like `content_pdf_url()`, `content_document_url()` doesn't download up front: `ChatOpenAI()` references the URL directly, and other providers fetch lazily.
+* `ImageContentTypes` (and so `content_image_file()`/`content_image_url()`) now accepts `image/heic` and `image/heif`, which `ChatGoogle()` supports natively. Other providers raise a clear error rather than sending a format they'll reject. Resizing HEIC/HEIF images requires the optional `pillow-heif` package; without it, pass `resize="none"`.
+* `content_pdf_url()` no longer downloads the PDF's bytes up front. Anthropic and `ChatOpenAI()` (the Responses API) can reference the URL directly, so the bytes are only downloaded -- and cached -- if the target provider actually needs them (`ChatGoogle()`, `ChatOpenAICompletions()`). This reduces bandwidth and request payload size, which matters given Anthropic's 32 MB and OpenAI's 50 MB request limits. Accordingly, `ContentPDF.data` is now `Optional[bytes]` (it's `None` when only a `url` is set); a validator requires at least one of `data`/`url`. `content_pdf_url()` also now takes the `filename` from the URL's last path segment when it ends in `.pdf` (e.g. `apples.pdf`), rather than always generating `file_001.pdf`; URLs without a usable name still fall back to the generated one.
+* `Chat` gains a `.files` accessor for uploading files to a provider once and referencing them across turns without re-sending bytes, plus listing, fetching metadata, downloading, and deleting them. Supported for OpenAI, Anthropic, and Google Gemini. A new `ContentUploaded` type represents the reference and can be constructed directly to point at a file uploaded out-of-band (e.g. a Vertex `gs://` URI). For Google, `upload()` waits for Gemini to finish processing large media (video, audio) before returning, since the API rejects references to files that aren't yet `ACTIVE`.
+* Web search and fetch results now surface their citations across all three providers (OpenAI, Anthropic, Google), both progressively during streaming and on the final turn. `ContentCitation` nests a typed `source` (a `Source` subclass — `WebSource` today, carrying `url`/`title`) instead of flat `url`/`title` fields, and carries `grounded_span` (the answer-side span it grounds) plus `cited_quote` (the source-side quote, populated for `ChatAnthropic()` web search). `source` is optional — a citation can ground answer text with no resolvable link. `ContentCitation`, `Source`, and `WebSource` are exported from `chatlas.types`. A future file/document/RAG source becomes another `Source` subclass without breaking `ContentCitation.source`; note that `ContentToolResponseSearch.sources` is typed narrowly as `list[WebSource]` and would need widening at that point.
+  * When streaming with `content="all"`, `ContentCitation` objects are emitted as citations arrive — interleaved with text for OpenAI and Anthropic, at stream-end for Google. Its position in the stream (relative to surrounding text) is the placement signal for rendering footnote markers.
+  * On the final turn, `ContentCitation` items appear in the turn's `contents` list after the `ContentText` they ground, in the order the provider reported them. Since a turn's text arrives as one accumulated `ContentText`, position no longer narrows a citation to a span within it — use `grounded_span` for that.
+* `batch_chat()` now supports `ChatGoogle()` (Gemini Developer API batch jobs). Batch is also now documented as supported for `ChatGroq()`, which already worked via its OpenAI-compatible provider. (Vertex AI is not supported, since its batch API requires GCS bucket URIs instead of inline requests.)
+* `ChatOllama()` gains a `reasoning_effort` parameter to enable extended "thinking" for models that support it (e.g. qwen3, gpt-oss).
+* `Chat.token_count()` gained an `include=` argument: `"new"` (default) counts just the given input, while `"complete"` estimates the total tokens for the next request, including history and system prompt where the provider supports it.
+
+### Improvements
+
+* `ChatGoogle()` and `ChatVertex()` now default to `gemini-3.5-flash` instead of the older `gemini-2.5-flash`.
+* `ChatGroq()` now defaults to `openai/gpt-oss-20b` instead of `llama-3.1-8b-instant`.
+* Built-in web search and fetch content (`ContentToolRequestSearch`/`ContentToolResponseSearch` and `ContentToolRequestFetch`/`ContentToolResponseFetch`) is now also emitted while streaming with `content="all"`, for `ChatOpenAI()`, `ChatAnthropic()`, and `ChatGoogle()`. Previously it appeared only on the completed turn, so a UI had no way to show search activity until the whole response had arrived.
+* `ContentToolResponseFetch` gained a normalized `status` field (`"success"`, `"error"`, or `None` when the provider doesn't report an outcome). Providers' finer-grained reasons (Anthropic's `url_not_allowed`, Google's `PAYWALL`, …) aren't aligned across providers, so they stay available in `extra`.
+* `ChatOpenAI().token_count()` now uses OpenAI's token-counting endpoint for accurate, tool-aware counts instead of a local `tiktoken` estimate.
+
+### Changes
+
+* MCP support now requires `mcp>=2.0.0`. The 2.0 release of the `mcp` SDK renamed its model fields (and removed `mcp.server.fastmcp.FastMCP`), so older `mcp` versions are no longer compatible. This only affects users of the optional `mcp` extra (i.e., `register_mcp_tools_*()`).
+* `Turn.finish_reason` is now normalized to a consistent set of values (`"success"`, `"tool_use"`, `"max_tokens"`, `"content_filter"`, `"context_window"`, `"stop_sequence"`) across most providers, so you no longer need provider-specific logic to check why a turn ended. Previously each provider surfaced its own raw string (e.g. Anthropic's `"end_turn"`/`"tool_use"` vs. OpenAI Completions' `"stop"`/`"tool_calls"` vs. Google's `"STOP"`/`"SAFETY"`), so the same outcome could require different checks depending on which `Chat*()` you used. Reasons chatlas doesn't yet recognize still pass through unchanged.
+
+### Bug fixes
+
+* `ChatGoogle()` no longer errors when mixing custom tools and built-in tools (e.g. `tool_web_search()`) on Gemini 3+ models.
+* Turns containing web search/fetch content can now be passed to a different provider (e.g. `ChatAnthropic().set_turns(openai_chat.get_turns())`). Previously this raised `ValueError: Unsupported content type` on `ChatOpenAI()`, and `ChatAnthropic()` forwarded the other provider's raw payload as if it were its own, producing an invalid request. Each provider now replays only the built-in tool content it produced and drops the rest.
+* `ChatOpenAI()` web search `open_page` actions now surface as `ContentToolRequestFetch` (with the URL) rather than a `ContentToolRequestSearch` whose "query" was the URL, so renderers no longer show "searched for: https://…". Relatedly, a `search` action that reports only the plural `queries` field no longer falls through to the literal string `"web search"`.
+* `ChatGoogle()` now records its built-in web search and URL-context work in the assistant turn, as `ContentToolRequestSearch`/`ContentToolResponseSearch` for grounded searches and `ContentToolRequestFetch`/`ContentToolResponseFetch` for fetched URLs. Previously `tool_web_search()` and `tool_web_fetch()` worked but reported nothing about what was searched or fetched, unlike `ChatAnthropic()` and `ChatOpenAI()`. Google's raw `grounding_metadata`/`url_metadata` is kept on each item's `extra`.
+* `.chat_structured()` now explains itself when the response is cut short. Previously, extracting a data model large enough to hit the model's output limit failed with a bare `JSONDecodeError` pointing at a column number in the truncated JSON, giving no hint that `max_tokens` was the problem (#315). It now raises a `ValueError` naming `max_tokens` and suggesting you raise it. Responses truncated by the context window, or stopped by the provider's content filter, are reported the same way. Plain `.chat()` warns instead of erroring, since a partial response is still usable there — previously it returned truncated text with no indication anything was missing.
+* Streaming two adjacent pieces of same-typed content that define no merge behavior (e.g. two tool requests) no longer raises `TypeError`. They are now appended as separate content instead.
+
+### Breaking changes
+
+* `ContentToolResponseSearch.urls` (a `list[str]`) has been replaced by `.sources` (a `list[WebSource]`), each carrying the result's `url` and `title`. Code reading `.urls` should switch to `[s.url for s in x.sources]`.
+* The `Provider` abstract base class changed shape, which affects third-party `Provider` subclasses (not users of the built-in `Chat*()` functions): `stream_text()` was removed, and `stream_content()` both returns a `Sequence[Content]` (subsuming what `stream_text()` did) and takes a second `completion` argument holding the merged-so-far completion. Implementations needing state across chunks should read it from `completion` rather than storing it on `self`, since one provider instance is shared across forked chats.
+* `Provider.token_count()`/`token_count_async()` now take a `turns: list[Turn]` argument instead of `*args: Content | str` (affects custom `Provider` subclasses only).
+
+## [0.19.2] - 2026-07-08
+
+### New features
+
+* The `.app()` method now includes latest shinychat features like history, file attachments, etc.
+
+## [0.19.1] - 2026-07-01
+
+### New features
+
+* Added `ChatPosit()` for chatting via the [Posit AI](https://posit.ai/) gateway. (#323)
+
+## [0.19.0] - 2026-06-15
+
+### New features
+
+* chatlas is now instrumented with [OpenTelemetry](https://opentelemetry.io/) (OTel) out of the box, making it much easier to see how your app behaves in production — where time goes, how many tokens you're spending, which tools run, and where things fail. Without writing any tracing code, you get spans that capture the full structure of a conversation as one connected trace: an `invoke_agent` span over the whole chat loop, a `chat` span per model call, and an `execute_tool` span per tool invocation, with attributes (token usage, response model/ID, tool errors) that follow the [OTel GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/). Because chatlas keeps its spans active during each call, HTTP spans from provider instrumentors and any spans your own tools emit nest underneath automatically. Point it at any OTel-compatible backend (Logfire, Datadog, Honeycomb, Jaeger, …); message content is omitted by default and opt-in via `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true`. See the [monitoring guide](https://posit-dev.github.io/chatlas/get-started/monitor.html) to get started. (#310)
+* `Chat` gains a `model` property to get (or set) the model after the chat is created. Setting it does not validate the model name.
+* `ChatGoogle()`'s `reasoning` parameter now accepts a string thinking level (`"minimal"`, `"low"`, `"medium"`, or `"high"`) in addition to an integer token budget.
+* `ChatAnthropic()`'s `reasoning` parameter now accepts a string effort level (`"low"`, `"medium"`, `"high"`, `"xhigh"`, or `"max"`) to enable Claude's adaptive thinking, in addition to an integer token budget.
+
+### Bug fixes
+
+* OpenAI-compatible providers (e.g., `ChatOllama()` with models like qwen3) now capture thinking content returned in a `reasoning` field, not just `reasoning_content`. Previously this thinking content was silently dropped.
+
+## [0.18.1] - 2026-05-21
+
+### Improvements
+
+* `Content.tagify()` implementations (`ContentToolRequest`, `ContentToolResult`, `ContentThinking`) now annotate their return type as `htmltools.Tagified` and fully tagify their output, complying with htmltools 0.7.0's tightened Tagifiable contract. Embedding these contents inside another `.tagify()` recursion no longer trips the new boundary check in htmltools 0.7.0. (#311)
+
+### Bug fixes
+
+* `ContentPDF` is now exported from `chatlas.types`, matching all other `Content` subclasses. (#312)
+
+## [0.18.0] - 2026-05-12
+
+### New features
+
+* New `StreamController` class for cooperative stream cancellation. Pass a controller to `.stream()` or `.stream_async()` and call `controller.cancel()` to stop the stream cleanly (e.g., from a Shiny "stop generating" button). The partial response is preserved in conversation history. (#279)
+
+### Improvements
+
+* `ChatAnthropic()` and `ChatBedrockAnthropic()` now use Anthropic's native structured outputs API for Claude 4.5+ models, enabling streaming with `data_model`. Older models fall back to the tool-based approach. A new `structured_output_mode` parameter (`"auto"`, `"native"`, or `"tool"`) lets you override the auto-detection. (#263)
+* When a stream is interrupted (closed early, cancelled, or errors), the accumulated content is now saved as a partial `AssistantTurn` so conversation state isn't lost. Partial turns display `[interrupted]` (or the cancellation reason) in the `Chat` repr and are excluded from token/cost accounting. (#279)
+* `ChatBedrockAnthropic()` now defaults to `cache="5m"`, enabling prompt caching by default — matching `ChatAnthropic()`'s behavior. (#308)
+* `ChatOpenAI()` now warns when `base_url` points to a non-OpenAI host, guiding users to `ChatOpenAICompletions()` for third-party backends like vLLM, Ollama, and LiteLLM. (#285)
+
+### Bug fixes
+
+* Fixed thinking content being silently dropped during streaming for completions-based providers (DeepSeek, Groq, OpenRouter, etc.). The streaming path was returning finalized `ContentThinking` objects instead of `ContentThinkingDelta` fragments, which the `TurnAccumulator` didn't recognize. (#301)
+* Fixed `model_dump(mode="json")` failing on `Turn`s containing `bytes` fields (e.g., `ContentPDF.data`, `thought_signature` in `ContentToolRequest`/`ContentThinking` extras). Bytes values are now base64-encoded during serialization and decoded on validation, so JSON round-trips work correctly.
+* `batch_chat()`, `batch_chat_text()`, and `batch_chat_structured()` now correctly return `None` when `wait=False` and the job is still incomplete. Previously they returned `[]`, making it impossible to distinguish "all requests failed" from "job not done yet". (#306)
+* `ChatDatabricks()` (and other `ChatOpenAICompletions()` providers) no longer fail with HTTP 400 when the conversation history contains empty assistant content, which can occur during tool calling. (#305)
+
+## [0.17.0] - 2026-05-11
+
+### New features
+
+* `ChatOpenAICompletions()` (and providers built on it like `ChatDeepSeek`, `ChatOpenRouter`, etc.) now extracts `reasoning_content` from model responses as `ContentThinking` objects. A new `preserve_thinking` parameter controls whether reasoning content is sent back to the API in multi-turn conversations; it defaults to `False` but is set to `True` for `ChatDeepSeek` (required for V4 tool-calling) and `ChatOpenRouter` (recommended for quality). (#295)
+
+### Improvements
+
+* `.stream()` and `.stream_async()` now handle thinking content differently by mode. With `content="text"`, thinking is suppressed entirely. With `content="all"`, thinking fragments are yielded as `ContentThinkingDelta` objects with a `phase` property (`"start"`, `"body"`, or `"end"`) that communicates block boundaries to downstream consumers without injecting synthetic strings into the stream. (#299, #297, #294)
+* Updated default models across all providers to current generation: (#292)
+  * Anthropic: `claude-sonnet-4-6`
+  * Bedrock: `us.anthropic.claude-sonnet-4-6`
+  * Snowflake: `claude-sonnet-4-6`
+  * Databricks: `databricks-claude-sonnet-4-6`
+  * OpenAI / Completions / OpenRouter / Portkey: `gpt-5.4`
+  * GitHub: `gpt-5`
+  * Deepseek: `deepseek-v4-flash`
+  * Perplexity: `sonar`
+* Updated token pricing data from LiteLLM. (#292)
+* `ChatBedrockAnthropic()` gains a `reasoning` parameter for extended thinking, matching the existing parameter on `ChatAnthropic()`. (#286)
+
 ## [0.16.0] - 2026-04-16
 
 ### New features

@@ -6,7 +6,6 @@ from typing import (
     TYPE_CHECKING,
     Annotated,
     Any,
-    AsyncGenerator,
     Awaitable,
     Callable,
     Optional,
@@ -35,8 +34,10 @@ __all__ = (
 )
 
 if TYPE_CHECKING:
+    from mcp import Client as MCPClient
     from mcp import ClientSession as MCPClientSession
     from mcp import Tool as MCPTool
+    from mcp.types import ContentBlock as MCPContentBlock
     from openai.types.chat import ChatCompletionToolParam
 
 
@@ -78,7 +79,9 @@ class Tool:
         self.name = name
         self.func = func
         self.annotations = annotations
-        self._is_async = _utils.is_async_callable(func)
+        # An async generator function isn't a coroutine function, but it is still async
+        is_async_gen = inspect.isasyncgenfunction(func)
+        self._is_async = _utils.is_async_callable(func) or is_async_gen
         schema: "ChatCompletionToolParam" = {
             "type": "function",
             "function": {
@@ -150,8 +153,10 @@ class Tool:
     @classmethod
     def from_mcp(
         cls: type["Tool"],
-        session: "MCPClientSession",
+        session: "MCPClient | MCPClientSession",
         mcp_tool: "MCPTool",
+        *,
+        name: Optional[str] = None,
     ) -> "Tool":
         """
         Create a Tool from an MCP tool
@@ -159,24 +164,39 @@ class Tool:
         Parameters
         ----------
         session
-            The MCP client session to use for calling the tool.
+            The MCP client (or client session) to use for calling the tool.
         mcp_tool
             The MCP tool to wrap.
+        name
+            The name of the tool as advertised to the LLM. Defaults to the MCP
+            tool's name. The MCP server is always called with the MCP tool's
+            own name, regardless of this value.
 
         Returns
         -------
         Tool
             A new Tool instance wrapping the MCP tool.
+
+        Note
+        ----
+        The MCP result's `_meta` is passed through to the resulting
+        :class:`~chatlas.types.ContentToolResult`'s `extra` field, so servers
+        can attach client-only metadata (e.g., display hints) that isn't sent
+        to the model. When the result carries `structuredContent`, it becomes
+        the result's value (which is JSON-dumped for the model), and the
+        converted content blocks are preserved client-side under
+        `extra["content"]`. Errored results raise instead and never surface
+        `_meta` or `structuredContent`.
         """
 
-        async def _call(**args: Any) -> AsyncGenerator[ContentToolResult, None]:
+        async def _call(**args: Any) -> ContentToolResult:
             result = await session.call_tool(mcp_tool.name, args)
 
             # Raise an error if the tool call resulted in an error. It doesn't seem to be
             # very well defined how to get at the error message, but it appears that it gets
             # stored in the `text` attribute of the content. Also, empirically, the error
             # message seems to include `Error executing tool {tool_name}: ...`, so
-            if result.isError:
+            if result.is_error:
                 err_msg = getattr(
                     result.content[0],
                     "text",
@@ -184,53 +204,66 @@ class Tool:
                 )
                 raise RuntimeError(err_msg)
 
-            for content in result.content:
-                if content.type == "text":
-                    yield ContentToolResult(value=content.text)
-                elif content.type == "image":
-                    if content.mimeType not in (
-                        "image/png",
-                        "image/jpeg",
-                        "image/webp",
-                        "image/gif",
-                    ):
-                        raise ValueError(
-                            f"Unsupported image MIME type: {content.mimeType}"
-                        )
+            parts = [mcp_content_to_value(mcp_tool.name, c) for c in result.content]
 
-                    img = ContentImageInline(
-                        data=content.data,
-                        image_content_type=content.mimeType,
-                    )
-                    yield ContentToolResult(value=img)
-                elif content.type == "resource":
-                    from mcp.types import TextResourceContents
+            # Pass the result's `_meta` through as `extra` so servers can
+            # attach client-only metadata (e.g., shinychat's display hints).
+            meta = result.meta
+            meta_extra = dict(meta) if isinstance(meta, dict) and meta else None
 
-                    resource = content.resource
-                    if isinstance(resource, TextResourceContents):
-                        blob = resource.text.encode("utf-8")
-                    else:
-                        blob = resource.blob.encode("utf-8")
-
-                    mime_type = content.resource.mimeType
-                    if mime_type != "application/pdf":
-                        raise ValueError(f"Unsupported resource MIME type: {mime_type}")
-
-                    pdf = ContentPDF(data=blob, filename=f"{mcp_tool.name}-result.pdf")
-                    yield ContentToolResult(value=pdf)
+            value: (
+                str
+                | ContentImageInline
+                | ContentPDF
+                | dict[str, Any]
+                | list[str | ContentImageInline | ContentPDF]
+            )
+            extra: Optional[dict[str, Any]]
+            # structuredContent is always a JSON object; the isinstance() guard
+            # doubles as a None check while keeping MagicMock-based tests honest
+            # (same rationale as the `meta` guard above).
+            structured = result.structured_content
+            if isinstance(structured, dict):
+                # structuredContent is the machine-readable value for the model
+                # (model_format="auto" JSON-dumps it). The converted content
+                # blocks are preserved client-side under extra["content"]
+                # (which wins over a colliding `_meta["content"]` key).
+                value = structured
+                if parts:
+                    extra = {**(meta_extra or {}), "content": parts}
                 else:
-                    raise RuntimeError(f"Unexpected content type: {content.type}")
+                    extra = meta_extra
+            else:
+                extra = meta_extra
+                # A call gets exactly one result. Several parts become a list
+                # value, which _content_expand unrolls for providers that only
+                # take text.
+                if len(parts) == 1:
+                    value = parts[0]
+                elif all(isinstance(p, str) for p in parts):
+                    value = "\n".join(cast("list[str]", parts))
+                else:
+                    value = parts
 
-        params = mcp_tool_input_schema_to_param_schema(mcp_tool.inputSchema)
+            return ContentToolResult(value=value, extra=extra)
 
-        # Convert MCP ToolAnnotations to our TypedDict format
+        params = mcp_tool_input_schema_to_param_schema(mcp_tool.input_schema)
+
+        # Convert MCP ToolAnnotations to our TypedDict format. mcp 2.0 renamed
+        # its fields to snake_case, so dump by alias to keep the camelCase names
+        # that match the MCP wire spec (and chatlas's ToolAnnotations).
+        # Servers routinely leave individual hints null; ToolAnnotations values
+        # are non-nullable, so omit those keys instead of passing None through.
         annotations = None
         if mcp_tool.annotations:
-            annotations = cast(ToolAnnotations, mcp_tool.annotations.model_dump())
+            annotations = cast(
+                ToolAnnotations,
+                mcp_tool.annotations.model_dump(by_alias=True, exclude_none=True),
+            )
 
         return cls(
             func=_utils.wrap_async(_call),
-            name=mcp_tool.name,
+            name=name or mcp_tool.name,
             description=mcp_tool.description or "",
             parameters=params,
             annotations=annotations,
@@ -247,6 +280,11 @@ class ToolBuiltIn:
     This class represents tools that are built into specific providers (like image
     generation). Unlike regular Tool objects, ToolBuiltIn instances pass raw
     provider-specific JSON directly through to the API.
+
+    Subclasses are treated differently: they represent a provider-agnostic
+    capability that each provider must translate itself (see `ToolWebSearch`),
+    so a provider only accepts the subclasses listed in its
+    `supported_builtin_tools` and rejects the rest at `register_tool()` time.
 
     Parameters
     ----------
@@ -456,6 +494,44 @@ def _validate_model_vs_function(model: type[BaseModel], func: Callable) -> None:
         raise ValueError(
             f"Function parameters {extra_params} have no corresponding model fields."
         )
+
+
+def mcp_content_to_value(
+    tool_name: str, content: "MCPContentBlock"
+) -> str | ContentImageInline | ContentPDF:
+    if content.type == "text":
+        return content.text
+
+    if content.type == "image":
+        if content.mime_type not in (
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "image/gif",
+        ):
+            raise ValueError(f"Unsupported image MIME type: {content.mime_type}")
+
+        return ContentImageInline(
+            data=content.data,
+            image_content_type=content.mime_type,
+        )
+
+    if content.type == "resource":
+        from mcp.types import TextResourceContents
+
+        resource = content.resource
+        if isinstance(resource, TextResourceContents):
+            blob = resource.text.encode("utf-8")
+        else:
+            blob = resource.blob.encode("utf-8")
+
+        mime_type = resource.mime_type
+        if mime_type != "application/pdf":
+            raise ValueError(f"Unsupported resource MIME type: {mime_type}")
+
+        return ContentPDF(data=blob, filename=f"{tool_name}-result.pdf")
+
+    raise RuntimeError(f"Unexpected content type: {content.type}")
 
 
 def mcp_tool_input_schema_to_param_schema(

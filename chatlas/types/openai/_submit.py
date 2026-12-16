@@ -41,6 +41,16 @@ class SubmitInputArgs(TypedDict, total=False):
     model: Union[
         str,
         Literal[
+            "gpt-6-astra",
+            "gpt-6.1-sol",
+            "gpt-6.1-terra",
+            "gpt-6-sol",
+            "gpt-6-luna",
+            "gpt-5.6-sol",
+            "gpt-5.6-terra",
+            "gpt-5.6-luna",
+            "gpt-5.5",
+            "gpt-5.5-2026-04-23",
             "gpt-5.4",
             "gpt-5.4-mini",
             "gpt-5.4-nano",
@@ -86,6 +96,8 @@ class SubmitInputArgs(TypedDict, total=False):
             "gpt-4o-2024-11-20",
             "gpt-4o-2024-08-06",
             "gpt-4o-2024-05-13",
+            "gpt-audio-mini",
+            "gpt-audio-mini-2025-12-15",
             "gpt-4o-audio-preview",
             "gpt-4o-audio-preview-2024-10-01",
             "gpt-4o-audio-preview-2024-12-17",
@@ -141,6 +153,9 @@ class SubmitInputArgs(TypedDict, total=False):
     max_tokens: Union[int, None, openai.Omit]
     metadata: Union[dict[str, str], None, openai.Omit]
     modalities: Union[list[Literal["text", "audio"]], None, openai.Omit]
+    moderation: Union[
+        openai.types.chat.completion_create_params.Moderation, None, openai.Omit
+    ]
     n: Union[int, None, openai.Omit]
     parallel_tool_calls: bool | openai.Omit
     prediction: Union[
@@ -149,10 +164,15 @@ class SubmitInputArgs(TypedDict, total=False):
         openai.Omit,
     ]
     presence_penalty: Union[float, None, openai.Omit]
-    prompt_cache_key: str | openai.Omit
+    prompt_cache_key: Union[str, None, openai.Omit]
+    prompt_cache_options: (
+        openai.types.chat.completion_create_params.PromptCacheOptions | openai.Omit
+    )
     prompt_cache_retention: Union[Literal["in_memory", "24h"], None, openai.Omit]
     reasoning_effort: Union[
-        Literal["none", "minimal", "low", "medium", "high", "xhigh"], None, openai.Omit
+        Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+        None,
+        openai.Omit,
     ]
     response_format: Union[
         openai.types.shared_params.response_format_text.ResponseFormatText,
@@ -160,12 +180,14 @@ class SubmitInputArgs(TypedDict, total=False):
         openai.types.shared_params.response_format_json_object.ResponseFormatJSONObject,
         openai.Omit,
     ]
-    safety_identifier: str | openai.Omit
+    safety_identifier: Union[str, None, openai.Omit]
     seed: Union[int, None, openai.Omit]
     service_tier: Union[
-        Literal["auto", "default", "flex", "scale", "priority"], None, openai.Omit
+        Literal["auto", "default", "flex", "scale", "priority", "fast"],
+        None,
+        openai.Omit,
     ]
-    stop: Union[str, None, Sequence[str], openai.Omit]
+    stop: Union[str, Sequence[str], None, openai.Omit]
     store: Union[bool, None, openai.Omit]
     stream: Union[Literal[False], None, Literal[True], openai.Omit]
     stream_options: Union[

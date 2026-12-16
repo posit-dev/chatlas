@@ -1,37 +1,72 @@
 from __future__ import annotations
 
 import base64
+import mimetypes
 import warnings
-from typing import TYPE_CHECKING, Literal, Optional, cast
+from datetime import datetime, timezone
+from typing import TYPE_CHECKING, Any, Literal, Optional, cast
+from urllib.parse import urlparse
 
 import orjson
 from openai.types.responses import Response, ResponseStreamEvent
+from openai.types.responses.response_function_web_search import (
+    ActionFind,
+    ActionOpenPage,
+    ResponseFunctionWebSearch,
+)
+from openai.types.responses.response_output_text import (
+    AnnotationURLCitation as ResponseAnnotationURLCitation,
+)
+from openai.types.responses.response_output_text_annotation_added_event import (
+    AnnotationURLCitation as StreamAnnotationURLCitation,
+)
 from pydantic import BaseModel
 
 from ._chat import Chat
+from ._connect import connect_viewer_headers
 from ._content import (
+    PROVIDER_ANNOTATION_TYPES,
     Content,
+    ContentCitation,
+    ContentDocument,
     ContentImageInline,
     ContentImageRemote,
     ContentJson,
     ContentPDF,
     ContentText,
     ContentThinking,
+    ContentThinkingDelta,
     ContentToolRequest,
+    ContentToolRequestFetch,
     ContentToolRequestSearch,
     ContentToolResult,
+    ContentUploaded,
+    ProviderAnnotation,
+    WebSource,
+    check_image_content_type_supported,
 )
+from ._content_file import ensure_bytes
+from ._files import FileMetadata, maybe_write, open_binary
 from ._logging import log_model_default
 from ._provider import StandardModelParamNames, StandardModelParams
 from ._provider_openai_completions import load_tool_request_args
-from ._provider_openai_generic import BatchResult, OpenAIAbstractProvider
+from ._provider_openai_generic import (
+    BatchResult,
+    OpenAIAbstractProvider,
+    resolve_openai_base_url,
+)
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
-from ._tools_builtin import ToolWebFetch, ToolWebSearch
-from ._turn import AssistantTurn, Turn
+from ._tools_builtin import ToolWebSearch
+from ._turn import AssistantTurn, FinishReason, Turn, check_finish_reason
 
 if TYPE_CHECKING:
+    import os
+    from typing import IO
+
+    from openai.types.file_object import FileObject
     from openai.types.responses import (
         ResponseInputContentParam,
+        ResponseInputFileParam,
         ResponseInputItemParam,
         ResponseReasoningItemParam,
     )
@@ -50,7 +85,7 @@ def ChatOpenAI(
     *,
     system_prompt: Optional[str] = None,
     model: "Optional[ResponsesModel | str]" = None,
-    base_url: str = "https://api.openai.com/v1",
+    base_url: Optional[str] = None,
     reasoning: "Optional[ReasoningEffort | Reasoning]" = None,
     service_tier: Optional[
         Literal["auto", "default", "flex", "scale", "priority"]
@@ -95,7 +130,13 @@ def ChatOpenAI(
         default, and warn you about it. We strongly recommend explicitly
         choosing a model for all but the most casual use.
     base_url
-        The base URL to the endpoint; the default uses OpenAI.
+        The base URL to the endpoint; the default is the `OPENAI_BASE_URL`
+        environment variable if set, and OpenAI's API otherwise. Since
+        `ChatOpenAI()` uses the Responses API, the backend must support
+        `/responses` (some gateways, such as LiteLLM, do, though some only
+        for certain upstream providers). For backends that only support the
+        Chat Completions API, use [](`~chatlas.ChatOpenAICompletions`)
+        instead, and for Bedrock, use [](`~chatlas.ChatBedrock`).
     reasoning
         The reasoning effort to use (for reasoning-capable models like the o and
         gpt-5 series).
@@ -160,8 +201,14 @@ def ChatOpenAI(
     The responses API does not support the `seed` parameter. If you need
     reproducible output, use [](`~chatlas.ChatOpenAICompletions`) instead.
     """
+    base_url, from_caller = resolve_openai_base_url(base_url, kwargs)
+    # A gateway configured via OPENAI_BASE_URL often supports the Responses
+    # API, so only check URLs passed in by the caller.
+    if from_caller:
+        check_base_url(base_url)
+
     if model is None:
-        model = log_model_default("gpt-4.1")
+        model = log_model_default("gpt-5.6-terra")
 
     kwargs_chat: "SubmitInputArgs" = {}
 
@@ -187,6 +234,26 @@ def ChatOpenAI(
     )
 
 
+# https://platform.openai.com/docs/api-reference/responses/get
+_OPENAI_INCOMPLETE_REASON_MAP: dict[str, FinishReason] = {
+    "max_output_tokens": "max_tokens",
+    "content_filter": "content_filter",
+}
+
+
+def normalize_finish_reason(
+    status: str | None, incomplete_reason: str | None = None
+) -> str | None:
+    if status is None:
+        return None
+    if status == "completed":
+        return "success"
+    if status != "incomplete":
+        return status
+    reason = incomplete_reason or status
+    return _OPENAI_INCOMPLETE_REASON_MAP.get(reason, reason)
+
+
 class OpenAIProvider(
     OpenAIAbstractProvider[
         Response,
@@ -195,6 +262,8 @@ class OpenAIProvider(
         "SubmitInputArgs",
     ]
 ):
+    supported_builtin_tools = (ToolWebSearch,)
+
     def chat_perform(
         self,
         *,
@@ -237,14 +306,11 @@ class OpenAIProvider(
 
         tool_params: list["ToolParam"] = []
         for tool in tools.values():
+            if isinstance(tool, ToolBuiltIn):
+                self.check_builtin_tool_support(tool)
+
             if isinstance(tool, ToolWebSearch):
                 tool_params.append(tool.get_definition("openai"))
-            elif isinstance(tool, ToolWebFetch):
-                raise ValueError(
-                    "Web fetch is currently not natively supported by OpenAI. "
-                    "Consider using the MCP Fetch server instead via chat.register_mcp_tools_stdio_async(). "
-                    "See help(tool_web_fetch) for details."
-                )
             elif isinstance(tool, ToolBuiltIn):
                 tool_params.append(cast("ToolParam", tool.definition))
             else:
@@ -290,23 +356,87 @@ class OpenAIProvider(
         if include:
             kwargs_full["include"] = include
 
+        viewer_headers = connect_viewer_headers(str(self._client.base_url))
+        if viewer_headers:
+            headers = dict(kwargs_full.get("extra_headers") or {})
+            headers.update(viewer_headers)
+            kwargs_full["extra_headers"] = headers
+
         return kwargs_full
 
-    def stream_content(self, chunk) -> Optional[Content]:
+    def token_count(
+        self,
+        turns: list[Turn],
+        *,
+        tools: dict[str, Tool | ToolBuiltIn],
+        data_model: Optional[type[BaseModel]],
+    ) -> int:
+        kwargs = self._token_count_args(turns, tools=tools, data_model=data_model)
+        res = self._client.responses.input_tokens.count(**kwargs)
+        return res.input_tokens
+
+    async def token_count_async(
+        self,
+        turns: list[Turn],
+        *,
+        tools: dict[str, Tool | ToolBuiltIn],
+        data_model: Optional[type[BaseModel]],
+    ) -> int:
+        kwargs = self._token_count_args(turns, tools=tools, data_model=data_model)
+        res = await self._async_client.responses.input_tokens.count(**kwargs)
+        return res.input_tokens
+
+    def _token_count_args(
+        self,
+        turns: list[Turn],
+        *,
+        tools: dict[str, Tool | ToolBuiltIn],
+        data_model: Optional[type[BaseModel]],
+    ) -> dict[str, Any]:
+        kwargs = self._chat_perform_args(
+            stream=False,
+            turns=turns,
+            tools=tools,
+            data_model=data_model,
+        )
+        # `input_tokens` accepts a subset of `responses.create` params; drop the
+        # rest (e.g. stream/store/include) which the endpoint rejects.
+        args_to_keep = ["input", "model", "tools", "text", "tool_choice", "reasoning"]
+        return {arg: kwargs[arg] for arg in args_to_keep if arg in kwargs}
+
+    def stream_content(self, chunk, completion, turns=()) -> list[Content]:
         if chunk.type == "response.output_text.delta":
             # https://platform.openai.com/docs/api-reference/responses-streaming/response/output_text/delta
-            return ContentText.model_construct(text=chunk.delta)
+            return [ContentText.model_construct(text=chunk.delta)]
+        if chunk.type == "response.output_text.annotation.added":
+            # https://platform.openai.com/docs/api-reference/responses-streaming/response/output_text/annotation_added
+            ann = chunk.annotation
+            if isinstance(ann, StreamAnnotationURLCitation):
+                ann = ann.model_dump()
+            if not isinstance(ann, dict):
+                return []
+            if ann.get("type") == "url_citation":
+                return [
+                    ContentCitation(
+                        source=WebSource(url=ann["url"], title=ann.get("title")),
+                        # OpenAI's offsets delimit the inline citation marker,
+                        # not the answer text supported by the source.
+                        extra=ann,
+                    )
+                ]
+            return []
+        if chunk.type == "response.output_item.done":
+            item = chunk.item
+            if isinstance(item, ResponseFunctionWebSearch):
+                return [openai_web_search_request(item)]
+            return []
         if chunk.type == "response.reasoning_summary_text.delta":
             # https://platform.openai.com/docs/api-reference/responses-streaming/response/reasoning_summary_text/delta
-            return ContentThinking(thinking=chunk.delta)
-        if chunk.type == "response.reasoning_summary_text.done":
-            # Separator between reasoning summary and response text
-            # https://platform.openai.com/docs/api-reference/responses-streaming/response/reasoning_summary_text/done
-            return ContentText.model_construct(text="\n\n")
-        return None
+            return [ContentThinkingDelta(thinking=chunk.delta)]
+        return []
 
     def stream_merge_chunks(self, completion, chunk):
-        if chunk.type == "response.completed":
+        if chunk.type == "response.completed" or chunk.type == "response.incomplete":
             return chunk.response
         elif chunk.type == "response.failed":
             error = chunk.response.error
@@ -320,10 +450,10 @@ class OpenAIProvider(
 
         return completion
 
-    def stream_turn(self, completion, has_data_model):
+    def stream_turn(self, completion, has_data_model, turns=()):
         return self._response_as_turn(completion, has_data_model)
 
-    def value_turn(self, completion, has_data_model):
+    def value_turn(self, completion, has_data_model, turns=()):
         return self._response_as_turn(completion, has_data_model)
 
     def value_tokens(self, completion):
@@ -370,6 +500,15 @@ class OpenAIProvider(
 
     @staticmethod
     def _response_as_turn(completion: Response, has_data_model: bool) -> AssistantTurn:
+        incomplete_reason = None
+        if completion.incomplete_details is not None:
+            incomplete_reason = completion.incomplete_details.reason
+
+        finish_reason = normalize_finish_reason(completion.status, incomplete_reason)
+        if has_data_model:
+            # Must precede the JSON parse below; see check_finish_reason().
+            check_finish_reason(finish_reason, "error")
+
         contents: list[Content] = []
         for output in completion.output:
             if output.type == "message":
@@ -382,6 +521,15 @@ class OpenAIProvider(
                         contents.append(ContentJson(value=data))
                     else:
                         contents.append(ContentText(text=x.text))
+                        for a in x.annotations or []:
+                            if not isinstance(a, ResponseAnnotationURLCitation):
+                                continue
+                            contents.append(
+                                ContentCitation(
+                                    source=WebSource(url=a.url, title=a.title),
+                                    extra=a.model_dump(),
+                                )
+                            )
 
             elif output.type == "function_call":
                 args = load_tool_request_args(output.arguments, output.name)
@@ -420,38 +568,41 @@ class OpenAIProvider(
                     )
 
             elif output.type == "web_search_call":
-                # https://platform.openai.com/docs/guides/tools-web-search#output-and-citations
-                # Not all action types have a query field (e.g., open_page, find_in_page)
-                action = output.action
-                query = getattr(action, "query", None) or None
-                if not query:
-                    queries = getattr(action, "queries", None) or []
-                    query = queries[0] if queries else None
-                if not query:
-                    query = getattr(action, "pattern", None) or None
-                if not query:
-                    query = getattr(action, "url", None) or "web search"
-                contents.append(
-                    ContentToolRequestSearch(
-                        query=query,
-                        extra=output.model_dump(),
-                    )
-                )
+                contents.append(openai_web_search_request(output))
 
             else:
                 raise ValueError(f"Unknown output type: {output.type}")
 
+        if finish_reason == "success" and any(
+            isinstance(x, ContentToolRequest) for x in contents
+        ):
+            finish_reason = "tool_use"
+
         return AssistantTurn(
             contents,
+            finish_reason=finish_reason,
             completion=completion,
         )
 
-    @staticmethod
-    def _turns_as_inputs(turns: list[Turn]) -> "list[ResponseInputItemParam]":
+    def _turns_as_inputs(self, turns: list[Turn]) -> "list[ResponseInputItemParam]":
         res: "list[ResponseInputItemParam]" = []
         for turn in turns:
-            res.extend([as_input_param(x, turn.role) for x in turn.contents])
+            for x in turn.contents:
+                if isinstance(x, PROVIDER_ANNOTATION_TYPES) and not openai_replayable(
+                    x
+                ):
+                    continue
+                res.append(self._as_input_param(x, turn.role))
         return res
+
+    @staticmethod
+    def _as_input_param(content: Content, role: Role) -> "ResponseInputItemParam":
+        """Serialize one piece of turn content.
+
+        A thin hook around `as_input_param()` so subclasses (e.g. Bedrock)
+        can adjust content per item instead of overriding `_turns_as_inputs`.
+        """
+        return as_input_param(content, role)
 
     def translate_model_params(self, params: StandardModelParams) -> "SubmitInputArgs":
         res: "SubmitInputArgs" = {}
@@ -469,16 +620,12 @@ class OpenAIProvider(
             # determine whether to include `message.output_text.logprobs`
             res["log_probs"] = params["log_probs"]  # type: ignore
 
-        if "top_k" in params:
-            res["top_logprobs"] = params["top_k"]
-
         return res
 
     def supported_model_params(self) -> set[StandardModelParamNames]:
         return {
             "temperature",
             "top_p",
-            "top_k",
             "max_tokens",
             "log_probs",
         }
@@ -487,26 +634,121 @@ class OpenAIProvider(
     def _batch_endpoint():
         return "/v1/responses"
 
+    def file_upload(
+        self,
+        file: "str | os.PathLike[str] | IO[bytes]",
+        *,
+        mime_type: Optional[str] = None,
+    ) -> ContentUploaded:
+        with open_binary(file) as f:
+            obj = self._client.files.create(file=f, purpose="user_data")
+        return openai_uploaded(obj, mime_type)
+
+    async def file_upload_async(
+        self,
+        file: "str | os.PathLike[str] | IO[bytes]",
+        *,
+        mime_type: Optional[str] = None,
+    ) -> ContentUploaded:
+        with open_binary(file) as f:
+            obj = await self._async_client.files.create(file=f, purpose="user_data")
+        return openai_uploaded(obj, mime_type)
+
+    def file_list(self) -> list[FileMetadata]:
+        return [openai_meta(o) for o in self._client.files.list()]
+
+    async def file_list_async(self) -> list[FileMetadata]:
+        page = await self._async_client.files.list()
+        return [openai_meta(o) async for o in page]
+
+    def file_get(self, id: str) -> FileMetadata:  # noqa: A002
+        return openai_meta(self._client.files.retrieve(id))
+
+    async def file_get_async(self, id: str) -> FileMetadata:  # noqa: A002
+        return openai_meta(await self._async_client.files.retrieve(id))
+
+    def file_download(
+        self,
+        id: str,  # noqa: A002
+        path: "str | os.PathLike[str] | None" = None,
+    ) -> bytes:
+        data = self._client.files.content(id).read()
+        return maybe_write(data, path)
+
+    async def file_download_async(
+        self,
+        id: str,  # noqa: A002
+        path: "str | os.PathLike[str] | None" = None,
+    ) -> bytes:
+        resp = await self._async_client.files.content(id)
+        return maybe_write(resp.read(), path)
+
+    def file_delete(self, id: str) -> None:  # noqa: A002
+        self._client.files.delete(id)
+
+    async def file_delete_async(self, id: str) -> None:  # noqa: A002
+        await self._async_client.files.delete(id)
+
+
+def openai_web_search_request(
+    item: "ResponseFunctionWebSearch",
+) -> ContentToolRequestSearch | ContentToolRequestFetch:
+    """Map a `web_search_call` item onto request content.
+
+    https://platform.openai.com/docs/guides/tools-web-search#output-and-citations
+
+    The action is a closed union of three verbs, and they aren't all searches:
+    `open_page` fetches a URL, and `find_in_page` matches a pattern within an
+    already-open page.
+    """
+    action = item.action
+    extra = item.model_dump()
+    if isinstance(action, ActionOpenPage):
+        return ContentToolRequestFetch(url=action.url or "", extra=extra)
+    if isinstance(action, ActionFind):
+        return ContentToolRequestSearch(query=action.pattern, extra=extra)
+    queries = action.queries or []
+    return ContentToolRequestSearch(
+        query=action.query or (queries[0] if queries else "web search"),
+        extra=extra,
+    )
+
+
+def openai_replayable(content: ProviderAnnotation) -> bool:
+    """Whether `content.extra` holds a Responses API item we can resend.
+
+    Only the `web_search_call` item round-trips; the rest of what a web search
+    produces (results, citations) is reported client-side with no item to send
+    back. Content from another provider carries that provider's payload, which
+    the Responses API would reject.
+    """
+    extra = content.extra
+    return (
+        isinstance(content, (ContentToolRequestSearch, ContentToolRequestFetch))
+        and isinstance(extra, dict)
+        and extra.get("type") == "web_search_call"
+    )
+
 
 def as_input_param(content: Content, role: Role) -> "ResponseInputItemParam":
     if isinstance(content, ContentText):
         if role == "assistant":
-            # OpenAI's type for this value (ResponseOutputMessageParam) currently has a bunch
-            # of fields marked as Required that probably shouldn't be?
-            # When that gets fixed, this can be updated to be simpler (i.e., as_message() call)
-            return {
-                "role": "assistant",
-                "content": [
-                    {
-                        "type": "output_text",
-                        "text": content.text,
-                        "annotations": [],
-                    }
-                ],
-                "status": "completed",
-                "type": "message",
-                "id": "msg_missing_id",  # Not sure if it matters if we have a fake id here?
-            }
+            # Assistant messages use output_text, but the SDK incorrectly requires an id.
+            return cast(
+                "ResponseInputItemParam",
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "output_text",
+                            "text": content.text,
+                            "annotations": [],
+                        }
+                    ],
+                    "status": "completed",
+                    "type": "message",
+                },
+            )
         else:
             return as_message({"type": "input_text", "text": content.text}, role)
     elif isinstance(content, ContentJson):
@@ -522,23 +764,19 @@ def as_input_param(content: Content, role: Role) -> "ResponseInputItemParam":
             role,
         )
     elif isinstance(content, ContentImageInline):
+        check_image_content_type_supported("OpenAI", content.image_content_type)
         return as_message(
             {
                 "type": "input_image",
                 "image_url": f"data:{content.image_content_type};base64,{content.data}",
-                "detail": "auto",
+                "detail": content.detail,
             },
             role,
         )
     elif isinstance(content, ContentPDF):
-        return as_message(
-            {
-                "type": "input_file",
-                "filename": content.filename,
-                "file_data": f"data:application/pdf;base64,{base64.b64encode(content.data).decode('utf-8')}",
-            },
-            role,
-        )
+        return as_message(as_input_file_param(content, "application/pdf"), role)
+    elif isinstance(content, ContentDocument):
+        return as_message(as_input_file_param(content, content.mime_type), role)
     elif isinstance(content, ContentThinking):
         # Filter out 'status' which is output-only and not accepted as input
         extra = content.extra or {}
@@ -559,16 +797,95 @@ def as_input_param(content: Content, role: Role) -> "ResponseInputItemParam":
             "name": content.name,
             "arguments": orjson.dumps(content.arguments).decode("utf-8"),
         }
-    elif isinstance(content, ContentToolRequestSearch):
+    elif isinstance(content, (ContentToolRequestSearch, ContentToolRequestFetch)):
+        # The raw `web_search_call` item, replayed verbatim (see openai_replayable)
         return cast("ResponseInputItemParam", content.extra)
+    elif isinstance(content, ContentUploaded):
+        if content.provider != "openai":
+            raise ValueError(
+                f"This file was uploaded to provider '{content.provider}', but "
+                "is being used with OpenAI. Re-upload it with an OpenAI chat."
+            )
+        part: "ResponseInputContentParam"
+        if content.mime_type.startswith("image/"):
+            part = {"type": "input_image", "file_id": content.id, "detail": "auto"}
+        else:
+            part = {"type": "input_file", "file_id": content.id}
+        return as_message(part, role)
     else:
         raise ValueError(f"Unsupported content type: {type(content)}")
 
 
 def as_message(x: "ResponseInputContentParam", role: Role) -> "EasyInputMessageParam":
-    return {"role": role, "content": [x]}
+    # `type` is optional in the published schema and OpenAI infers it, but
+    # some OpenAI-compatible servers (e.g. llama.cpp) only infer it for
+    # system/developer/user items and reject assistant items without it.
+    # Setting it explicitly is a no-op against OpenAI itself.
+    return {"type": "message", "role": role, "content": [x]}
+
+
+def as_input_file_param(
+    content: "ContentPDF | ContentDocument", mime_type: str
+) -> "ResponseInputFileParam":
+    """Build an `input_file` param, preferring a URL over re-sending bytes.
+
+    The Responses API accepts `file_url` for any file type (not just PDFs),
+    so a `ContentPDF`/`ContentDocument` with a URL never needs to download it.
+    `filename` is deliberately omitted on that path: the API treats it as
+    mutually exclusive with `file_url` and rejects requests carrying both.
+    """
+    if content.url is not None:
+        return {
+            "type": "input_file",
+            "file_url": content.url,
+        }
+    data = ensure_bytes(content, "file")
+    return {
+        "type": "input_file",
+        "filename": content.filename,
+        "file_data": f"data:{mime_type};base64,{base64.b64encode(data).decode('utf-8')}",
+    }
+
+
+def check_base_url(base_url: str) -> None:
+    parsed = urlparse(base_url)
+    if parsed.hostname != "api.openai.com":
+        warnings.warn(
+            "ChatOpenAI() uses OpenAI's Responses API, so `base_url` must point at "
+            "a backend that supports /responses. If your backend only supports the "
+            "Chat Completions API, use ChatOpenAICompletions() instead.",
+            UserWarning,
+            stacklevel=3,
+        )
 
 
 def is_reasoning_model(model: str) -> bool:
     # https://platform.openai.com/docs/models/compare
     return model.startswith("o") or model.startswith("gpt-5")
+
+
+def openai_uploaded(obj: "FileObject", mime_type: Optional[str]) -> ContentUploaded:
+    guessed = (
+        mime_type
+        or mimetypes.guess_type(obj.filename or "")[0]
+        or "application/octet-stream"
+    )
+    return ContentUploaded(
+        id=obj.id,
+        mime_type=guessed,
+        provider="openai",
+        extra={"filename": obj.filename, "bytes": obj.bytes},
+    )
+
+
+def openai_meta(obj: "FileObject") -> FileMetadata:
+    return FileMetadata(
+        id=obj.id,
+        filename=obj.filename,
+        mime_type=None,
+        size_bytes=obj.bytes,
+        created_at=datetime.fromtimestamp(obj.created_at, tz=timezone.utc),
+        expires_at=None,
+        provider="openai",
+        extra=obj,
+    )

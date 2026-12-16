@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 from typing import Callable
 
@@ -9,10 +10,13 @@ from chatlas import (
     ContentToolRequest,
     ContentToolResult,
     UserTurn,
+    content_document_file,
     content_image_file,
     content_image_url,
     content_pdf_file,
+    content_pdf_url,
 )
+from chatlas._content import ContentCitation, ContentText
 from pydantic import BaseModel
 from tenacity import retry, stop_after_attempt, wait_exponential
 
@@ -26,6 +30,8 @@ ChatFun = Callable[..., Chat]
 
 _DUMMY_CREDENTIALS = {
     "ANTHROPIC_API_KEY": "dummy-anthropic-key",
+    "AWS_ACCESS_KEY_ID": "dummy-aws-access-key-id",
+    "AWS_SECRET_ACCESS_KEY": "dummy-aws-secret-access-key",
     "AZURE_OPENAI_API_KEY": "dummy-azure-key",
     "CLOUDFLARE_API_KEY": "dummy-cloudflare-key",
     "CLOUDFLARE_ACCOUNT_ID": "dummy-cloudflare-id",
@@ -42,12 +48,67 @@ _DUMMY_CREDENTIALS = {
 }
 
 
+_AWS_DUMMY_KEYS = {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"}
+
+
+def _has_ambient_aws_credentials() -> bool:
+    """
+    Whether AWS credentials are already resolvable through botocore's normal
+    chain (env vars, `~/.aws/credentials`, SSO, container/instance role).
+
+    Every other entry in `_DUMMY_CREDENTIALS` is safe to inject purely by
+    checking `os.environ`, because that single env var *is* how a real
+    credential would be supplied. AWS is different: real credentials just as
+    often come from a profile or an instance role that never touches
+    AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY, and botocore's env-var provider
+    always wins over those regardless of profile -- so an unconditional
+    fallback would silently shadow real credentials with fake ones. Checking
+    the whole chain instead (not just os.environ) avoids that. When no
+    earlier provider resolves, the chain walk ends by probing the
+    IMDS/ECS instance-metadata service, a real (but bounded, ~1s) network
+    call -- that cost is the unavoidable price of honoring instance roles,
+    so don't "optimize" this into an env-var-only check; that would
+    reintroduce the credential-shadowing bug above.
+    """
+    try:
+        from botocore.session import Session
+
+        credentials = Session().get_credentials()
+        if credentials is None:
+            return False
+        # Resolvable is not the same as usable: an expired SSO token or a
+        # broken assume-role profile resolves here but fails to freeze.
+        # ChatBedrock() resolves eagerly at construction, so treating
+        # unusable ambient credentials as present would fail the offline
+        # suite instead of falling back to dummies.
+        credentials.get_frozen_credentials()
+        return True
+    except Exception:
+        # Covers "botocore isn't installed" (it's the `bedrock` extra, not
+        # part of `test`), "no credentials resolvable", and "credentials
+        # resolvable but unusable" -- either way, fall back to the dummy
+        # values below.
+        return False
+
+
 # Pytest initialization hook to fallback to dummy credentials
 # (this is needed since some SDKs will fail before preparing the request if no key is set)
 def pytest_configure(config):
+    skip_aws_dummies = _has_ambient_aws_credentials()
     for key, value in _DUMMY_CREDENTIALS.items():
+        if key in _AWS_DUMMY_KEYS and skip_aws_dummies:
+            continue
         if key not in os.environ:
             os.environ[key] = value
+
+    # Base URL env vars would redirect requests away from the recorded cassettes
+    for key in (
+        "OPENAI_BASE_URL",
+        "ANTHROPIC_BASE_URL",
+        "AWS_ENDPOINT_URL_BEDROCK_RUNTIME",
+        "AWS_ENDPOINT_URL_BEDROCK_MANTLE",
+    ):
+        os.environ.pop(key, None)
 
 
 # Pytest hook to provide helpful message when VCR cassette is missing.
@@ -370,6 +431,52 @@ def assert_pdf_local(chat_fun: ChatFun):
     assert "red delicious" in str(response).lower()
 
 
+# The questions below can only be answered by reading the attachment, so a
+# provider that silently drops the document (or receives bytes it can't parse)
+# fails rather than bluffing from the prompt text.
+
+
+def assert_document_local(chat_fun: ChatFun):
+    """A text document (CSV) sent inline as `ContentDocument` bytes."""
+    chat = chat_fun()
+    sales = Path(__file__).parent / "quarterly_sales.csv"
+    response = chat.chat(
+        "Which region in the attached CSV had the highest q3 value?",
+        "Reply with the region name only.",
+        content_document_file(sales),
+    )
+    assert "midwest" in str(response).lower()
+
+
+def assert_document_local_docx(chat_fun: ChatFun):
+    """A binary .docx, which only the OpenAI providers claim to accept."""
+    chat = chat_fun()
+    memo = Path(__file__).parent / "offsite_memo.docx"
+    response = chat.chat(
+        "In which city will the offsite described in this document be held?",
+        "Reply with the city name only.",
+        content_document_file(memo),
+    )
+    assert "reykjavik" in str(response).lower()
+
+
+def assert_pdf_remote(chat_fun: ChatFun):
+    """A URL-only `ContentPDF`, whose bytes this process may never touch.
+
+    Anthropic and the Responses API are handed the URL and fetch it themselves;
+    the others download it while building the request. Either way the model has
+    to end up with the document.
+    """
+    chat = chat_fun()
+    response = chat.chat(
+        "What's the title of this document?",
+        content_pdf_url(
+            "https://raw.githubusercontent.com/posit-dev/chatlas/main/tests/apples.pdf"
+        ),
+    )
+    assert "apples are tasty" in str(response).lower()
+
+
 def assert_list_models(chat_fun: ChatFun):
     chat = chat_fun()
     models = chat.list_models()
@@ -386,7 +493,19 @@ def assert_list_models(chat_fun: ChatFun):
 # ---------------------------------------------------------------------------
 
 
-def assert_tool_web_fetch(chat_fun: ChatFun, tool, stream: bool = True):
+def assert_citations_grounded(chat: Chat) -> None:
+    """Every non-None grounded_span must be a substring of the answer text."""
+    turn = chat.get_last_turn()
+    assert turn is not None
+    answer = "".join(c.text for c in turn.contents if isinstance(c, ContentText))
+    for c in turn.contents:
+        if isinstance(c, ContentCitation) and c.grounded_span is not None:
+            assert c.grounded_span in answer, (
+                f"grounded_span {c.grounded_span!r} not found in answer"
+            )
+
+
+def assert_tool_web_fetch(chat_fun: ChatFun, tool, stream: bool = True) -> Chat:
     """Test web fetch tool functionality."""
     chat = chat_fun()
     chat.register_tool(tool)
@@ -397,9 +516,12 @@ def assert_tool_web_fetch(chat_fun: ChatFun, tool, stream: bool = True):
 
     response = chat.chat("Who directed it?", stream=stream)
     assert "George Lucas" in str(response)
+    return chat
 
 
-def assert_tool_web_search(chat_fun: ChatFun, tool, hint: str = "", stream: bool = True):
+def assert_tool_web_search(
+    chat_fun: ChatFun, tool, hint: str = "", stream: bool = True
+) -> Chat:
     """Test web search tool functionality."""
     chat = chat_fun()
     chat.register_tool(tool)
@@ -415,6 +537,8 @@ def assert_tool_web_search(chat_fun: ChatFun, tool, hint: str = "", stream: bool
 
     response = chat.chat("What month was that?", stream=stream)
     assert "May" in str(response)
+    assert_citations_grounded(chat)
+    return chat
 
 
 retry_api_call = retry(
@@ -480,6 +604,10 @@ def make_vcr_config(match_on: list[str] = VCR_MATCH_ON_DEFAULT) -> dict:
         VCR configuration dictionary suitable for pytest-recording.
     """
     return {
+        # MCP tests spin up local subprocess servers; their traffic isn't a
+        # real API we need to record/replay, and routing it through VCR ties
+        # our cassettes to vcrpy's internal httpx-transport path formatting.
+        "ignore_localhost": True,
         "filter_headers": [
             "authorization",
             "x-api-key",
@@ -494,6 +622,8 @@ def make_vcr_config(match_on: list[str] = VCR_MATCH_ON_DEFAULT) -> dict:
             "x-stainless-runtime-version",
             "x-stainless-retry-count",
             "user-agent",
+            "cookie",
+            "posit-connect-user-session-token",
             # AWS Bedrock headers
             "x-amz-sso_bearer_token",
             "X-Amz-Security-Token",
@@ -511,6 +641,22 @@ def make_vcr_config(match_on: list[str] = VCR_MATCH_ON_DEFAULT) -> dict:
 def vcr_config():
     """Global VCR configuration for pytest-recording."""
     return make_vcr_config()
+
+
+def _gemini_path(r1, r2) -> bool:
+    # google-genai 3.0 defaults the Gemini Developer API to /v1/ where 2.x
+    # used /v1beta/, and CI's Python 3.10 leg still resolves 2.x. Treat the
+    # version segment as equivalent so cassettes replay on both SDK majors.
+    return _normalize_gemini_path(r1.path) == _normalize_gemini_path(r2.path)
+
+
+def _normalize_gemini_path(path: str) -> str:
+    return re.sub(r"/v1beta(/|$)", r"/v1\1", path)
+
+
+@pytest.hookimpl
+def pytest_recording_configure(vcr):
+    vcr.register_matcher("path", _gemini_path)
 
 
 @pytest.fixture(scope="module")

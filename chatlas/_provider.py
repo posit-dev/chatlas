@@ -1,21 +1,26 @@
 from __future__ import annotations
 
+import os
 from abc import ABC, abstractmethod
 from datetime import date
 from typing import (
+    IO,
     Any,
     AsyncIterable,
+    ClassVar,
     Generic,
     Iterable,
     Literal,
     Optional,
+    Sequence,
     TypeVar,
     overload,
 )
 
 from pydantic import BaseModel
 
-from ._content import Content, ContentText, ContentThinking
+from ._content import Content, ContentUploaded
+from ._files import FileMetadata
 from ._tools import Tool, ToolBuiltIn
 from ._turn import AssistantTurn, Turn
 from ._typing_extensions import NotRequired, TypedDict
@@ -130,9 +135,49 @@ class Provider(
     directly.
     """
 
+    supported_builtin_tools: ClassVar[tuple[type[ToolBuiltIn], ...]] = ()
+    """
+    The provider-agnostic built-in tool classes (e.g. `ToolWebSearch`) that this
+    provider knows how to translate into its API's server-side tool format.
+
+    Those classes construct with an empty `definition` and rely on the provider
+    to fill it in, so any that aren't listed here would otherwise reach the API
+    as an empty tool spec. `check_builtin_tool_support()` rejects them instead.
+    """
+
+    unsupported_builtin_tool_hint: ClassVar[str] = ""
+    """
+    Provider-specific context added to the error raised by
+    `check_builtin_tool_support()`, e.g. explaining why the API can't run
+    server-side tools, or naming a `Chat` constructor that can.
+    """
+
     def __init__(self, *, name: str, model: str):
         self._name = name
         self._model = model
+
+    def check_builtin_tool_support(self, tool: ToolBuiltIn) -> None:
+        """
+        Raise if this provider can't translate `tool` into its API's format.
+
+        Called when a built-in tool is registered with a
+        [](`~chatlas.Chat`), so that unsupported tools fail immediately rather
+        than being silently dropped (or rejected by a cryptic API error) on the
+        first request.
+        """
+        # A bare ToolBuiltIn holds raw provider-specific JSON supplied by the
+        # caller, so there's nothing for chatlas to translate -- or to vouch for.
+        if type(tool) is ToolBuiltIn or isinstance(tool, self.supported_builtin_tools):
+            return
+
+        hint = self.unsupported_builtin_tool_hint
+        raise ValueError(
+            f"The `{tool.name}` built-in tool is not supported by {self.name}."
+            + (f" {hint}" if hint else "")
+            + " Consider registering a custom tool, or an MCP server (see"
+            " `Chat.register_mcp_tools_stdio_async()`), with equivalent"
+            " functionality instead."
+        )
 
     @property
     def name(self):
@@ -147,6 +192,52 @@ class Provider(
         Get the model used by the provider
         """
         return self._model
+
+    @model.setter
+    def model(self, value: str):
+        self._model = value
+
+    def set_model(self, value: str) -> "Provider[Any, Any, Any, Any]":
+        """
+        Set the model used by the provider.
+
+        The default implementation just updates the model name and returns
+        the provider unchanged. Providers that dispatch to a different API
+        flavor based on the model name (e.g., Posit AI) override this to
+        return a different provider instance when the new model belongs to
+        another flavor.
+
+        Returns
+        -------
+        Provider
+            The provider to use for subsequent requests (possibly `self`).
+        """
+        self._model = value
+        return self
+
+    def close(self) -> None:
+        """
+        Release resources held by this provider (e.g., HTTP connection pools,
+        database sessions).
+
+        This is best-effort and only closes synchronous resources; use
+        `close_async()` to also release asynchronous resources. Providers only
+        close resources they created themselves -- clients or connections
+        supplied by the caller are left open. Implementations must be safe to
+        call multiple times.
+
+        The default implementation does nothing.
+        """
+        pass
+
+    async def close_async(self) -> None:
+        """
+        Asynchronous variant of `close()`.
+
+        Releases both synchronous and asynchronous resources held by this
+        provider. The default implementation calls `close()`.
+        """
+        self.close()
 
     @abstractmethod
     def list_models(self) -> list[ModelInfo]:
@@ -226,17 +317,29 @@ class Provider(
     ) -> AsyncIterable[ChatCompletionChunkT] | ChatCompletionT: ...
 
     @abstractmethod
-    def stream_content(self, chunk: ChatCompletionChunkT) -> Optional["Content"]: ...
+    def stream_content(
+        self,
+        chunk: ChatCompletionChunkT,
+        completion: Optional[ChatCompletionDictT],
+        turns: Sequence[Turn] = (),
+    ) -> "Sequence[Content]":
+        """
+        Content to yield for `chunk`.
 
-    def stream_text(self, chunk: ChatCompletionChunkT) -> Optional[str]:
-        content = self.stream_content(chunk)
-        if content is None:
-            return None
-        if isinstance(content, ContentThinking):
-            return content.thinking
-        if isinstance(content, ContentText):
-            return content.text
-        return str(content)
+        `completion` is the result of merging every chunk up to and including
+        `chunk` (i.e. `stream_merge_chunks` runs first). Providers needing
+        cross-chunk state read it from there rather than storing it on `self`: a
+        single provider instance is shared across forked chats
+        (`Chat.__deepcopy__` keeps `provider` by reference), so several streams
+        can be in flight at once.
+
+        `turns` is the full request history (prior turns plus the newest user
+        turn) that produced this stream, for providers that need to resolve
+        content referencing something outside `completion` itself (e.g.
+        Anthropic's `document_index` citations, which can reference a document
+        from an earlier turn). Defaults to `()` for callers that don't have it.
+        """
+        ...
 
     @abstractmethod
     def stream_merge_chunks(
@@ -250,6 +353,7 @@ class Provider(
         self,
         completion: ChatCompletionDictT,
         has_data_model: bool,
+        turns: Sequence[Turn] = (),
     ) -> AssistantTurn[ChatCompletionT]: ...
 
     @abstractmethod
@@ -257,6 +361,7 @@ class Provider(
         self,
         completion: ChatCompletionT,
         has_data_model: bool,
+        turns: Sequence[Turn] = (),
     ) -> AssistantTurn[ChatCompletionT]: ...
 
     @abstractmethod
@@ -298,7 +403,8 @@ class Provider(
     @abstractmethod
     def token_count(
         self,
-        *args: Content | str,
+        turns: list[Turn],
+        *,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int: ...
@@ -306,7 +412,8 @@ class Provider(
     @abstractmethod
     async def token_count_async(
         self,
-        *args: Content | str,
+        turns: list[Turn],
+        *,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int: ...
@@ -395,3 +502,79 @@ class Provider(
             Turn object or None if the result was an error
         """
         raise NotImplementedError("This provider does not support batch processing")
+
+    def file_upload(
+        self,
+        file: "str | os.PathLike[str] | IO[bytes]",
+        *,
+        mime_type: Optional[str] = None,
+    ) -> "ContentUploaded":
+        raise self._no_file_support()
+
+    async def file_upload_async(
+        self,
+        file: "str | os.PathLike[str] | IO[bytes]",
+        *,
+        mime_type: Optional[str] = None,
+    ) -> "ContentUploaded":
+        raise self._no_file_support()
+
+    def file_list(self) -> "list[FileMetadata]":
+        raise self._no_file_support()
+
+    async def file_list_async(self) -> "list[FileMetadata]":
+        raise self._no_file_support()
+
+    def file_get(self, id: str) -> "FileMetadata":  # noqa: A002
+        raise self._no_file_support()
+
+    async def file_get_async(self, id: str) -> "FileMetadata":  # noqa: A002
+        raise self._no_file_support()
+
+    def file_download(
+        self,
+        id: str,  # noqa: A002
+        path: "str | os.PathLike[str] | None" = None,
+    ) -> bytes:
+        raise self._no_file_support()
+
+    async def file_download_async(
+        self,
+        id: str,  # noqa: A002
+        path: "str | os.PathLike[str] | None" = None,
+    ) -> bytes:
+        raise self._no_file_support()
+
+    def file_delete(self, id: str) -> None:  # noqa: A002
+        raise self._no_file_support()
+
+    async def file_delete_async(self, id: str) -> None:  # noqa: A002
+        raise self._no_file_support()
+
+    def _no_file_support(self) -> NotImplementedError:
+        return NotImplementedError(
+            f"Provider '{self.name}' does not support file management. "
+            "Supported providers: ChatOpenAI, ChatAnthropic, ChatGoogle."
+        )
+
+
+ProviderClassT = TypeVar("ProviderClassT", bound=type[Provider[Any, Any, Any, Any]])
+
+
+def no_file_management(cls: ProviderClassT) -> ProviderClassT:
+    """
+    Opt a provider class out of the file management it inherits.
+
+    Some providers subclass a parent for its chat behavior while the underlying
+    service has no Files API (e.g. `OpenAIAzureProvider` subclasses
+    `OpenAIProvider`). Decorating such a subclass restores the `Provider` base
+    methods, which raise `NotImplementedError`.
+
+    Every `file_*` method is opted out, so adding one to `Provider` later can't
+    leave these subclasses silently inheriting an implementation their client
+    can't serve.
+    """
+    for name, member in vars(Provider).items():
+        if name.startswith("file_"):
+            setattr(cls, name, member)
+    return cls

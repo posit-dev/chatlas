@@ -1,5 +1,16 @@
 project:
   type: website
+  render:
+    - "*.qmd"
+    - "CHANGELOG.md"
+    - "get-started/*.qmd"
+    - "misc/*.qmd"
+    - "structured-data/*.qmd"
+    - "tool-calling/*.qmd"
+    - "dev/*.qmd"
+    - "reference/*.qmd"
+    - "scale.qmd"
+    - "why-chatlas.qmd"
   resources:
     - objects.txt
     - images/
@@ -30,7 +41,14 @@ website:
   title: chatlas
   page-navigation: true
   site-url: https://posit-dev.github.io/chatlas/
+  plausible-analytics: |
+    <script async src="https://plausible.io/js/pa-pN3x5-t50CqjdU3JPOYbw.js"></script>
+    <script>
+      window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
+      plausible.init()
+    </script>
   description: Your friendly guide to building LLM chat apps in Python with less effort and more clarity.
+  llms-txt: true
 
   bread-crumbs: true
   open-graph: true
@@ -76,10 +94,12 @@ website:
             - get-started/tools.qmd
             - get-started/stream.qmd
             - get-started/structured-data.qmd
+            - get-started/reasoning.qmd
             - get-started/async.qmd
             - get-started/chatbots.qmd
             - get-started/parameters.qmd
             - get-started/debug.qmd
+            - get-started/scale.qmd
             - get-started/monitor.qmd
 
         - section: "Tool calling"
@@ -103,10 +123,12 @@ website:
             - misc/evals.qmd
 
 
+execute:
+  freeze: auto
+
 format:
   html:
     include-in-header:
-      - "include-in-header.html"
       - text: |
           <script src="https://cdn.jsdelivr.net/gh/posit-dev/supported-by-posit/js/badge.min.js" data-light-bg="#404041" data-light-fg="#ffffff" data-dark-bg="#ffffff" data-dark-fg="#404041"></script>
     theme:
@@ -125,26 +147,30 @@ quartodoc:
         - ChatAnthropic
         - ChatAuto
         - ChatAzureOpenAI
+        - ChatBedrock
         - ChatBedrockAnthropic
         - ChatCloudflare
         - ChatDatabricks
         - ChatDeepSeek
-        - ChatGithub
         - ChatGoogle
         - ChatGroq
         - ChatHuggingFace
+        - ChatLMStudio
         - ChatMistral
         - ChatOllama
         - ChatOpenAI
+        - ChatOpenAICompletions
         - ChatOpenRouter
         - ChatPerplexity
         - ChatPortkey
+        - ChatPosit
         - ChatSnowflake
         - ChatVertex
     - title: The chat object
       desc: Methods and attributes available on a chat instance
       contents:
         - Chat
+        - FileManager
     - title: Image input
       desc: Submit image input to the chat
       contents:
@@ -156,6 +182,11 @@ quartodoc:
       contents:
         - content_pdf_file
         - content_pdf_url
+    - title: Document input
+      desc: Submit plain text, Markdown, CSV, code, and other non-PDF document input to the chat
+      contents:
+        - content_document_file
+        - content_document_url
     - title: Tool calling
       desc: Add context to python function before registering it as a tool.
       contents:
@@ -197,26 +228,36 @@ quartodoc:
     - title: User-facing types
       contents:
         - types.Content
+        - types.ContentCitation
         - types.ContentImage
         - types.ContentImageInline
         - types.ContentImageRemote
         - types.ContentJson
+        - types.ContentPDF
+        - types.ContentDocument
         - types.ContentText
+        - types.ContentThinking
+        - types.ContentThinkingDelta
         - types.ContentToolRequest
         - types.ContentToolResult
         - types.ContentToolRequestSearch
         - types.ContentToolResponseSearch
         - types.ContentToolRequestFetch
         - types.ContentToolResponseFetch
+        - types.ContentUploaded
         - types.ChatResponse
         - types.ChatResponseAsync
+        - types.FileMetadata
         - types.ImageContentTypes
         - types.MISSING_TYPE
         - types.MISSING
+        - types.Source
         - types.SubmitInputArgsT
+        - types.SupportsContent
         - types.TokenUsage
         - types.ToolAnnotations
         - types.ToolInfo
+        - types.WebSource
 
 
 

@@ -1,23 +1,56 @@
 import re
 import tempfile
+import warnings
 
 import pytest
 from chatlas import (
     AssistantTurn,
+    ChatAnthropic,
     ChatOpenAI,
+    ChatOpenAICompletions,
     ContentToolRequest,
     ContentToolResult,
     ToolRejectError,
     Turn,
     UserTurn,
 )
-from chatlas._chat import ToolFailureWarning
+from chatlas._chat import ToolFailureWarning, finalize_assistant_turn
+from chatlas.types import ContentImageInline, ContentText
 from pydantic import BaseModel
+
+
+def rich_tool_history() -> tuple[list[Turn], ContentToolResult]:
+    request = ContentToolRequest(id="plot-1", name="plot", arguments={})
+    image = ContentImageInline(data="aGVsbG8=", image_content_type="image/png")
+    result = ContentToolResult(
+        value=[ContentText(text="Chart displayed."), image],
+        model_format="as_is",
+        request=request,
+    )
+    return (
+        [
+            UserTurn("plot the data"),
+            AssistantTurn([request]),
+            UserTurn([result]),
+            AssistantTurn("The chart is ready."),
+        ],
+        result,
+    )
+
+
+def assert_rich_tool_result_expanded(turns: list[Turn]) -> None:
+    result_turn = turns[2]
+    assert isinstance(result_turn, UserTurn)
+    assert any(isinstance(x, ContentImageInline) for x in result_turn.contents)
+    assert any(
+        isinstance(x, ContentText) and x.text == '<tool-contents call-id="plot-1">'
+        for x in result_turn.contents
+    )
 
 
 @pytest.mark.vcr
 def test_simple_batch_chat():
-    chat = ChatOpenAI()
+    chat = ChatOpenAI(model="gpt-5.4")
     response = chat.chat("What's 1 + 1. Just give me the answer, no punctuation")
     assert str(response) == "2"
 
@@ -25,7 +58,7 @@ def test_simple_batch_chat():
 @pytest.mark.vcr
 @pytest.mark.asyncio
 async def test_simple_async_batch_chat():
-    chat = ChatOpenAI()
+    chat = ChatOpenAI(model="gpt-5.4")
     response = await chat.chat_async(
         "What's 1 + 1. Just give me the answer, no punctuation",
     )
@@ -34,7 +67,7 @@ async def test_simple_async_batch_chat():
 
 @pytest.mark.vcr
 def test_simple_streaming_chat():
-    chat = ChatOpenAI()
+    chat = ChatOpenAI(model="gpt-5.4")
     res = chat.stream(
         """
         What are the canonical colors of the ROYGBIV rainbow?
@@ -55,7 +88,7 @@ def test_simple_streaming_chat():
 @pytest.mark.vcr
 @pytest.mark.asyncio
 async def test_simple_streaming_chat_async():
-    chat = ChatOpenAI()
+    chat = ChatOpenAI(model="gpt-5.4")
     res = await chat.stream_async(
         """
         What are the canonical colors of the ROYGBIV rainbow?
@@ -72,8 +105,20 @@ async def test_simple_streaming_chat_async():
     assert re.match(rainbow_re, turn.text.lower())
 
 
+def test_model_property_get_and_set():
+    chat = ChatOpenAI(model="gpt-4o")
+    assert chat.model == "gpt-4o"
+    assert chat.provider.model == "gpt-4o"
+
+    # The model name is intentionally not validated.
+    chat.model = "some-unvalidated-model"
+    assert chat.model == "some-unvalidated-model"
+    assert chat.provider.model == "some-unvalidated-model"
+
+
 def test_basic_repr(snapshot):
     chat = ChatOpenAI(
+        model="gpt-5.4",
         system_prompt="You're a helpful assistant that returns very minimal output",
     )
     chat.set_turns(
@@ -87,6 +132,7 @@ def test_basic_repr(snapshot):
 
 def test_basic_str(snapshot):
     chat = ChatOpenAI(
+        model="gpt-5.4",
         system_prompt="You're a helpful assistant that returns very minimal output",
     )
     chat.set_turns(
@@ -115,9 +161,42 @@ def test_basic_export(snapshot):
             assert snapshot == f.read()
 
 
+def test_export_writes_utf8(monkeypatch):
+    # `Chat.export()` must write the transcript as UTF-8 regardless of the
+    # platform's default locale encoding, otherwise non-ASCII turn content
+    # raises UnicodeEncodeError instead of exporting successfully.
+    text = "Wie heißt die Hauptstadt? 中文测试 café"
+    chat = ChatOpenAI(
+        system_prompt="You're a helpful assistant that returns very minimal output",
+    )
+    chat.set_turns(
+        [
+            UserTurn(text),
+            AssistantTurn(text, tokens=(15, 5, 0)),
+        ]
+    )
+
+    real_open = open
+
+    def open_using_locale_default(file, mode="r", *args, encoding=None, **kwargs):
+        # Simulate a non-UTF-8 preferred locale encoding by falling back to
+        # latin-1 whenever the caller doesn't pass an explicit encoding.
+        if "b" not in mode and encoding is None:
+            encoding = "latin-1"
+        return real_open(file, mode, *args, encoding=encoding, **kwargs)
+
+    monkeypatch.setattr("chatlas._chat.open", open_using_locale_default, raising=False)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmpfile = tmpdir + "/chat.md"
+        chat.export(tmpfile)
+        with open(tmpfile, "r", encoding="utf-8") as f:
+            assert text in f.read()
+
+
 @pytest.mark.vcr
 def test_chat_structured():
-    chat = ChatOpenAI()
+    chat = ChatOpenAI(model="gpt-5.4")
 
     class Person(BaseModel):
         name: str
@@ -130,7 +209,7 @@ def test_chat_structured():
 @pytest.mark.vcr
 @pytest.mark.asyncio
 async def test_chat_structured_async():
-    chat = ChatOpenAI()
+    chat = ChatOpenAI(model="gpt-5.4")
 
     class Person(BaseModel):
         name: str
@@ -146,7 +225,7 @@ async def test_chat_structured_async():
 def test_stream_with_data_model():
     from chatlas._content import ContentJson
 
-    chat = ChatOpenAI()
+    chat = ChatOpenAI(model="gpt-5.4")
 
     class Person(BaseModel):
         name: str
@@ -170,7 +249,7 @@ def test_stream_with_data_model():
 async def test_stream_async_with_data_model():
     from chatlas._content import ContentJson
 
-    chat = ChatOpenAI()
+    chat = ChatOpenAI(model="gpt-5.4")
 
     class Person(BaseModel):
         name: str
@@ -196,7 +275,7 @@ async def test_stream_async_with_data_model():
 
 @pytest.mark.vcr
 def test_last_turn_retrieval():
-    chat = ChatOpenAI()
+    chat = ChatOpenAI(model="gpt-5.4")
     assert chat.get_last_turn(role="user") is None
     assert chat.get_last_turn(role="assistant") is None
 
@@ -246,7 +325,7 @@ def test_modify_system_prompt():
 
 @pytest.mark.vcr
 def test_json_serialize():
-    chat = ChatOpenAI()
+    chat = ChatOpenAI(model="gpt-5.4")
     chat.chat("Tell me a short joke", echo="none")
     turns = chat.get_turns()
     turns_json = [x.model_dump_json() for x in turns]
@@ -275,12 +354,77 @@ def test_json_serialize():
     assert turns_for_comparison == turns_restored
 
 
+def test_chat_normalizes_rich_tool_results_only_for_provider(monkeypatch):
+    history, result = rich_tool_history()
+    chat = ChatAnthropic(model="claude-sonnet-4-5", api_key="dummy")
+    chat.set_turns(history)
+    provider_turns: list[Turn] | None = None
+
+    def chat_perform_mock(*, turns: list[Turn], **_kwargs: object) -> object:
+        nonlocal provider_turns
+        provider_turns = turns
+        return object()
+
+    def value_turn_mock(
+        _completion: object, has_data_model: bool, turns: list[Turn]
+    ) -> AssistantTurn:
+        assert has_data_model is False
+        assert turns is provider_turns
+        return AssistantTurn("done")
+
+    monkeypatch.setattr(chat.provider, "chat_perform", chat_perform_mock)
+    monkeypatch.setattr(chat.provider, "value_turn", value_turn_mock)
+
+    chat.chat("What does it show?", stream=False, echo="none")
+
+    assert provider_turns is not None
+    assert_rich_tool_result_expanded(provider_turns)
+
+    stored_result_turn = chat.get_turns()[2]
+    assert isinstance(stored_result_turn, UserTurn)
+    assert stored_result_turn.contents == [result]
+
+
+@pytest.mark.asyncio
+async def test_chat_async_normalizes_rich_tool_results_only_for_provider(monkeypatch):
+    history, result = rich_tool_history()
+    chat = ChatAnthropic(model="claude-sonnet-4-5", api_key="dummy")
+    chat.set_turns(history)
+    provider_turns: list[Turn] | None = None
+
+    async def chat_perform_async_mock(
+        *, turns: list[Turn], **_kwargs: object
+    ) -> object:
+        nonlocal provider_turns
+        provider_turns = turns
+        return object()
+
+    def value_turn_mock(
+        _completion: object, has_data_model: bool, turns: list[Turn]
+    ) -> AssistantTurn:
+        assert has_data_model is False
+        assert turns is provider_turns
+        return AssistantTurn("done")
+
+    monkeypatch.setattr(chat.provider, "chat_perform_async", chat_perform_async_mock)
+    monkeypatch.setattr(chat.provider, "value_turn", value_turn_mock)
+
+    await chat.chat_async("What does it show?", stream=False, echo="none")
+
+    assert provider_turns is not None
+    assert_rich_tool_result_expanded(provider_turns)
+
+    stored_result_turn = chat.get_turns()[2]
+    assert isinstance(stored_result_turn, UserTurn)
+    assert stored_result_turn.contents == [result]
+
+
 # Chat can be deepcopied/forked
 @pytest.mark.vcr
 def test_deepcopy_chat():
     import copy
 
-    chat = ChatOpenAI()
+    chat = ChatOpenAI(model="gpt-5.4")
     chat.chat("Hi", echo="none")
     chat_fork = copy.deepcopy(chat)
 
@@ -295,7 +439,7 @@ def test_deepcopy_chat():
 
 @pytest.mark.vcr
 def test_chat_callbacks():
-    chat = ChatOpenAI()
+    chat = ChatOpenAI(model="gpt-5.4")
 
     def test_tool(user: str) -> str:
         "Find out a user's favorite color"
@@ -331,7 +475,7 @@ def test_chat_callbacks():
 @pytest.mark.vcr
 @pytest.mark.filterwarnings("ignore", category=ToolFailureWarning)
 def test_chat_tool_request_reject():
-    chat = ChatOpenAI()
+    chat = ChatOpenAI(model="gpt-4.1")
 
     def test_tool(user: str) -> str:
         "Find out a user's favorite color"
@@ -357,7 +501,7 @@ def test_chat_tool_request_reject():
 @pytest.mark.vcr
 @pytest.mark.filterwarnings("ignore", category=ToolFailureWarning)
 def test_chat_tool_request_reject2(capsys):
-    chat = ChatOpenAI()
+    chat = ChatOpenAI(model="gpt-4.1")
 
     def test_tool(user: str) -> str:
         "Find out a user's favorite color"
@@ -606,3 +750,230 @@ def test_json_serialize_with_tool_failure():
     assert restored_result.error is not None
     # After serialization, the Exception becomes a string representation
     assert "Something went wrong" in str(restored_result.error)
+
+
+@pytest.mark.vcr
+def test_partial_turn_preserved_on_close():
+    """Closing a streaming generator mid-response preserves the partial turn."""
+    chat = ChatOpenAI(model="gpt-5.4")
+    gen = chat.stream(
+        """
+        What are the canonical colors of the ROYGBIV rainbow?
+        Put each colour on its own line. Don't use punctuation.
+    """
+    )
+    # Consume a few chunks then close
+    chunks = []
+    for chunk in gen:
+        chunks.append(chunk)
+        if len(chunks) >= 3:
+            break
+    gen.close()
+
+    turns = chat.get_turns()
+    assert len(turns) == 2  # user + partial assistant
+    assistant_turn = turns[1]
+    assert isinstance(assistant_turn, AssistantTurn)
+    assert assistant_turn.is_partial
+    assert assistant_turn.partial_reason == "interrupted"
+    assert len(assistant_turn.text) > 0
+
+
+@pytest.mark.vcr
+@pytest.mark.asyncio
+async def test_partial_turn_preserved_on_close_async():
+    """Closing an async streaming generator mid-response preserves the partial turn."""
+    chat = ChatOpenAI(model="gpt-5.4")
+    gen = await chat.stream_async(
+        """
+        What are the canonical colors of the ROYGBIV rainbow?
+        Put each colour on its own line. Don't use punctuation.
+    """
+    )
+    # Consume a few chunks then close
+    chunks = []
+    async for chunk in gen:
+        chunks.append(chunk)
+        if len(chunks) >= 3:
+            break
+    await gen.aclose()
+
+    turns = chat.get_turns()
+    assert len(turns) == 2  # user + partial assistant
+    assistant_turn = turns[1]
+    assert isinstance(assistant_turn, AssistantTurn)
+    assert assistant_turn.is_partial
+    assert assistant_turn.partial_reason == "interrupted"
+    assert len(assistant_turn.text) > 0
+
+
+def test_partial_turn_display(snapshot):
+    chat = ChatOpenAI(model="gpt-5.4")
+    chat.set_turns(
+        [
+            UserTurn("hello"),
+            AssistantTurn("response", tokens=(10, 5, 0), cost=0.001),
+            UserTurn("more"),
+            AssistantTurn("partial response", partial_reason="interrupted"),
+        ]
+    )
+    assert snapshot == repr(chat)
+
+
+def test_partial_turns_excluded_from_cost():
+    chat = ChatOpenAI()
+    chat.set_turns(
+        [
+            UserTurn("hello"),
+            AssistantTurn("response", tokens=(10, 5, 0), cost=0.001),
+            UserTurn("more"),
+            AssistantTurn("partial", partial_reason="interrupted"),
+        ]
+    )
+    # Cost should only include the complete turn
+    cost = chat.get_cost()
+    assert cost == 0.001
+
+    # get_tokens should skip partial
+    tokens = chat.get_tokens()
+    assert len(tokens) == 2  # user + assistant from the complete turn only
+
+
+def test_partial_turns_excluded_from_tokens_mid_conversation():
+    """Partial turns in the middle of history (not just trailing) are excluded."""
+    chat = ChatOpenAI()
+    chat.set_turns(
+        [
+            UserTurn("hello"),
+            AssistantTurn("partial", partial_reason="interrupted"),
+            UserTurn("retry"),
+            AssistantTurn("response", tokens=(10, 5, 0), cost=0.001),
+        ]
+    )
+    # Cost should only include the complete turn
+    cost = chat.get_cost()
+    assert cost == 0.001
+
+    # get_tokens should skip the partial pair entirely
+    tokens = chat.get_tokens()
+    assert len(tokens) == 2  # user + assistant from the complete turn only
+
+
+def test_content_add():
+    from chatlas._content import ContentText, ContentThinking, ContentThinkingDelta
+
+    # ContentText addition
+    a = ContentText.model_construct(text="a")
+    b = ContentText.model_construct(text="b")
+    result = a + b
+    assert isinstance(result, ContentText)
+    assert result.text == "ab"
+
+    # ContentThinking addition (keeps latest extra)
+    t1 = ContentThinking(thinking="a", extra={"k": 1})
+    t2 = ContentThinking(thinking="b", extra={"k": 2})
+    result = t1 + t2
+    assert isinstance(result, ContentThinking)
+    assert result.thinking == "ab"
+    assert result.extra == {"k": 2}
+
+    # ContentThinkingDelta addition (keeps first phase)
+    d1 = ContentThinkingDelta(thinking="x", phase="start")
+    d2 = ContentThinkingDelta(thinking="y", phase="body")
+    result = d1 + d2
+    assert isinstance(result, ContentThinkingDelta)
+    assert result.thinking == "xy"
+    assert result.phase == "start"
+
+    # Mismatched types return NotImplemented
+    assert a.__add__(t1) is NotImplemented
+
+
+def test_token_count_complete_includes_history_and_system():
+    chat = ChatOpenAICompletions(
+        model="gpt-4o", system_prompt="You are a terse assistant."
+    )
+    new_only = chat.token_count("hello there", include="new")
+
+    chat.set_turns(
+        [
+            UserTurn("a much earlier and quite lengthy question"),
+            AssistantTurn("an earlier answer", tokens=(5, 5, 0)),
+        ]
+    )
+    complete = chat.token_count("hello there", include="complete")
+
+    assert new_only > 0
+    assert complete > new_only
+
+
+def test_token_count_normalizes_rich_tool_results_for_provider(monkeypatch):
+    history, result = rich_tool_history()
+    chat = ChatAnthropic(model="claude-sonnet-4-5", api_key="dummy")
+    chat.set_turns(history)
+    provider_turns: list[Turn] | None = None
+
+    def token_count_mock(turns: list[Turn], **_kwargs: object) -> int:
+        nonlocal provider_turns
+        provider_turns = turns
+        return 1
+
+    monkeypatch.setattr(chat.provider, "token_count", token_count_mock)
+
+    assert chat.token_count("What does it show?", include="complete") == 1
+    assert provider_turns is not None
+    assert_rich_tool_result_expanded(provider_turns)
+    assert chat.get_turns()[2].contents == [result]
+
+
+@pytest.mark.asyncio
+async def test_token_count_async_normalizes_rich_tool_results_for_provider(
+    monkeypatch,
+):
+    history, result = rich_tool_history()
+    chat = ChatAnthropic(model="claude-sonnet-4-5", api_key="dummy")
+    chat.set_turns(history)
+    provider_turns: list[Turn] | None = None
+
+    async def token_count_async_mock(turns: list[Turn], **_kwargs: object) -> int:
+        nonlocal provider_turns
+        provider_turns = turns
+        return 1
+
+    monkeypatch.setattr(chat.provider, "token_count_async", token_count_async_mock)
+
+    assert await chat.token_count_async("What does it show?", include="complete") == 1
+    assert provider_turns is not None
+    assert_rich_tool_result_expanded(provider_turns)
+    assert chat.get_turns()[2].contents == [result]
+
+
+def test_token_count_invalid_include_raises():
+    chat = ChatOpenAICompletions(model="gpt-4o")
+
+    with pytest.raises(
+        ValueError,
+        match=re.escape(
+            "Expected `include` to be one of 'new' or 'complete', not 'bad_option'"
+        ),
+    ):
+        chat.token_count("hello", include="bad_option")  # type: ignore
+
+
+def test_truncated_plain_chat_warns():
+    # Structured extraction errors on a truncated response; plain chat keeps the
+    # partial text but shouldn't hand it back silently (gh-315).
+    chat = ChatOpenAI()
+    turn = AssistantTurn("partial ans", finish_reason="max_tokens")
+
+    with pytest.warns(UserWarning, match="max_tokens"):
+        finalize_assistant_turn(chat.provider, turn)
+
+
+def test_complete_plain_chat_does_not_warn():
+    chat = ChatOpenAI()
+    turn = AssistantTurn("full answer", finish_reason="success")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        finalize_assistant_turn(chat.provider, turn)

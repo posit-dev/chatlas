@@ -113,6 +113,23 @@ def test_set_model_params_anthropic_unsupported():
         chat.set_model_params(frequency_penalty=0.1)
 
 
+def test_translate_model_params_openai_drops_top_k():
+    """OpenAI has no top_k sampling param; it must not map to top_logprobs (#412)."""
+    # Local import: this module aliases ChatOpenAICompletions as ChatOpenAI,
+    # but the incorrect mapping lived in OpenAIProvider (the Responses API)
+    from chatlas import ChatOpenAI as ChatOpenAIResponses
+
+    chat = ChatOpenAIResponses()
+    provider = chat.provider
+
+    assert "top_k" not in provider.supported_model_params()
+
+    result = provider.translate_model_params({"top_k": 50})  # type: ignore
+
+    assert "top_logprobs" not in result
+    assert "top_k" not in result
+
+
 def test_translate_model_params_openai():
     """Test OpenAI provider's translate_model_params method."""
     chat = ChatOpenAI()
@@ -152,12 +169,15 @@ def test_translate_model_params_anthropic():
         "stop_sequences": ["STOP"],
     }
 
-    result = provider.translate_model_params(params)
+    with pytest.warns(
+        DeprecationWarning,
+        match="return a 400 error when they are set to a non-default value",
+    ):
+        result = provider.translate_model_params(params)
 
     expected = {
-        "temperature": 0.7,
-        "top_p": 0.95,
-        "top_k": 50,
+        # anthropic>=1.0 dropped sampling parameters; forwarded via extra_body
+        "extra_body": {"temperature": 0.7, "top_p": 0.95, "top_k": 50},
         "max_tokens": 200,
         "stop_sequences": ["STOP"],
     }
@@ -500,10 +520,16 @@ def test_anthropic_model_params_integration():
     )
 
     # Test that provider.translate_model_params converts them correctly
-    provider_args = chat.provider.translate_model_params(chat._standard_model_params)
+    with pytest.warns(
+        DeprecationWarning,
+        match="return a 400 error when they are set to a non-default value",
+    ):
+        provider_args = chat.provider.translate_model_params(
+            chat._standard_model_params
+        )
 
-    assert provider_args["temperature"] == 0.4
-    assert provider_args["top_k"] == 20
+    # anthropic>=1.0 dropped sampling parameters; forwarded via extra_body
+    assert provider_args["extra_body"] == {"temperature": 0.4, "top_k": 20}
     assert provider_args["max_tokens"] == 75
     assert provider_args["stop_sequences"] == ["END", "STOP"]
 
@@ -544,3 +570,17 @@ def test_chat_kwargs_with_model_params():
     assert kwargs.get("max_tokens") == 100
     assert kwargs.get("frequency_penalty") == 0.1
     assert kwargs.get("presence_penalty") == 0.3  # Should override chat.chat_kwargs
+
+
+def test_anthropic_sampling_warning_cites_the_deprecation_page():
+    """The warning says what Anthropic documents: a 400 on Claude 4.7+, removal in 2026-10-21."""
+    provider = ChatAnthropic().provider
+
+    with pytest.warns(DeprecationWarning) as record:
+        provider.translate_model_params({"temperature": 0.7, "top_k": 50})
+
+    message = str(record[0].message)
+    assert message.startswith("The temperature, top_k sampling parameter(s)")
+    assert "Claude 4.7 and later" in message
+    assert "2026-10-21" in message
+    assert "no longer have an effect" not in message

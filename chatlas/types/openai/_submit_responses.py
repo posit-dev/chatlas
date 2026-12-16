@@ -18,6 +18,7 @@ import openai.types.responses.namespace_tool_param
 import openai.types.responses.response_code_interpreter_tool_call_param
 import openai.types.responses.response_compaction_item_param_param
 import openai.types.responses.response_computer_tool_call_param
+import openai.types.responses.response_configuration_update_item_param_param
 import openai.types.responses.response_conversation_param_param
 import openai.types.responses.response_create_params
 import openai.types.responses.response_custom_tool_call_output_param
@@ -46,6 +47,9 @@ import openai.types.shared_params.reasoning
 
 
 class SubmitInputArgs(TypedDict, total=False):
+    access_programs: (
+        openai.types.responses.response_create_params.AccessPrograms | openai.Omit
+    )
     background: Union[bool, None, openai.Omit]
     context_management: Union[
         Iterable[openai.types.responses.response_create_params.ContextManagement],
@@ -58,6 +62,7 @@ class SubmitInputArgs(TypedDict, total=False):
         None,
         openai.Omit,
     ]
+    image: openai.types.responses.response_create_params.Image | openai.Omit
     include: Union[
         list[
             Literal[
@@ -89,6 +94,8 @@ class SubmitInputArgs(TypedDict, total=False):
                 openai.types.responses.response_input_param.FunctionCallOutput,
                 openai.types.responses.response_input_param.ToolSearchCall,
                 openai.types.responses.response_tool_search_output_item_param_param.ResponseToolSearchOutputItemParamParam,
+                openai.types.responses.response_input_param.AdditionalTools,
+                openai.types.responses.response_configuration_update_item_param_param.ResponseConfigurationUpdateItemParamParam,
                 openai.types.responses.response_reasoning_item_param.ResponseReasoningItemParam,
                 openai.types.responses.response_compaction_item_param_param.ResponseCompactionItemParamParam,
                 openai.types.responses.response_input_param.ImageGenerationCall,
@@ -105,7 +112,10 @@ class SubmitInputArgs(TypedDict, total=False):
                 openai.types.responses.response_input_param.McpCall,
                 openai.types.responses.response_custom_tool_call_output_param.ResponseCustomToolCallOutputParam,
                 openai.types.responses.response_custom_tool_call_param.ResponseCustomToolCallParam,
+                openai.types.responses.response_input_param.CompactionTrigger,
                 openai.types.responses.response_input_param.ItemReference,
+                openai.types.responses.response_input_param.Program,
+                openai.types.responses.response_input_param.ProgramOutput,
             ]
         ],
         openai.Omit,
@@ -117,6 +127,16 @@ class SubmitInputArgs(TypedDict, total=False):
     model: Union[
         str,
         Literal[
+            "gpt-6-astra",
+            "gpt-6.1-sol",
+            "gpt-6.1-terra",
+            "gpt-6-sol",
+            "gpt-6-luna",
+            "gpt-5.6-sol",
+            "gpt-5.6-terra",
+            "gpt-5.6-luna",
+            "gpt-5.5",
+            "gpt-5.5-2026-04-23",
             "gpt-5.4",
             "gpt-5.4-mini",
             "gpt-5.4-nano",
@@ -162,6 +182,8 @@ class SubmitInputArgs(TypedDict, total=False):
             "gpt-4o-2024-11-20",
             "gpt-4o-2024-08-06",
             "gpt-4o-2024-05-13",
+            "gpt-audio-mini",
+            "gpt-audio-mini-2025-12-15",
             "gpt-4o-audio-preview",
             "gpt-4o-audio-preview-2024-10-01",
             "gpt-4o-audio-preview-2024-12-17",
@@ -207,12 +229,23 @@ class SubmitInputArgs(TypedDict, total=False):
             "o4-mini-deep-research-2025-06-26",
             "computer-use-preview",
             "computer-use-preview-2025-03-11",
+            "gpt-5.5-pro",
+            "gpt-5.5-pro-2026-04-23",
             "gpt-5-codex",
             "gpt-5-pro",
             "gpt-5-pro-2025-10-06",
             "gpt-5.1-codex-max",
+            "gpt-daybreak-blue-latest",
+            "gpt-daybreak-red-latest",
+            "gpt-5.6-cyber",
+            "gpt-6-cyber",
+            "gpt-rosalind-research",
+            "gpt-6-rosalind",
         ],
         openai.Omit,
+    ]
+    moderation: Union[
+        openai.types.responses.response_create_params.Moderation, None, openai.Omit
     ]
     parallel_tool_calls: Union[bool, None, openai.Omit]
     previous_response_id: Union[str, None, openai.Omit]
@@ -221,12 +254,17 @@ class SubmitInputArgs(TypedDict, total=False):
         None,
         openai.Omit,
     ]
-    prompt_cache_key: str | openai.Omit
+    prompt_cache_key: Union[str, None, openai.Omit]
+    prompt_cache_options: (
+        openai.types.responses.response_create_params.PromptCacheOptions | openai.Omit
+    )
     prompt_cache_retention: Union[Literal["in_memory", "24h"], None, openai.Omit]
     reasoning: Union[openai.types.shared_params.reasoning.Reasoning, None, openai.Omit]
-    safety_identifier: str | openai.Omit
+    safety_identifier: Union[str, None, openai.Omit]
     service_tier: Union[
-        Literal["auto", "default", "flex", "scale", "priority"], None, openai.Omit
+        Literal["auto", "default", "flex", "scale", "priority", "fast", "ultrafast"],
+        None,
+        openai.Omit,
     ]
     store: Union[bool, None, openai.Omit]
     stream: Union[Literal[False], None, Literal[True], openai.Omit]
@@ -245,6 +283,7 @@ class SubmitInputArgs(TypedDict, total=False):
         openai.types.responses.tool_choice_function_param.ToolChoiceFunctionParam,
         openai.types.responses.tool_choice_mcp_param.ToolChoiceMcpParam,
         openai.types.responses.tool_choice_custom_param.ToolChoiceCustomParam,
+        openai.types.responses.response_create_params.ToolChoiceSpecificProgrammaticToolCallingParam,
         openai.types.responses.tool_choice_apply_patch_param.ToolChoiceApplyPatchParam,
         openai.types.responses.tool_choice_shell_param.ToolChoiceShellParam,
         openai.Omit,
@@ -259,6 +298,7 @@ class SubmitInputArgs(TypedDict, total=False):
                 openai.types.responses.web_search_tool_param.WebSearchToolParam,
                 openai.types.responses.tool_param.Mcp,
                 openai.types.responses.tool_param.CodeInterpreter,
+                openai.types.responses.tool_param.ProgrammaticToolCalling,
                 openai.types.responses.tool_param.ImageGeneration,
                 openai.types.responses.tool_param.LocalShell,
                 openai.types.responses.function_shell_tool_param.FunctionShellToolParam,

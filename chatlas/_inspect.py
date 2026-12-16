@@ -10,11 +10,12 @@ from ._content import (
     ContentJson,
     ContentPDF,
     ContentText,
+    ContentThinking,
     ContentToolRequest,
     ContentToolResult,
     ContentUnion,
 )
-from ._content_pdf import parse_data_url
+from ._content_file import ensure_bytes, parse_data_url
 from ._turn import AssistantTurn, SystemTurn, Turn, UserTurn
 
 if TYPE_CHECKING:
@@ -121,6 +122,21 @@ def turn_as_inspect_messages(
     raise ValueError(f"Unknown turn role: {turn.role}")
 
 
+def message_contents(msg: ChatMessage) -> list[str | InspectContent]:
+    """
+    Get an InspectAI ChatMessage's content as a list.
+
+    InspectAI types `ChatMessage.content` as `str | list[Content]`, and a message
+    that InspectAI itself builds (from a dataset sample, or from a previous
+    solver) usually carries the `str` form. Iterating that directly yields one
+    character at a time, so normalize it here.
+    """
+    content = msg.content
+    if isinstance(content, str):
+        return [content]
+    return list(content)
+
+
 def inspect_messages_as_turns(messages: list[ChatMessage]) -> list[Turn]:
     """Translate InspectAI ChatMessages into chatlas Turns."""
     (imodel, _, _) = try_import_inspect()
@@ -128,10 +144,10 @@ def inspect_messages_as_turns(messages: list[ChatMessage]) -> list[Turn]:
     turns: list[Turn] = []
     for msg in messages:
         if isinstance(msg, imodel.ChatMessageSystem):
-            contents = [inspect_content_as_chatlas(x) for x in msg.content]
+            contents = [inspect_content_as_chatlas(x) for x in message_contents(msg)]
             turn = SystemTurn(contents=contents)
         elif isinstance(msg, imodel.ChatMessageUser):
-            contents = [inspect_content_as_chatlas(x) for x in msg.content]
+            contents = [inspect_content_as_chatlas(x) for x in message_contents(msg)]
             turn = UserTurn(contents=contents)
         elif isinstance(msg, imodel.ChatMessageAssistant):
             contents: list[Content] = []
@@ -140,7 +156,7 @@ def inspect_messages_as_turns(messages: list[ChatMessage]) -> list[Turn]:
                 contents.append(
                     ContentToolRequest(id=x.id, name=x.function, arguments=x.arguments)
                 )
-            for content in msg.content:
+            for content in message_contents(msg):
                 contents.append(inspect_content_as_chatlas(content))
             turn = AssistantTurn(contents=contents)
         elif isinstance(msg, imodel.ChatMessageTool):
@@ -169,6 +185,11 @@ def chatlas_content_as_inspect(content: ContentUnion) -> InspectContent:
 
     if isinstance(content, ContentText):
         return itool.ContentText(text=content.text)
+    elif isinstance(content, ContentThinking):
+        return itool.ContentReasoning(
+            reasoning=content.thinking,
+            signature=(content.extra or {}).get("signature"),
+        )
     elif isinstance(content, ContentImageRemote):
         return itool.ContentImage(image=content.url, detail=content.detail)
     elif isinstance(content, ContentImageInline):
@@ -178,7 +199,10 @@ def chatlas_content_as_inspect(content: ContentUnion) -> InspectContent:
     elif isinstance(content, ContentPDF):
         doc = content.url
         if doc is None:
-            doc = f"data:application/pdf;base64,{base64.b64encode(content.data).decode('ascii')}"
+            data = ensure_bytes(content, "PDF")
+            doc = (
+                f"data:application/pdf;base64,{base64.b64encode(data).decode('ascii')}"
+            )
         return itool.ContentDocument(
             document=doc,
             mime_type="application/pdf",
@@ -220,13 +244,10 @@ def inspect_content_as_chatlas(content: str | InspectContent) -> Content:
     if isinstance(content, itool.ContentDocument):
         doc = content.document
         if content.mime_type == "application/pdf":
-            url = None
             if doc.startswith("http://") or doc.startswith("https://"):
-                url = doc
-                data = b""
-            else:
-                data = base64.b64decode(doc.split(",", 1)[1])
-            return ContentPDF(data=data, url=url, filename=content.filename)
+                return ContentPDF(url=doc, filename=content.filename)
+            data = base64.b64decode(doc.split(",", 1)[1])
+            return ContentPDF(data=data, filename=content.filename)
         else:
             return ContentText(text=doc)
     if isinstance(content, itool.ContentData):

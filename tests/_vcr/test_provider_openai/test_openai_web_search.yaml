@@ -1,191 +1,23 @@
 interactions:
 - request:
-    body: '{"input": [{"role": "user", "content": [{"type": "input_text", "text":
-      "When was ggplot2 1.0.0 released to CRAN? Answer in YYYY-MM-DD format. The CRAN
-      archive page has this info."}]}], "model": "gpt-4.1", "store": false, "stream":
-      true, "tools": [{"type": "web_search"}]}'
+    body: '{"input": [{"type": "message", "role": "user", "content": [{"type": "input_text",
+      "text": "When was ggplot2 1.0.0 released to CRAN? Answer in YYYY-MM-DD format.
+      The CRAN archive page has this info."}]}], "model": "gpt-4.1", "store": false,
+      "stream": true, "tools": [{"type": "web_search"}]}'
     headers:
-      Accept:
+      accept:
       - application/json
-      Accept-Encoding:
+      accept-encoding:
       - gzip, deflate, zstd
-      Connection:
+      connection:
       - keep-alive
-      Content-Length:
+      content-length:
       - '255'
-      Content-Type:
+      content-type:
       - application/json
-      Host:
+      host:
       - api.openai.com
-      X-Stainless-Async:
-      - 'false'
-      x-stainless-read-timeout:
-      - '600'
-    method: POST
-    uri: https://api.openai.com/v1/responses
-  response:
-    body:
-      string: "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_020e5a0c669809940169e1369b8898819080b92efc96f0334b\",\"object\":\"response\",\"created_at\":1776367259,\"status\":\"in_progress\",\"background\":false,\"completed_at\":null,\"error\":null,\"frequency_penalty\":0.0,\"incomplete_details\":null,\"instructions\":null,\"max_output_tokens\":null,\"max_tool_calls\":null,\"model\":\"gpt-4.1-2025-04-14\",\"output\":[],\"parallel_tool_calls\":true,\"presence_penalty\":0.0,\"previous_response_id\":null,\"prompt_cache_key\":null,\"prompt_cache_retention\":null,\"reasoning\":{\"effort\":null,\"summary\":null},\"safety_identifier\":null,\"service_tier\":\"auto\",\"store\":false,\"temperature\":1.0,\"text\":{\"format\":{\"type\":\"text\"},\"verbosity\":\"medium\"},\"tool_choice\":\"auto\",\"tools\":[{\"type\":\"web_search\",\"search_context_size\":\"medium\",\"user_location\":{\"type\":\"approximate\",\"city\":null,\"country\":\"US\",\"region\":null,\"timezone\":null}}],\"top_logprobs\":0,\"top_p\":1.0,\"truncation\":\"disabled\",\"usage\":null,\"user\":null,\"metadata\":{}},\"sequence_number\":0}\n\nevent:
-        response.in_progress\ndata: {\"type\":\"response.in_progress\",\"response\":{\"id\":\"resp_020e5a0c669809940169e1369b8898819080b92efc96f0334b\",\"object\":\"response\",\"created_at\":1776367259,\"status\":\"in_progress\",\"background\":false,\"completed_at\":null,\"error\":null,\"frequency_penalty\":0.0,\"incomplete_details\":null,\"instructions\":null,\"max_output_tokens\":null,\"max_tool_calls\":null,\"model\":\"gpt-4.1-2025-04-14\",\"output\":[],\"parallel_tool_calls\":true,\"presence_penalty\":0.0,\"previous_response_id\":null,\"prompt_cache_key\":null,\"prompt_cache_retention\":null,\"reasoning\":{\"effort\":null,\"summary\":null},\"safety_identifier\":null,\"service_tier\":\"auto\",\"store\":false,\"temperature\":1.0,\"text\":{\"format\":{\"type\":\"text\"},\"verbosity\":\"medium\"},\"tool_choice\":\"auto\",\"tools\":[{\"type\":\"web_search\",\"search_context_size\":\"medium\",\"user_location\":{\"type\":\"approximate\",\"city\":null,\"country\":\"US\",\"region\":null,\"timezone\":null}}],\"top_logprobs\":0,\"top_p\":1.0,\"truncation\":\"disabled\",\"usage\":null,\"user\":null,\"metadata\":{}},\"sequence_number\":1}\n\nevent:
-        response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"item\":{\"id\":\"ws_020e5a0c669809940169e1369c2e488190928cc8159f3c1d2f\",\"type\":\"web_search_call\",\"status\":\"in_progress\",\"action\":{\"type\":\"search\"}},\"output_index\":0,\"sequence_number\":2}\n\nevent:
-        response.web_search_call.in_progress\ndata: {\"type\":\"response.web_search_call.in_progress\",\"item_id\":\"ws_020e5a0c669809940169e1369c2e488190928cc8159f3c1d2f\",\"output_index\":0,\"sequence_number\":3}\n\nevent:
-        response.web_search_call.searching\ndata: {\"type\":\"response.web_search_call.searching\",\"item_id\":\"ws_020e5a0c669809940169e1369c2e488190928cc8159f3c1d2f\",\"output_index\":0,\"sequence_number\":4}\n\nevent:
-        response.web_search_call.completed\ndata: {\"type\":\"response.web_search_call.completed\",\"item_id\":\"ws_020e5a0c669809940169e1369c2e488190928cc8159f3c1d2f\",\"output_index\":0,\"sequence_number\":5}\n\nevent:
-        response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"item\":{\"id\":\"ws_020e5a0c669809940169e1369c2e488190928cc8159f3c1d2f\",\"type\":\"web_search_call\",\"status\":\"completed\",\"action\":{\"type\":\"search\",\"queries\":[\"ggplot2
-        1.0.0 CRAN archive release date\"],\"query\":\"ggplot2 1.0.0 CRAN archive
-        release date\"}},\"output_index\":0,\"sequence_number\":6}\n\nevent: response.output_item.added\ndata:
-        {\"type\":\"response.output_item.added\",\"item\":{\"id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"type\":\"message\",\"status\":\"in_progress\",\"content\":[],\"role\":\"assistant\"},\"output_index\":1,\"sequence_number\":7}\n\nevent:
-        response.content_part.added\ndata: {\"type\":\"response.content_part.added\",\"content_index\":0,\"item_id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"output_index\":1,\"part\":{\"type\":\"output_text\",\"annotations\":[],\"logprobs\":[],\"text\":\"\"},\"sequence_number\":8}\n\nevent:
-        response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"content_index\":0,\"delta\":\"The
-        release date of **ggplot2 version 1.\",\"item_id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"logprobs\":[],\"obfuscation\":\"qFwXNA8k\",\"output_index\":1,\"sequence_number\":9}\n\nevent:
-        response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"content_index\":0,\"delta\":\"0.0**
-        on CRAN is **\",\"item_id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"logprobs\":[],\"obfuscation\":\"XhphxeqNrT316\",\"output_index\":1,\"sequence_number\":10}\n\nevent:
-        response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"content_index\":0,\"delta\":\"2014\u201105\u201121**.\\n\\nThis
-        is confirmed by:\\n\\n\u2022 The CRAN archive index,\",\"item_id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"logprobs\":[],\"obfuscation\":\"P\",\"output_index\":1,\"sequence_number\":11}\n\nevent:
-        response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"content_index\":0,\"delta\":\"
-        which lists `ggplot2_1.0.\",\"item_id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"logprobs\":[],\"obfuscation\":\"u3rwB4\",\"output_index\":1,\"sequence_number\":12}\n\nevent:
-        response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"content_index\":0,\"delta\":\"0.tar.gz`
-        with the timestamp **2014\u201105\u201121\_15:36\u202FUTC** \",\"item_id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"logprobs\":[],\"obfuscation\":\"5iV7f3RMsy\",\"output_index\":1,\"sequence_number\":13}\n\nevent:
-        response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"content_index\":0,\"delta\":\"([stat.ethz.ch](https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai)).
-        \ \\n\u2022 A releases summary page showing version\_1.\",\"item_id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"logprobs\":[],\"obfuscation\":\"h5Ehrg\",\"output_index\":1,\"sequence_number\":14}\n\nevent:
-        response.output_text.annotation.added\ndata: {\"type\":\"response.output_text.annotation.added\",\"annotation\":{\"type\":\"url_citation\",\"end_index\":292,\"start_index\":202,\"title\":\"Index
-        of /CRAN/src/contrib/Archive/ggplot2\",\"url\":\"https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai\"},\"annotation_index\":0,\"content_index\":0,\"item_id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"output_index\":1,\"sequence_number\":15}\n\nevent:
-        response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"content_index\":0,\"delta\":\"0.0
-        released on **May\_21st,\_\",\"item_id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"logprobs\":[],\"obfuscation\":\"KHmC\",\"output_index\":1,\"sequence_number\":16}\n\nevent:
-        response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"content_index\":0,\"delta\":\"2014**
-        \",\"item_id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"logprobs\":[],\"obfuscation\":\"2hiU9TGQ2\",\"output_index\":1,\"sequence_number\":17}\n\nevent:
-        response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"content_index\":0,\"delta\":\"([libraries.io](https://libraries.io/cran/ggplot2/versions?utm_source=openai)).\\n\\nTherefore,
-        in YYYY\u2011MM\u2011DD format,\",\"item_id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"logprobs\":[],\"obfuscation\":\"U7BCT66oMD9GWT6\",\"output_index\":1,\"sequence_number\":18}\n\nevent:
-        response.output_text.annotation.added\ndata: {\"type\":\"response.output_text.annotation.added\",\"annotation\":{\"type\":\"url_citation\",\"end_index\":453,\"start_index\":375,\"title\":\"ggplot2
-        published releases on CRAN - Libraries.io - security & maintenance data for
-        open source software\",\"url\":\"https://libraries.io/cran/ggplot2/versions?utm_source=openai\"},\"annotation_index\":1,\"content_index\":0,\"item_id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"output_index\":1,\"sequence_number\":19}\n\nevent:
-        response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"content_index\":0,\"delta\":\"
-        the release date is:\\n\\n**\",\"item_id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"logprobs\":[],\"obfuscation\":\"LIPAkmX\",\"output_index\":1,\"sequence_number\":20}\n\nevent:
-        response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"content_index\":0,\"delta\":\"2014\u201105\u201121**\\n\\nLet
-        me know if you\u2019d like more details on that release (such as feature changes
-        or context)!\",\"item_id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"logprobs\":[],\"obfuscation\":\"7e0SIR\",\"output_index\":1,\"sequence_number\":21}\n\nevent:
-        response.output_text.done\ndata: {\"type\":\"response.output_text.done\",\"content_index\":0,\"item_id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"logprobs\":[],\"output_index\":1,\"sequence_number\":22,\"text\":\"The
-        release date of **ggplot2 version 1.0.0** on CRAN is **2014\u201105\u201121**.\\n\\nThis
-        is confirmed by:\\n\\n\u2022 The CRAN archive index, which lists `ggplot2_1.0.0.tar.gz`
-        with the timestamp **2014\u201105\u201121\_15:36\u202FUTC** ([stat.ethz.ch](https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai)).
-        \ \\n\u2022 A releases summary page showing version\_1.0.0 released on **May\_21st,\_2014**
-        ([libraries.io](https://libraries.io/cran/ggplot2/versions?utm_source=openai)).\\n\\nTherefore,
-        in YYYY\u2011MM\u2011DD format, the release date is:\\n\\n**2014\u201105\u201121**\\n\\nLet
-        me know if you\u2019d like more details on that release (such as feature changes
-        or context)!\"}\n\nevent: response.content_part.done\ndata: {\"type\":\"response.content_part.done\",\"content_index\":0,\"item_id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"output_index\":1,\"part\":{\"type\":\"output_text\",\"annotations\":[{\"type\":\"url_citation\",\"end_index\":292,\"start_index\":202,\"title\":\"Index
-        of /CRAN/src/contrib/Archive/ggplot2\",\"url\":\"https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai\"},{\"type\":\"url_citation\",\"end_index\":453,\"start_index\":375,\"title\":\"ggplot2
-        published releases on CRAN - Libraries.io - security & maintenance data for
-        open source software\",\"url\":\"https://libraries.io/cran/ggplot2/versions?utm_source=openai\"}],\"logprobs\":[],\"text\":\"The
-        release date of **ggplot2 version 1.0.0** on CRAN is **2014\u201105\u201121**.\\n\\nThis
-        is confirmed by:\\n\\n\u2022 The CRAN archive index, which lists `ggplot2_1.0.0.tar.gz`
-        with the timestamp **2014\u201105\u201121\_15:36\u202FUTC** ([stat.ethz.ch](https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai)).
-        \ \\n\u2022 A releases summary page showing version\_1.0.0 released on **May\_21st,\_2014**
-        ([libraries.io](https://libraries.io/cran/ggplot2/versions?utm_source=openai)).\\n\\nTherefore,
-        in YYYY\u2011MM\u2011DD format, the release date is:\\n\\n**2014\u201105\u201121**\\n\\nLet
-        me know if you\u2019d like more details on that release (such as feature changes
-        or context)!\"},\"sequence_number\":23}\n\nevent: response.output_item.done\ndata:
-        {\"type\":\"response.output_item.done\",\"item\":{\"id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"type\":\"message\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"annotations\":[{\"type\":\"url_citation\",\"end_index\":292,\"start_index\":202,\"title\":\"Index
-        of /CRAN/src/contrib/Archive/ggplot2\",\"url\":\"https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai\"},{\"type\":\"url_citation\",\"end_index\":453,\"start_index\":375,\"title\":\"ggplot2
-        published releases on CRAN - Libraries.io - security & maintenance data for
-        open source software\",\"url\":\"https://libraries.io/cran/ggplot2/versions?utm_source=openai\"}],\"logprobs\":[],\"text\":\"The
-        release date of **ggplot2 version 1.0.0** on CRAN is **2014\u201105\u201121**.\\n\\nThis
-        is confirmed by:\\n\\n\u2022 The CRAN archive index, which lists `ggplot2_1.0.0.tar.gz`
-        with the timestamp **2014\u201105\u201121\_15:36\u202FUTC** ([stat.ethz.ch](https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai)).
-        \ \\n\u2022 A releases summary page showing version\_1.0.0 released on **May\_21st,\_2014**
-        ([libraries.io](https://libraries.io/cran/ggplot2/versions?utm_source=openai)).\\n\\nTherefore,
-        in YYYY\u2011MM\u2011DD format, the release date is:\\n\\n**2014\u201105\u201121**\\n\\nLet
-        me know if you\u2019d like more details on that release (such as feature changes
-        or context)!\"}],\"role\":\"assistant\"},\"output_index\":1,\"sequence_number\":24}\n\nevent:
-        response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_020e5a0c669809940169e1369b8898819080b92efc96f0334b\",\"object\":\"response\",\"created_at\":1776367259,\"status\":\"completed\",\"background\":false,\"completed_at\":1776367262,\"error\":null,\"frequency_penalty\":0.0,\"incomplete_details\":null,\"instructions\":null,\"max_output_tokens\":null,\"max_tool_calls\":null,\"model\":\"gpt-4.1-2025-04-14\",\"output\":[{\"id\":\"ws_020e5a0c669809940169e1369c2e488190928cc8159f3c1d2f\",\"type\":\"web_search_call\",\"status\":\"completed\",\"action\":{\"type\":\"search\",\"queries\":[\"ggplot2
-        1.0.0 CRAN archive release date\"],\"query\":\"ggplot2 1.0.0 CRAN archive
-        release date\"}},{\"id\":\"msg_020e5a0c669809940169e1369d9ba08190801f483e144606ac\",\"type\":\"message\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"annotations\":[{\"type\":\"url_citation\",\"end_index\":292,\"start_index\":202,\"title\":\"Index
-        of /CRAN/src/contrib/Archive/ggplot2\",\"url\":\"https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai\"},{\"type\":\"url_citation\",\"end_index\":453,\"start_index\":375,\"title\":\"ggplot2
-        published releases on CRAN - Libraries.io - security & maintenance data for
-        open source software\",\"url\":\"https://libraries.io/cran/ggplot2/versions?utm_source=openai\"}],\"logprobs\":[],\"text\":\"The
-        release date of **ggplot2 version 1.0.0** on CRAN is **2014\u201105\u201121**.\\n\\nThis
-        is confirmed by:\\n\\n\u2022 The CRAN archive index, which lists `ggplot2_1.0.0.tar.gz`
-        with the timestamp **2014\u201105\u201121\_15:36\u202FUTC** ([stat.ethz.ch](https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai)).
-        \ \\n\u2022 A releases summary page showing version\_1.0.0 released on **May\_21st,\_2014**
-        ([libraries.io](https://libraries.io/cran/ggplot2/versions?utm_source=openai)).\\n\\nTherefore,
-        in YYYY\u2011MM\u2011DD format, the release date is:\\n\\n**2014\u201105\u201121**\\n\\nLet
-        me know if you\u2019d like more details on that release (such as feature changes
-        or context)!\"}],\"role\":\"assistant\"}],\"parallel_tool_calls\":true,\"presence_penalty\":0.0,\"previous_response_id\":null,\"prompt_cache_key\":null,\"prompt_cache_retention\":null,\"reasoning\":{\"effort\":null,\"summary\":null},\"safety_identifier\":null,\"service_tier\":\"default\",\"store\":false,\"temperature\":1.0,\"text\":{\"format\":{\"type\":\"text\"},\"verbosity\":\"medium\"},\"tool_choice\":\"auto\",\"tools\":[{\"type\":\"web_search\",\"search_context_size\":\"medium\",\"user_location\":{\"type\":\"approximate\",\"city\":null,\"country\":\"US\",\"region\":null,\"timezone\":null}}],\"top_logprobs\":0,\"top_p\":1.0,\"truncation\":\"disabled\",\"usage\":{\"input_tokens\":17088,\"input_tokens_details\":{\"cached_tokens\":0},\"output_tokens\":211,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":17299},\"user\":null,\"metadata\":{}},\"sequence_number\":25}\n\nevent:
-        response.rate_limits.updated\ndata: {\"type\":\"response.rate_limits.updated\",\"rate_limits\":{\"limit_requests\":\"10000\",\"limit_tokens\":\"30000000\",\"remaining_requests\":\"9999\",\"remaining_tokens\":\"29983053\",\"reset_requests_ms\":6,\"reset_tokens_ms\":33},\"sequence_number\":26}\n\n"
-    headers:
-      CF-RAY:
-      - 9ed58cebdd8010db-ORD
-      Connection:
-      - keep-alive
-      Content-Type:
-      - text/event-stream; charset=utf-8
-      Date:
-      - Thu, 16 Apr 2026 19:20:59 GMT
-      Server:
-      - cloudflare
-      Strict-Transport-Security:
-      - max-age=31536000; includeSubDomains; preload
-      Transfer-Encoding:
-      - chunked
-      X-Content-Type-Options:
-      - nosniff
-      alt-svc:
-      - h3=":443"; ma=86400
-      cf-cache-status:
-      - DYNAMIC
-      openai-processing-ms:
-      - '332'
-      openai-version:
-      - '2020-10-01'
-      x-ratelimit-limit-requests:
-      - '10000'
-      x-ratelimit-limit-tokens:
-      - '30000000'
-      x-ratelimit-remaining-requests:
-      - '9999'
-      x-ratelimit-remaining-tokens:
-      - '29999648'
-      x-ratelimit-reset-requests:
-      - 6ms
-      x-ratelimit-reset-tokens:
-      - 0s
-    status:
-      code: 200
-      message: OK
-- request:
-    body: '{"input": [{"role": "user", "content": [{"type": "input_text", "text":
-      "When was ggplot2 1.0.0 released to CRAN? Answer in YYYY-MM-DD format. The CRAN
-      archive page has this info."}]}, {"id": "ws_020e5a0c669809940169e1369c2e488190928cc8159f3c1d2f",
-      "action": {"query": "ggplot2 1.0.0 CRAN archive release date", "type": "search",
-      "queries": ["ggplot2 1.0.0 CRAN archive release date"], "sources": null}, "status":
-      "completed", "type": "web_search_call"}, {"role": "assistant", "content": [{"type":
-      "output_text", "text": "The release date of **ggplot2 version 1.0.0** on CRAN
-      is **2014\u201105\u201121**.\n\nThis is confirmed by:\n\n\u2022 The CRAN archive
-      index, which lists `ggplot2_1.0.0.tar.gz` with the timestamp **2014\u201105\u201121\u00a015:36\u202fUTC**
-      ([stat.ethz.ch](https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai)).  \n\u2022
-      A releases summary page showing version\u00a01.0.0 released on **May\u00a021st,\u00a02014**
-      ([libraries.io](https://libraries.io/cran/ggplot2/versions?utm_source=openai)).\n\nTherefore,
-      in YYYY\u2011MM\u2011DD format, the release date is:\n\n**2014\u201105\u201121**\n\nLet
-      me know if you\u2019d like more details on that release (such as feature changes
-      or context)!", "annotations": []}], "status": "completed", "type": "message",
-      "id": "msg_missing_id"}, {"role": "user", "content": [{"type": "input_text",
-      "text": "What month was that?"}]}], "model": "gpt-4.1", "store": false, "stream":
-      true, "tools": [{"type": "web_search"}]}'
-    headers:
-      Accept:
-      - application/json
-      Accept-Encoding:
-      - gzip, deflate, zstd
-      Connection:
-      - keep-alive
-      Content-Length:
-      - '1391'
-      Content-Type:
-      - application/json
-      Cookie:
-      - __cf_bm=F3EYY2gz.033OPzgG_vbPc7v39Dm1_finOVq6fj2ArQ-1776367259.499698-1.0.1.1-HKNK1w3ywRLnEYONbGkYqCh4xKXumSqT0CqOjS2S_qBFGB5G93OwI0Wz6_SzWE2ywCCiQ308Rv_jkFI36g0dvk4CQuTl6I9HscobVsjv_uASKYnRqewUp0egMGBykU87
-      Host:
-      - api.openai.com
-      X-Stainless-Async:
+      x-stainless-async:
       - 'false'
       x-stainless-read-timeout:
       - '600'
@@ -195,174 +27,218 @@ interactions:
     body:
       string: 'event: response.created
 
-        data: {"type":"response.created","response":{"id":"resp_020e5a0c669809940169e1369ee2608190b359b09b80d4148c","object":"response","created_at":1776367262,"status":"in_progress","background":false,"completed_at":null,"error":null,"frequency_penalty":0.0,"incomplete_details":null,"instructions":null,"max_output_tokens":null,"max_tool_calls":null,"model":"gpt-4.1-2025-04-14","output":[],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":null,"reasoning":{"effort":null,"summary":null},"safety_identifier":null,"service_tier":"auto","store":false,"temperature":1.0,"text":{"format":{"type":"text"},"verbosity":"medium"},"tool_choice":"auto","tools":[{"type":"web_search","search_context_size":"medium","user_location":{"type":"approximate","city":null,"country":"US","region":null,"timezone":null}}],"top_logprobs":0,"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}},"sequence_number":0}
+        data: {"type":"response.created","response":{"id":"resp_037ed810094c42c9016a6bc6e1e2f88196b7014b5da325ff5a","object":"response","created_at":1785448162,"status":"in_progress","background":false,"completed_at":null,"error":null,"frequency_penalty":0.0,"incomplete_details":null,"instructions":null,"max_output_tokens":null,"max_tool_calls":null,"model":"gpt-4.1-2025-04-14","moderation":null,"output":[],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":"in_memory","reasoning":{"context":null,"effort":null,"summary":null},"safety_identifier":null,"service_tier":"auto","store":false,"temperature":1.0,"text":{"format":{"type":"text"},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[{"type":"web_search","return_token_budget":"default","search_content_types":["text"],"search_context_size":"medium","user_location":{"type":"approximate","city":null,"country":"US","region":null,"timezone":null}}],"top_logprobs":0,"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}},"sequence_number":0}
 
 
         event: response.in_progress
 
-        data: {"type":"response.in_progress","response":{"id":"resp_020e5a0c669809940169e1369ee2608190b359b09b80d4148c","object":"response","created_at":1776367262,"status":"in_progress","background":false,"completed_at":null,"error":null,"frequency_penalty":0.0,"incomplete_details":null,"instructions":null,"max_output_tokens":null,"max_tool_calls":null,"model":"gpt-4.1-2025-04-14","output":[],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":null,"reasoning":{"effort":null,"summary":null},"safety_identifier":null,"service_tier":"auto","store":false,"temperature":1.0,"text":{"format":{"type":"text"},"verbosity":"medium"},"tool_choice":"auto","tools":[{"type":"web_search","search_context_size":"medium","user_location":{"type":"approximate","city":null,"country":"US","region":null,"timezone":null}}],"top_logprobs":0,"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}},"sequence_number":1}
+        data: {"type":"response.in_progress","response":{"id":"resp_037ed810094c42c9016a6bc6e1e2f88196b7014b5da325ff5a","object":"response","created_at":1785448162,"status":"in_progress","background":false,"completed_at":null,"error":null,"frequency_penalty":0.0,"incomplete_details":null,"instructions":null,"max_output_tokens":null,"max_tool_calls":null,"model":"gpt-4.1-2025-04-14","moderation":null,"output":[],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":"in_memory","reasoning":{"context":null,"effort":null,"summary":null},"safety_identifier":null,"service_tier":"auto","store":false,"temperature":1.0,"text":{"format":{"type":"text"},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[{"type":"web_search","return_token_budget":"default","search_content_types":["text"],"search_context_size":"medium","user_location":{"type":"approximate","city":null,"country":"US","region":null,"timezone":null}}],"top_logprobs":0,"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}},"sequence_number":1}
 
 
         event: response.output_item.added
 
-        data: {"type":"response.output_item.added","item":{"id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","type":"message","status":"in_progress","content":[],"role":"assistant"},"output_index":0,"sequence_number":2}
+        data: {"type":"response.output_item.added","item":{"id":"ws_037ed810094c42c9016a6bc6e27d7481969a3b7b2aa7c48be7","type":"web_search_call","status":"in_progress","action":{"type":"search"}},"output_index":0,"sequence_number":2}
 
 
-        event: response.content_part.added
+        event: response.web_search_call.in_progress
 
-        data: {"type":"response.content_part.added","content_index":0,"item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","output_index":0,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":""},"sequence_number":3}
+        data: {"type":"response.web_search_call.in_progress","item_id":"ws_037ed810094c42c9016a6bc6e27d7481969a3b7b2aa7c48be7","output_index":0,"sequence_number":3}
 
 
-        event: response.output_text.delta
+        event: response.web_search_call.searching
 
-        data: {"type":"response.output_text.delta","content_index":0,"delta":"The","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"BQLNe1iG4KgI9","output_index":0,"sequence_number":4}
+        data: {"type":"response.web_search_call.searching","item_id":"ws_037ed810094c42c9016a6bc6e27d7481969a3b7b2aa7c48be7","output_index":0,"sequence_number":4}
 
 
-        event: response.output_text.delta
+        event: response.web_search_call.completed
 
-        data: {"type":"response.output_text.delta","content_index":0,"delta":" month","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"tYDps8NtHL","output_index":0,"sequence_number":5}
-
-
-        event: response.output_text.delta
-
-        data: {"type":"response.output_text.delta","content_index":0,"delta":" of","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"tyLCext0e2rZH","output_index":0,"sequence_number":6}
-
-
-        event: response.output_text.delta
-
-        data: {"type":"response.output_text.delta","content_index":0,"delta":" the","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"iNKTDkwV6a4K","output_index":0,"sequence_number":7}
-
-
-        event: response.output_text.delta
-
-        data: {"type":"response.output_text.delta","content_index":0,"delta":" release","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"EVZ3M7Fo","output_index":0,"sequence_number":8}
-
-
-        event: response.output_text.delta
-
-        data: {"type":"response.output_text.delta","content_index":0,"delta":" date","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"A7821N7ELGy","output_index":0,"sequence_number":9}
-
-
-        event: response.output_text.delta
-
-        data: {"type":"response.output_text.delta","content_index":0,"delta":" **","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"Jp99R3ud1PKVu","output_index":0,"sequence_number":10}
-
-
-        event: response.output_text.delta
-
-        data: {"type":"response.output_text.delta","content_index":0,"delta":"201","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"0dfDlTmKQxCRi","output_index":0,"sequence_number":11}
-
-
-        event: response.output_text.delta
-
-        data: {"type":"response.output_text.delta","content_index":0,"delta":"4","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"nsei6nxKgGlCVz6","output_index":0,"sequence_number":12}
-
-
-        event: response.output_text.delta
-
-        data: {"type":"response.output_text.delta","content_index":0,"delta":"-","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"Enb1JYMfSOSIs7v","output_index":0,"sequence_number":13}
-
-
-        event: response.output_text.delta
-
-        data: {"type":"response.output_text.delta","content_index":0,"delta":"05","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"gQag4jMANzcR91","output_index":0,"sequence_number":14}
-
-
-        event: response.output_text.delta
-
-        data: {"type":"response.output_text.delta","content_index":0,"delta":"-","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"PazX26Qd2uD6mQn","output_index":0,"sequence_number":15}
-
-
-        event: response.output_text.delta
-
-        data: {"type":"response.output_text.delta","content_index":0,"delta":"21","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"Ou2HnN3XNUllvN","output_index":0,"sequence_number":16}
-
-
-        event: response.output_text.delta
-
-        data: {"type":"response.output_text.delta","content_index":0,"delta":"**","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"iRucju5BREHm2x","output_index":0,"sequence_number":17}
-
-
-        event: response.output_text.delta
-
-        data: {"type":"response.output_text.delta","content_index":0,"delta":" is","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"wuV7zn0zVyeXs","output_index":0,"sequence_number":18}
-
-
-        event: response.output_text.delta
-
-        data: {"type":"response.output_text.delta","content_index":0,"delta":" **","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"GxztG07iT1hMm","output_index":0,"sequence_number":19}
-
-
-        event: response.output_text.delta
-
-        data: {"type":"response.output_text.delta","content_index":0,"delta":"May","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"kxNv4oNB8A0DY","output_index":0,"sequence_number":20}
-
-
-        event: response.output_text.delta
-
-        data: {"type":"response.output_text.delta","content_index":0,"delta":"**","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"RIht89HSDLQT76","output_index":0,"sequence_number":21}
-
-
-        event: response.output_text.delta
-
-        data: {"type":"response.output_text.delta","content_index":0,"delta":".","item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"obfuscation":"oRCTY5qMc6pR45s","output_index":0,"sequence_number":22}
-
-
-        event: response.output_text.done
-
-        data: {"type":"response.output_text.done","content_index":0,"item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","logprobs":[],"output_index":0,"sequence_number":23,"text":"The
-        month of the release date **2014-05-21** is **May**."}
-
-
-        event: response.content_part.done
-
-        data: {"type":"response.content_part.done","content_index":0,"item_id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","output_index":0,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":"The
-        month of the release date **2014-05-21** is **May**."},"sequence_number":24}
+        data: {"type":"response.web_search_call.completed","item_id":"ws_037ed810094c42c9016a6bc6e27d7481969a3b7b2aa7c48be7","output_index":0,"sequence_number":5}
 
 
         event: response.output_item.done
 
-        data: {"type":"response.output_item.done","item":{"id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","type":"message","status":"completed","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"The
-        month of the release date **2014-05-21** is **May**."}],"role":"assistant"},"output_index":0,"sequence_number":25}
+        data: {"type":"response.output_item.done","item":{"id":"ws_037ed810094c42c9016a6bc6e27d7481969a3b7b2aa7c48be7","type":"web_search_call","status":"completed","action":{"type":"search","queries":["ggplot2
+        1.0.0 CRAN release date site:cran.r-project.org"],"query":"ggplot2 1.0.0 CRAN
+        release date site:cran.r-project.org"}},"output_index":0,"sequence_number":6}
+
+
+        event: response.output_item.added
+
+        data: {"type":"response.output_item.added","item":{"id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","type":"message","status":"in_progress","content":[],"role":"assistant"},"output_index":1,"sequence_number":7}
+
+
+        event: response.content_part.added
+
+        data: {"type":"response.content_part.added","content_index":0,"item_id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","output_index":1,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":""},"sequence_number":8}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"Here
+        is the release date for ggplot2 version 1.0.0 according to the CRAN","item_id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","logprobs":[],"obfuscation":"B9ce6Bld","output_index":1,"sequence_number":9}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" archive:\n\nThe
+        file **ggplot2","item_id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","logprobs":[],"obfuscation":"EiV","output_index":1,"sequence_number":10}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"_1.0.0.tar","item_id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","logprobs":[],"obfuscation":"NLRrK3","output_index":1,"sequence_number":11}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":".gz**
+        shows a timestamp of **2014‑05‑21**","item_id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","logprobs":[],"obfuscation":"LheCBL7","output_index":1,"sequence_number":12}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" ","item_id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","logprobs":[],"obfuscation":"JPvq4p9StG2IjBm","output_index":1,"sequence_number":13}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"([stat.ethz.ch](https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai)).\n\nThe
+        North Carolina State University CRAN","item_id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","logprobs":[],"obfuscation":"wmtBHQpQk9k","output_index":1,"sequence_number":14}
+
+
+        event: response.output_text.annotation.added
+
+        data: {"type":"response.output_text.annotation.added","annotation":{"type":"url_citation","end_index":243,"start_index":153,"title":"Index
+        of /CRAN/src/contrib/Archive/ggplot2","url":"https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai"},"annotation_index":0,"content_index":0,"item_id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","output_index":1,"sequence_number":15}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" mirror
+        confirms the same, recording the upload time as **201","item_id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","logprobs":[],"obfuscation":"wYQ","output_index":1,"sequence_number":16}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"4‑05‑21**
+        ([mirror.linux.ncsu.edu](https://mirror.linux.ncsu.edu/cran/contrib/main/00Archive/ggplot2/?utm_source=openai)).\n\nTherefore","item_id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","logprobs":[],"obfuscation":"daggUHji1vC","output_index":1,"sequence_number":17}
+
+
+        event: response.output_text.annotation.added
+
+        data: {"type":"response.output_text.annotation.added","annotation":{"type":"url_citation","end_index":468,"start_index":357,"title":"North
+        Carolina State University Software Mirror","url":"https://mirror.linux.ncsu.edu/cran/contrib/main/00Archive/ggplot2/?utm_source=openai"},"annotation_index":1,"content_index":0,"item_id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","output_index":1,"sequence_number":18}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":", in
+        YYYY‑MM‑DD format, ggplot2 version ","item_id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","logprobs":[],"obfuscation":"HeSgmkRJ","output_index":1,"sequence_number":19}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"1.0.0
+        was released to CR","item_id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","logprobs":[],"obfuscation":"DlNkwhX8","output_index":1,"sequence_number":20}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"AN on:\n\n**2014‑05‑21**.\n","item_id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","logprobs":[],"obfuscation":"QhkZ1rCs","output_index":1,"sequence_number":21}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"\nLet
+        me know if you’d like more details about that release","item_id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","logprobs":[],"obfuscation":"4Sqf5A","output_index":1,"sequence_number":22}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" or
+        its features!","item_id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","logprobs":[],"obfuscation":"0RGeWHXAPruRZ6j","output_index":1,"sequence_number":23}
+
+
+        event: response.output_text.done
+
+        data: {"type":"response.output_text.done","content_index":0,"item_id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","logprobs":[],"output_index":1,"sequence_number":24,"text":"Here
+        is the release date for ggplot2 version 1.0.0 according to the CRAN archive:\n\nThe
+        file **ggplot2_1.0.0.tar.gz** shows a timestamp of **2014‑05‑21** ([stat.ethz.ch](https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai)).\n\nThe
+        North Carolina State University CRAN mirror confirms the same, recording the
+        upload time as **2014‑05‑21** ([mirror.linux.ncsu.edu](https://mirror.linux.ncsu.edu/cran/contrib/main/00Archive/ggplot2/?utm_source=openai)).\n\nTherefore,
+        in YYYY‑MM‑DD format, ggplot2 version 1.0.0 was released to CRAN on:\n\n**2014‑05‑21**.\n\nLet
+        me know if you’d like more details about that release or its features!"}
+
+
+        event: response.content_part.done
+
+        data: {"type":"response.content_part.done","content_index":0,"item_id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","output_index":1,"part":{"type":"output_text","annotations":[{"type":"url_citation","end_index":243,"start_index":153,"title":"Index
+        of /CRAN/src/contrib/Archive/ggplot2","url":"https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai"},{"type":"url_citation","end_index":468,"start_index":357,"title":"North
+        Carolina State University Software Mirror","url":"https://mirror.linux.ncsu.edu/cran/contrib/main/00Archive/ggplot2/?utm_source=openai"}],"logprobs":[],"text":"Here
+        is the release date for ggplot2 version 1.0.0 according to the CRAN archive:\n\nThe
+        file **ggplot2_1.0.0.tar.gz** shows a timestamp of **2014‑05‑21** ([stat.ethz.ch](https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai)).\n\nThe
+        North Carolina State University CRAN mirror confirms the same, recording the
+        upload time as **2014‑05‑21** ([mirror.linux.ncsu.edu](https://mirror.linux.ncsu.edu/cran/contrib/main/00Archive/ggplot2/?utm_source=openai)).\n\nTherefore,
+        in YYYY‑MM‑DD format, ggplot2 version 1.0.0 was released to CRAN on:\n\n**2014‑05‑21**.\n\nLet
+        me know if you’d like more details about that release or its features!"},"sequence_number":25}
+
+
+        event: response.output_item.done
+
+        data: {"type":"response.output_item.done","item":{"id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","type":"message","status":"completed","content":[{"type":"output_text","annotations":[{"type":"url_citation","end_index":243,"start_index":153,"title":"Index
+        of /CRAN/src/contrib/Archive/ggplot2","url":"https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai"},{"type":"url_citation","end_index":468,"start_index":357,"title":"North
+        Carolina State University Software Mirror","url":"https://mirror.linux.ncsu.edu/cran/contrib/main/00Archive/ggplot2/?utm_source=openai"}],"logprobs":[],"text":"Here
+        is the release date for ggplot2 version 1.0.0 according to the CRAN archive:\n\nThe
+        file **ggplot2_1.0.0.tar.gz** shows a timestamp of **2014‑05‑21** ([stat.ethz.ch](https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai)).\n\nThe
+        North Carolina State University CRAN mirror confirms the same, recording the
+        upload time as **2014‑05‑21** ([mirror.linux.ncsu.edu](https://mirror.linux.ncsu.edu/cran/contrib/main/00Archive/ggplot2/?utm_source=openai)).\n\nTherefore,
+        in YYYY‑MM‑DD format, ggplot2 version 1.0.0 was released to CRAN on:\n\n**2014‑05‑21**.\n\nLet
+        me know if you’d like more details about that release or its features!"}],"role":"assistant"},"output_index":1,"sequence_number":26}
 
 
         event: response.completed
 
-        data: {"type":"response.completed","response":{"id":"resp_020e5a0c669809940169e1369ee2608190b359b09b80d4148c","object":"response","created_at":1776367262,"status":"completed","background":false,"completed_at":1776367263,"error":null,"frequency_penalty":0.0,"incomplete_details":null,"instructions":null,"max_output_tokens":null,"max_tool_calls":null,"model":"gpt-4.1-2025-04-14","output":[{"id":"msg_020e5a0c669809940169e1369f63288190bc08344b269fd398","type":"message","status":"completed","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"The
-        month of the release date **2014-05-21** is **May**."}],"role":"assistant"}],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":null,"reasoning":{"effort":null,"summary":null},"safety_identifier":null,"service_tier":"default","store":false,"temperature":1.0,"text":{"format":{"type":"text"},"verbosity":"medium"},"tool_choice":"auto","tools":[{"type":"web_search","search_context_size":"medium","user_location":{"type":"approximate","city":null,"country":"US","region":null,"timezone":null}}],"top_logprobs":0,"top_p":1.0,"truncation":"disabled","usage":{"input_tokens":574,"input_tokens_details":{"cached_tokens":0},"output_tokens":21,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":595},"user":null,"metadata":{}},"sequence_number":26}
-
-
-        event: response.rate_limits.updated
-
-        data: {"type":"response.rate_limits.updated","rate_limits":{"limit_requests":"10000","limit_tokens":"30000000","remaining_requests":"9999","remaining_tokens":"29999998","reset_requests_ms":6,"reset_tokens_ms":0},"sequence_number":27}
+        data: {"type":"response.completed","response":{"id":"resp_037ed810094c42c9016a6bc6e1e2f88196b7014b5da325ff5a","object":"response","created_at":1785448162,"status":"completed","background":false,"completed_at":1785448165,"error":null,"frequency_penalty":0.0,"incomplete_details":null,"instructions":null,"max_output_tokens":null,"max_tool_calls":null,"model":"gpt-4.1-2025-04-14","moderation":null,"output":[{"id":"ws_037ed810094c42c9016a6bc6e27d7481969a3b7b2aa7c48be7","type":"web_search_call","status":"completed","action":{"type":"search","queries":["ggplot2
+        1.0.0 CRAN release date site:cran.r-project.org"],"query":"ggplot2 1.0.0 CRAN
+        release date site:cran.r-project.org"}},{"id":"msg_037ed810094c42c9016a6bc6e4741081968646e9787b26838f","type":"message","status":"completed","content":[{"type":"output_text","annotations":[{"type":"url_citation","end_index":243,"start_index":153,"title":"Index
+        of /CRAN/src/contrib/Archive/ggplot2","url":"https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai"},{"type":"url_citation","end_index":468,"start_index":357,"title":"North
+        Carolina State University Software Mirror","url":"https://mirror.linux.ncsu.edu/cran/contrib/main/00Archive/ggplot2/?utm_source=openai"}],"logprobs":[],"text":"Here
+        is the release date for ggplot2 version 1.0.0 according to the CRAN archive:\n\nThe
+        file **ggplot2_1.0.0.tar.gz** shows a timestamp of **2014‑05‑21** ([stat.ethz.ch](https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai)).\n\nThe
+        North Carolina State University CRAN mirror confirms the same, recording the
+        upload time as **2014‑05‑21** ([mirror.linux.ncsu.edu](https://mirror.linux.ncsu.edu/cran/contrib/main/00Archive/ggplot2/?utm_source=openai)).\n\nTherefore,
+        in YYYY‑MM‑DD format, ggplot2 version 1.0.0 was released to CRAN on:\n\n**2014‑05‑21**.\n\nLet
+        me know if you’d like more details about that release or its features!"}],"role":"assistant"}],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":"in_memory","reasoning":{"context":null,"effort":null,"summary":null},"safety_identifier":null,"service_tier":"default","store":false,"temperature":1.0,"text":{"format":{"type":"text"},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":1}},"tools":[{"type":"web_search","return_token_budget":"default","search_content_types":["text"],"search_context_size":"medium","user_location":{"type":"approximate","city":null,"country":"US","region":null,"timezone":null}}],"top_logprobs":0,"top_p":1.0,"truncation":"disabled","usage":{"input_tokens":17508,"input_tokens_details":{"cache_write_tokens":0,"cached_tokens":0},"output_tokens":201,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":17709},"user":null,"metadata":{}},"sequence_number":27}
 
 
         '
     headers:
-      CF-RAY:
-      - 9ed58d00dc43d2ec-ORD
-      Connection:
-      - keep-alive
-      Content-Type:
-      - text/event-stream; charset=utf-8
-      Date:
-      - Thu, 16 Apr 2026 19:21:03 GMT
-      Server:
-      - cloudflare
-      Strict-Transport-Security:
-      - max-age=31536000; includeSubDomains; preload
-      Transfer-Encoding:
-      - chunked
-      X-Content-Type-Options:
-      - nosniff
+      access-control-expose-headers:
+      - X-Request-ID
+      - CF-Ray
+      - CF-Ray
       alt-svc:
       - h3=":443"; ma=86400
       cf-cache-status:
       - DYNAMIC
+      connection:
+      - keep-alive
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Thu, 30 Jul 2026 21:49:22 GMT
       openai-processing-ms:
-      - '226'
+      - '451'
       openai-version:
       - '2020-10-01'
+      server:
+      - cloudflare
+      strict-transport-security:
+      - max-age=31536000; includeSubDomains; preload
+      transfer-encoding:
+      - chunked
+      x-content-type-options:
+      - nosniff
       x-ratelimit-limit-requests:
       - '10000'
       x-ratelimit-limit-tokens:
@@ -370,7 +246,227 @@ interactions:
       x-ratelimit-remaining-requests:
       - '9999'
       x-ratelimit-remaining-tokens:
-      - '29999407'
+      - '29999647'
+      x-ratelimit-reset-requests:
+      - 6ms
+      x-ratelimit-reset-tokens:
+      - 0s
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"input": [{"type": "message", "role": "user", "content": [{"type": "input_text",
+      "text": "When was ggplot2 1.0.0 released to CRAN? Answer in YYYY-MM-DD format.
+      The CRAN archive page has this info."}]}, {"id": "ws_037ed810094c42c9016a6bc6e27d7481969a3b7b2aa7c48be7",
+      "action": {"type": "search", "queries": ["ggplot2 1.0.0 CRAN release date site:cran.r-project.org"],
+      "query": "ggplot2 1.0.0 CRAN release date site:cran.r-project.org", "sources":
+      null}, "status": "completed", "type": "web_search_call"}, {"role": "assistant",
+      "content": [{"type": "output_text", "text": "Here is the release date for ggplot2
+      version 1.0.0 according to the CRAN archive:\n\nThe file **ggplot2_1.0.0.tar.gz**
+      shows a timestamp of **2014\u201105\u201121** ([stat.ethz.ch](https://stat.ethz.ch/CRAN/src/contrib/Archive/ggplot2/?utm_source=openai)).\n\nThe
+      North Carolina State University CRAN mirror confirms the same, recording the
+      upload time as **2014\u201105\u201121** ([mirror.linux.ncsu.edu](https://mirror.linux.ncsu.edu/cran/contrib/main/00Archive/ggplot2/?utm_source=openai)).\n\nTherefore,
+      in YYYY\u2011MM\u2011DD format, ggplot2 version 1.0.0 was released to CRAN on:\n\n**2014\u201105\u201121**.\n\nLet
+      me know if you\u2019d like more details about that release or its features!",
+      "annotations": []}], "status": "completed", "type": "message"}, {"type": "message",
+      "role": "user", "content": [{"type": "input_text", "text": "What month was that?"}]}],
+      "model": "gpt-4.1", "store": false, "stream": true, "tools": [{"type": "web_search"}]}'
+    headers:
+      accept:
+      - application/json
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '1414'
+      content-type:
+      - application/json
+      host:
+      - api.openai.com
+      x-stainless-async:
+      - 'false'
+      x-stainless-read-timeout:
+      - '600'
+    method: POST
+    uri: https://api.openai.com/v1/responses
+  response:
+    body:
+      string: 'event: response.created
+
+        data: {"type":"response.created","response":{"id":"resp_037ed810094c42c9016a6bc6e592a48196a0e9905f7d4e12d4","object":"response","created_at":1785448165,"status":"in_progress","background":false,"completed_at":null,"error":null,"frequency_penalty":0.0,"incomplete_details":null,"instructions":null,"max_output_tokens":null,"max_tool_calls":null,"model":"gpt-4.1-2025-04-14","moderation":null,"output":[],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":"in_memory","reasoning":{"context":null,"effort":null,"summary":null},"safety_identifier":null,"service_tier":"auto","store":false,"temperature":1.0,"text":{"format":{"type":"text"},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[{"type":"web_search","return_token_budget":"default","search_content_types":["text"],"search_context_size":"medium","user_location":{"type":"approximate","city":null,"country":"US","region":null,"timezone":null}}],"top_logprobs":0,"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}},"sequence_number":0}
+
+
+        event: response.in_progress
+
+        data: {"type":"response.in_progress","response":{"id":"resp_037ed810094c42c9016a6bc6e592a48196a0e9905f7d4e12d4","object":"response","created_at":1785448165,"status":"in_progress","background":false,"completed_at":null,"error":null,"frequency_penalty":0.0,"incomplete_details":null,"instructions":null,"max_output_tokens":null,"max_tool_calls":null,"model":"gpt-4.1-2025-04-14","moderation":null,"output":[],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":"in_memory","reasoning":{"context":null,"effort":null,"summary":null},"safety_identifier":null,"service_tier":"auto","store":false,"temperature":1.0,"text":{"format":{"type":"text"},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[{"type":"web_search","return_token_budget":"default","search_content_types":["text"],"search_context_size":"medium","user_location":{"type":"approximate","city":null,"country":"US","region":null,"timezone":null}}],"top_logprobs":0,"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}},"sequence_number":1}
+
+
+        event: response.output_item.added
+
+        data: {"type":"response.output_item.added","item":{"id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","type":"message","status":"in_progress","content":[],"role":"assistant"},"output_index":0,"sequence_number":2}
+
+
+        event: response.content_part.added
+
+        data: {"type":"response.content_part.added","content_index":0,"item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","output_index":0,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":""},"sequence_number":3}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"The","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"BpXV5roDlU3CO","output_index":0,"sequence_number":4}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" date","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"ozrBcmjCJxq","output_index":0,"sequence_number":5}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" **","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"KoECHF1RKetPm","output_index":0,"sequence_number":6}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"201","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"sybIPLiK15RTi","output_index":0,"sequence_number":7}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"4","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"dOdgcsYbC49gAfm","output_index":0,"sequence_number":8}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"-","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"xtpeeaoA9ECtrbe","output_index":0,"sequence_number":9}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"05","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"wbxysuOy5BJ16G","output_index":0,"sequence_number":10}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"-","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"BSisApHGMPHy5g3","output_index":0,"sequence_number":11}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"21","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"gWxnXITbxF6Qpf","output_index":0,"sequence_number":12}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"**","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"SrzPeDsWs1v5fM","output_index":0,"sequence_number":13}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" falls","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"4tPUvtSBwM","output_index":0,"sequence_number":14}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" in","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"Hll20zhXSLgTw","output_index":0,"sequence_number":15}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" the","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"PVKtkKWX6eW7","output_index":0,"sequence_number":16}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" month","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"mBD6crq27H","output_index":0,"sequence_number":17}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" of","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"JJoPsx6X67Wgk","output_index":0,"sequence_number":18}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" **","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"HqxdUdntmXvHF","output_index":0,"sequence_number":19}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"May","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"0Ok3z9pcmKDwc","output_index":0,"sequence_number":20}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"**","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"dQO5ZIM01aBTKS","output_index":0,"sequence_number":21}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":".","item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"obfuscation":"hYgs8TcagkYcUMa","output_index":0,"sequence_number":22}
+
+
+        event: response.output_text.done
+
+        data: {"type":"response.output_text.done","content_index":0,"item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","logprobs":[],"output_index":0,"sequence_number":23,"text":"The
+        date **2014-05-21** falls in the month of **May**."}
+
+
+        event: response.content_part.done
+
+        data: {"type":"response.content_part.done","content_index":0,"item_id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","output_index":0,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":"The
+        date **2014-05-21** falls in the month of **May**."},"sequence_number":24}
+
+
+        event: response.output_item.done
+
+        data: {"type":"response.output_item.done","item":{"id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","type":"message","status":"completed","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"The
+        date **2014-05-21** falls in the month of **May**."}],"role":"assistant"},"output_index":0,"sequence_number":25}
+
+
+        event: response.completed
+
+        data: {"type":"response.completed","response":{"id":"resp_037ed810094c42c9016a6bc6e592a48196a0e9905f7d4e12d4","object":"response","created_at":1785448165,"status":"completed","background":false,"completed_at":1785448166,"error":null,"frequency_penalty":0.0,"incomplete_details":null,"instructions":null,"max_output_tokens":null,"max_tool_calls":null,"model":"gpt-4.1-2025-04-14","moderation":null,"output":[{"id":"msg_037ed810094c42c9016a6bc6e5dec88196b626874d1e426a1e","type":"message","status":"completed","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"The
+        date **2014-05-21** falls in the month of **May**."}],"role":"assistant"}],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":"in_memory","reasoning":{"context":null,"effort":null,"summary":null},"safety_identifier":null,"service_tier":"default","store":false,"temperature":1.0,"text":{"format":{"type":"text"},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[{"type":"web_search","return_token_budget":"default","search_content_types":["text"],"search_context_size":"medium","user_location":{"type":"approximate","city":null,"country":"US","region":null,"timezone":null}}],"top_logprobs":0,"top_p":1.0,"truncation":"disabled","usage":{"input_tokens":574,"input_tokens_details":{"cache_write_tokens":0,"cached_tokens":0},"output_tokens":21,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":595},"user":null,"metadata":{}},"sequence_number":26}
+
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-Request-ID
+      - CF-Ray
+      - CF-Ray
+      alt-svc:
+      - h3=":443"; ma=86400
+      cf-cache-status:
+      - DYNAMIC
+      connection:
+      - keep-alive
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Thu, 30 Jul 2026 21:49:25 GMT
+      openai-processing-ms:
+      - '229'
+      openai-version:
+      - '2020-10-01'
+      server:
+      - cloudflare
+      strict-transport-security:
+      - max-age=31536000; includeSubDomains; preload
+      transfer-encoding:
+      - chunked
+      x-content-type-options:
+      - nosniff
+      x-ratelimit-limit-requests:
+      - '10000'
+      x-ratelimit-limit-tokens:
+      - '30000000'
+      x-ratelimit-remaining-requests:
+      - '9999'
+      x-ratelimit-remaining-tokens:
+      - '29999406'
       x-ratelimit-reset-requests:
       - 6ms
       x-ratelimit-reset-tokens:

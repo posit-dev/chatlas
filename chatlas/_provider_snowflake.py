@@ -31,6 +31,7 @@ from ._utils import drop_none
 if TYPE_CHECKING:
     import snowflake.core.cortex.inference_service._generated.models as models
     from snowflake.core.rest import Event, SSEClient
+    from snowflake.snowpark import Session
 
     Completion = models.NonStreamingCompleteResponse
     CompletionChunk = models.StreamingCompleteResponseDataEvent
@@ -69,6 +70,7 @@ def ChatSnowflake(
     password: Optional[str] = None,
     private_key_file: Optional[str] = None,
     private_key_file_pwd: Optional[str] = None,
+    session: Optional["Session"] = None,
     kwargs: Optional[dict[str, "str | int"]] = None,
 ) -> Chat["CompleteRequest", "Completion"]:
     """
@@ -76,13 +78,19 @@ def ChatSnowflake(
 
     https://docs.snowflake.com/en/user-guide/snowflake-cortex/llm-functions
 
+    Each `ChatSnowflake()` holds an underlying Snowpark session (and Snowflake
+    connection). In long-lived applications that create a chat per session
+    (e.g., Shiny), call [`Chat.close()`](`chatlas.Chat.close`) when the session
+    ends to release it -- for example, `session.on_ended(chat.close)`.
+
     Prerequisites
     -------------
 
     ::: {.callout-note}
     ## Python requirements
 
-    `ChatSnowflake`, requires the `snowflake-ml-python` package:
+    `ChatSnowflake` requires the `snowflake-core` and
+    `snowflake-snowpark-python` packages:
     `pip install "chatlas[snowflake]"`.
     :::
 
@@ -131,14 +139,21 @@ def ChatSnowflake(
     private_key_file_pwd
         The password for your private key file. Required if you are using key pair authentication.
         https://docs.snowflake.com/en/user-guide/key-pair-auth
+    session
+        A `snowflake.snowpark.Session` to use for the connection. If not
+        provided, a new session will be created from the other connection
+        parameters. Note that calling
+        [`Chat.close()`](`chatlas.Chat.close`) does not close a
+        caller-supplied `Session` -- it only closes a session that chatlas
+        created itself.
     kwargs
         Additional keyword arguments passed along to the Snowflake connection builder. These can
-        include any parameters supported by the `snowflake-ml-python` package.
+        include any parameters supported by the `snowflake-snowpark-python` package.
         https://docs.snowflake.com/en/developer-guide/snowpark/python/creating-session#connect-by-specifying-connection-parameters
     """
 
     if model is None:
-        model = log_model_default("claude-3-7-sonnet")
+        model = log_model_default("claude-sonnet-5")
 
     return Chat(
         provider=SnowflakeProvider(
@@ -149,6 +164,7 @@ def ChatSnowflake(
             password=password,
             private_key_file=private_key_file,
             private_key_file_pwd=private_key_file_pwd,
+            session=session,
             kwargs=kwargs,
         ),
         system_prompt=system_prompt,
@@ -168,6 +184,7 @@ class SnowflakeProvider(
         password: Optional[str],
         private_key_file: Optional[str],
         private_key_file_pwd: Optional[str],
+        session: Optional["Session"],
         name: str = "Snowflake",
         kwargs: Optional[dict[str, "str | int"]],
     ):
@@ -176,8 +193,9 @@ class SnowflakeProvider(
             from snowflake.snowpark import Session
         except ImportError:
             raise ImportError(
-                "`ChatSnowflake()` requires the `snowflake-ml-python` package. "
-                "Please install it via `pip install snowflake-ml-python`."
+                "`ChatSnowflake()` requires the `snowflake-core` and "
+                "`snowflake-snowpark-python` packages. "
+                "Please install them via `pip install 'chatlas[snowflake]'`."
             )
         super().__init__(name=name, model=model)
 
@@ -188,21 +206,34 @@ class SnowflakeProvider(
         # https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-api#functions
         application = os.environ.get("SF_PARTNER", "py_chatlas")
 
-        configs: dict[str, str | int] = drop_none(
-            {
-                "connection_name": connection_name,
-                "account": account,
-                "user": user,
-                "password": password,
-                "private_key_file": private_key_file,
-                "private_key_file_pwd": private_key_file_pwd,
-                "application": application,
-                **(kwargs or {}),
-            }
-        )
+        if session is None:
+            configs: dict[str, str | int] = drop_none(
+                {
+                    "connection_name": connection_name,
+                    "account": account,
+                    "user": user,
+                    "password": password,
+                    "private_key_file": private_key_file,
+                    "private_key_file_pwd": private_key_file_pwd,
+                    "application": application,
+                    **(kwargs or {}),
+                }
+            )
+            session = Session.builder.configs(configs).create()
+            self._owns_session = True
+        else:
+            self._owns_session = False
 
-        session = Session.builder.configs(configs).create()
-        self._cortex_service = Root(session).cortex_inference_service
+        self._session = session
+        self._cortex_service = Root(self._session).cortex_inference_service
+
+    def close(self) -> None:
+        """
+        Close the underlying Snowpark session (and its Snowflake connection),
+        unless the session was supplied by the caller.
+        """
+        if self._owns_session:
+            self._session.close()
 
     def list_models(self):
         raise NotImplementedError(
@@ -356,13 +387,13 @@ class SnowflakeProvider(
 
         return req
 
-    def stream_content(self, chunk) -> Optional[Content]:
+    def stream_content(self, chunk, completion, turns=()) -> list[Content]:
         if not chunk.choices:
-            return None
+            return []
         delta = chunk.choices[0].delta
         if delta is None or "content" not in delta:
-            return None
-        return ContentText.model_construct(text=delta["content"])
+            return []
+        return [ContentText.model_construct(text=delta["content"])]
 
     # Snowflake sort-of follows OpenAI/Anthropic streaming formats except they
     # don't have the critical "index" field in the delta that the merge logic
@@ -437,7 +468,7 @@ class SnowflakeProvider(
 
         return completion
 
-    def stream_turn(self, completion, has_data_model):
+    def stream_turn(self, completion, has_data_model, turns=()):
         import snowflake.core.cortex.inference_service._generated.models as models
 
         completion_dict = completion.model_dump()
@@ -448,7 +479,7 @@ class SnowflakeProvider(
         )
         return self._as_turn(completion, has_data_model)
 
-    def value_turn(self, completion, has_data_model):
+    def value_turn(self, completion, has_data_model, turns=()):
         return self._as_turn(completion, has_data_model)
 
     def value_tokens(self, completion):
@@ -465,7 +496,8 @@ class SnowflakeProvider(
 
     def token_count(
         self,
-        *args: "Content | str",
+        turns: list[Turn],
+        *,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
@@ -475,7 +507,8 @@ class SnowflakeProvider(
 
     async def token_count_async(
         self,
-        *args: "Content | str",
+        turns: list[Turn],
+        *,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
