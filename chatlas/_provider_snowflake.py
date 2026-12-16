@@ -606,6 +606,27 @@ class SnowflakeProvider(
                             },
                         }
                     )
+                elif isinstance(x, ContentThinking):
+                    # Snowflake rejects a round-tripped thinking block unless
+                    # both "thinking" and "signature" are non-empty, which
+                    # rules out replaying a block whose text or signature
+                    # wasn't captured (e.g. very short reasoning). Drop it in
+                    # that case rather than sending a request we know fails.
+                    extra = x.extra or {}
+                    signature = extra.get("signature")
+                    if x.thinking and signature:
+                        req.content_list = req.content_list or []
+                        req.content_list.append(
+                            {
+                                "type": "anthropic",
+                                "anthropic": {
+                                    "thinking": {
+                                        "thinking": x.thinking,
+                                        "signature": signature,
+                                    }
+                                },
+                            }
+                        )
                 elif isinstance(x, ContentJson):
                     text = orjson.dumps(x.value).decode("utf-8")
                     req.content = req.content or text

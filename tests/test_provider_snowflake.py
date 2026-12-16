@@ -103,10 +103,16 @@ def chat_fun_thinking(**kwargs):
 @pytest.mark.filterwarnings("ignore")
 def test_extended_thinking_request():
     chat = chat_fun_thinking()
-    chat.chat("Say hi in 3 words", echo="none")
+    chat.chat("Say hi in 3 words", echo="none", stream=False)
     turn = chat.get_last_turn()
     assert turn is not None
     assert any(isinstance(c, ContentThinking) for c in turn.contents)
+
+    # The prior turn's thinking block (and its signature) must round-trip
+    # into the next request, or Snowflake rejects the follow-up.
+    chat.chat("Now say bye in 3 words", echo="none", stream=False)
+    turn = chat.get_last_turn()
+    assert turn is not None
 
 
 @pytest.mark.asyncio
