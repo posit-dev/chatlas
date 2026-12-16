@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### New features
 
+* `Chat` gains `.get_rounds()` and `.get_last_round()`, which group the flat turn history into logical `Round`s -- a user message plus everything it triggered (tool calls, tool results, and the final reply). This saves manually walking `.get_turns()` to reconstruct "what happened in response to this message" for transcript UIs, tracing, or conversation review. (#506)
+
+    ```python
+    chat.chat("What's the weather in Chicago and NYC?")  # may trigger multiple tool calls
+    round = chat.get_last_round()
+    round.complete  # True once the round has a finished reply with no pending tool call
+    ```
+
 * chatlas's OpenTelemetry integration now emits **metrics** as well as traces: request latency, token usage (including cache-read and reasoning tokens), tool execution time, and model/tool call counts, following the [GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-metrics/). Metrics use the same SDK setup as traces, so nothing changes if you don't have one configured. The `otel` extra now also installs the `opentelemetry-instrument` command, which sets up both without any code: `opentelemetry-instrument --traces_exporter console --metrics_exporter console python app.py`. (#470)
 * A tool function can now call `tool_context()` to access the `ContentToolRequest` that triggered it and the conversation history so far, without needing the `Chat` object passed in as an argument. `with_tool_context()` provides a context for testing such a tool in isolation. (#510)
 * `Chat` gains `.on_request_start()` and `.on_request_end()` callbacks, which fire before and after each model request, including each round of the tool loop. Use `.on_request_start()` to compact the conversation with `.set_turns()` as it grows, or `.on_request_end()` to track latency or cost per request. (#507)
