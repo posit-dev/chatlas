@@ -75,6 +75,30 @@ class TestApiResolution:
         assert bedrock_api_for_model("eu.anthropic.claude-mythos-5") == "messages"
         assert bedrock_api_for_model("global.xai.grok-4.3") == "responses"
 
+    def test_region_qualified_entries_are_checked_before_the_bare_id(self):
+        # Some models (e.g. openai.gpt-5.6-cyber) only appear in the table
+        # keyed as "<region>/<model>", with no bare-id entry at all, because
+        # they're only reachable in that region. Passing the region lets the
+        # lookup find them instead of silently falling back to Converse.
+        assert (
+            bedrock_api_for_model("openai.gpt-5.6-cyber", region="us-gov-east-1")
+            == "responses"
+        )
+        # Without a region (or in a region/model combo that isn't in the
+        # table), there's no bare entry to fall back to, so Converse is still
+        # the safe default.
+        assert bedrock_api_for_model("openai.gpt-5.6-cyber") == "converse"
+        assert (
+            bedrock_api_for_model("openai.gpt-5.6-cyber", region="us-east-1")
+            == "converse"
+        )
+
+    def test_region_qualified_lookup_strips_the_cross_region_prefix_too(self):
+        assert (
+            bedrock_api_for_model("us.openai.gpt-5.6-cyber", region="us-gov-east-1")
+            == "responses"
+        )
+
 
 class TestBaseUrl:
     def test_responses_uses_the_openai_v1_path(self):

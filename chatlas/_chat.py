@@ -889,6 +889,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         bg_thread: Optional[bool] = None,
         echo: Optional[EchoOptions] = None,
         content: Literal["text", "all"] = "all",
+        history: bool = True,
         kwargs: Optional[SubmitInputArgsT] = None,
     ):
         """
@@ -922,13 +923,23 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
               - `"none"`: Do not echo any content.
         content
             Whether to display text content or all content (i.e., tool calls).
+        history
+            Whether to enable shinychat's conversation-history feature (a drawer
+            for browsing and resuming past conversations, persisted to disk).
+            Defaults to `True`, matching shinychat's own default.
+
+            shinychat can't fold turns the chat already has (e.g., from earlier
+            `.chat()` calls) into that persisted history, so with the default
+            `True` those turns inform the model but don't appear in the UI on
+            load. Pass `False` to have them replayed into the UI as soon as the
+            app starts; this also turns off the history drawer for the session.
         kwargs
             Additional keyword arguments to pass to the method used for requesting
             the response.
         """
 
         try:
-            from shiny import App, run_app, ui
+            from shiny import App, reactive, run_app, ui
         except ImportError:
             raise ImportError(
                 "The `shiny` package is required for the `app()` method. "
@@ -936,29 +947,29 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             )
 
         try:
-            from shinychat import (
-                Chat,
-                chat_ui,
-                message_content,  # pyright: ignore[reportAttributeAccessIssue]
-            )
+            from shinychat import Chat, chat_ui
         except ImportError:
             raise ImportError(
                 "The `shinychat` package is required for the `app()` method. "
                 "Install it with `pip install shinychat`."
             )
 
-        messages = [
-            message_content(x) for x in self.get_turns(tool_result_role="assistant")
-        ]
-
         def app_ui(x):
             return ui.page_fillable(
-                chat_ui("chat", messages=messages),
+                chat_ui("chat"),
                 fillable_mobile=True,
             )
 
         def server(input):  # noqa: A002
-            _ = Chat("chat", client=self)
+            chat_server = Chat("chat", client=self, history=history)
+
+            if not history:
+                existing_turns = self.get_turns(tool_result_role="assistant")
+
+                @reactive.effect
+                async def _replay_existing_turns():
+                    for turn in existing_turns:
+                        await chat_server.append_message(turn)
 
         app = App(app_ui, server)
 

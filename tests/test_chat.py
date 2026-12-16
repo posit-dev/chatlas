@@ -977,3 +977,82 @@ def test_complete_plain_chat_does_not_warn():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         finalize_assistant_turn(chat.provider, turn)
+
+
+def test_app_builds_ui_when_chat_already_has_turns(monkeypatch):
+    # Regression test: shinychat 0.8 removed the `messages=` parameter from
+    # `chat_ui()` (it now raises `TypeError`), but `.app()` used to pass the
+    # chat's existing turns through it. That broke `.app()` for any chat with
+    # prior turns -- not caught by type checking alone, since the failure is
+    # a runtime TypeError from a third-party function.
+    import shiny
+
+    chat = ChatOpenAI(model="gpt-5.4")
+    chat.set_turns(
+        [
+            UserTurn("What's 1 + 1?"),
+            AssistantTurn("2"),
+        ]
+    )
+
+    captured_app_ui = None
+
+    class FakeApp:
+        def __init__(self, app_ui, server):
+            nonlocal captured_app_ui
+            captured_app_ui = app_ui
+
+    monkeypatch.setattr(shiny, "App", FakeApp)
+    monkeypatch.setattr(shiny, "run_app", lambda *args, **kwargs: None)
+
+    chat.app(launch_browser=False, bg_thread=False)
+
+    assert captured_app_ui is not None
+    # This is the call that raised `TypeError` under shinychat 0.8.
+    captured_app_ui(None)
+
+
+def test_app_history_false_replays_existing_turns(monkeypatch):
+    # shinychat can't replay pre-existing turns into its conversation-history
+    # UI, so `chat.app(history=False)` must append them itself once the
+    # session starts. Verified end-to-end (no browser) with shiny's own
+    # `testserver`: run the real server function chatlas builds, and check
+    # that the assistant turn's text was actually sent to the client.
+    import shiny
+    from shiny._connection import MockConnection
+    from shiny.testserver import test_server
+
+    chat = ChatOpenAI(model="gpt-5.4")
+    chat.set_turns(
+        [
+            UserTurn("What's 1 + 1?"),
+            AssistantTurn("the answer is 4080085"),
+        ]
+    )
+
+    captured_server = None
+
+    class FakeApp:
+        def __init__(self, app_ui, server):
+            nonlocal captured_server
+            captured_server = server
+
+    monkeypatch.setattr(shiny, "App", FakeApp)
+    monkeypatch.setattr(shiny, "run_app", lambda *args, **kwargs: None)
+
+    chat.app(launch_browser=False, bg_thread=False, history=False)
+    assert captured_server is not None
+
+    sent_messages: list[str] = []
+    original_send = MockConnection.send
+
+    async def capturing_send(self, message):  # noqa: ANN001
+        sent_messages.append(message)
+        await original_send(self, message)
+
+    monkeypatch.setattr(MockConnection, "send", capturing_send)
+
+    with test_server(captured_server):
+        pass
+
+    assert any("the answer is 4080085" in msg for msg in sent_messages)
