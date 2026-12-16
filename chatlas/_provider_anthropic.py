@@ -606,11 +606,18 @@ class AnthropicProvider(
             kwargs_full["extra_headers"] = headers
 
         if not stream and "timeout" not in kwargs_full:
-            timeout = nonstreaming_timeout(
-                kwargs_full.get("max_tokens", self._max_tokens)
-            )
-            if timeout is not None:
-                kwargs_full["timeout"] = timeout
+            from anthropic import DEFAULT_TIMEOUT
+
+            # Only synthesize a timeout when the client is still on the
+            # SDK's own default -- an explicitly configured client timeout
+            # (including `timeout=None`, to disable it) is always honored,
+            # and the SDK only raises when its own default is in play.
+            if self._client.timeout is DEFAULT_TIMEOUT:
+                timeout = nonstreaming_timeout(
+                    kwargs_full.get("max_tokens", self._max_tokens)
+                )
+                if timeout is not None:
+                    kwargs_full["timeout"] = timeout
 
         return kwargs_full
 

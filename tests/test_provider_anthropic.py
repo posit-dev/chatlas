@@ -150,6 +150,25 @@ def test_streaming_request_does_not_set_a_timeout():
     assert "timeout" not in kwargs
 
 
+def test_explicit_client_timeout_is_not_overridden():
+    # A client-level `timeout=` already applies to every request made with
+    # it, so `_chat_perform_args()` should leave it alone -- not override it
+    # with a synthesized one -- when one was explicitly configured.
+    provider = AnthropicProvider(
+        model="claude-haiku-5-5", api_key="fake", kwargs={"timeout": 30}
+    )
+    kwargs = provider._chat_perform_args(False, [], {})
+    assert "timeout" not in kwargs
+
+
+def test_explicit_client_timeout_none_is_not_overridden():
+    provider = AnthropicProvider(
+        model="claude-haiku-5-5", api_key="fake", kwargs={"timeout": None}
+    )
+    kwargs = provider._chat_perform_args(False, [], {})
+    assert "timeout" not in kwargs
+
+
 def chat_func(system_prompt: str = "", **kwargs):
     return ChatAnthropic(
         system_prompt=system_prompt,
