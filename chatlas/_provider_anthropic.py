@@ -1222,7 +1222,17 @@ class AnthropicProvider(
                             "Expected data extraction tool to return a 'data' field."
                         )
                     else:
-                        d = cast(dict, content.input["data"])
+                        d = content.input["data"]
+                        if not isinstance(d, dict):
+                            # Already-decoded tool arguments, so a string here
+                            # means the model nested JSON-as-text rather than
+                            # returning an object -- parse_structured_json()
+                            # would happily re-parse that string, accepting a
+                            # shape the dict check above is meant to reject.
+                            raise IncompleteResponseError(
+                                "Expected data extraction tool to return a "
+                                "dictionary for 'data'."
+                            )
                         contents.append(parse_structured_json(d))
                 else:
                     contents.append(

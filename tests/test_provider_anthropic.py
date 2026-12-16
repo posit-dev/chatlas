@@ -1726,3 +1726,27 @@ def test_structured_json_beside_web_search_is_still_json():
         isinstance(c, ContentJson) and c.value == {"city": "Paris", "temp": 21}
         for c in turn.contents
     )
+
+
+def test_anthropic_legacy_structured_tool_rejects_string_encoded_data():
+    """The legacy `_structured_tool_call` path already receives decoded tool
+    arguments, so a `data` field holding a JSON-encoded *string* (instead of
+    an object) means the model nested JSON-as-text -- it shouldn't be
+    silently re-parsed and accepted."""
+    from chatlas._turn import IncompleteResponseError
+
+    provider = AnthropicProvider(api_key="dummy")
+    msg = structured_message(
+        [
+            ToolUseBlock(
+                type="tool_use",
+                id="tool_1",
+                name="_structured_tool_call",
+                input={"data": '{"name": "Alex"}'},
+            )
+        ],
+        stop_reason="tool_use",
+    )
+
+    with pytest.raises(IncompleteResponseError):
+        provider._as_turn(msg, has_data_model=True)
