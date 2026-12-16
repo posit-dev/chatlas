@@ -68,6 +68,7 @@ from ._otel import (
     end_span,
     record_agent_otel,
     record_chat_chunk,
+    record_chat_duration,
     record_chat_span_error,
     record_chat_span_interrupted,
     record_chat_span_ok,
@@ -3088,11 +3089,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         chat_span,
                         self.provider,
                         result,
-                        request_start,
                         error_type="cancelled" if controller.cancelled else None,
                     )
-                    # Duration recorded; skip it in the error handler/finally.
-                    request_start = None
 
                     if not controller.cancelled:
                         turn = self.provider.stream_turn(
@@ -3100,6 +3098,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             has_data_model=data_model is not None,
                             turns=provider_turns,
                         )
+                        # Duration recorded now that parsing succeeded; if it
+                        # raises instead, the exception handler below records
+                        # it tagged with the real error type.
+                        record_chat_duration(self.provider, result, request_start)
+                        request_start = None
                         emit_image_contents(turn, emit)
                         if echo == "all":
                             emit_other_contents(turn, emit)
@@ -3107,6 +3110,14 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         record_chat_span_output(chat_span, turn)
                         acc.complete_turn(turn)
                     else:
+                        # Nothing left to parse; duration recorded now.
+                        record_chat_duration(
+                            self.provider,
+                            result,
+                            request_start,
+                            error_type="cancelled",
+                        )
+                        request_start = None
                         partial_turn = self._turns[-1] if self._turns else None
                         if isinstance(partial_turn, AssistantTurn):
                             record_chat_span_output(chat_span, partial_turn)
@@ -3127,17 +3138,19 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         kwargs=all_kwargs,
                     )
 
-                record_chat_span_status(
-                    chat_span, self.provider, response, request_start
-                )
-                # Duration recorded; skip it in the error handler/finally.
-                request_start = None
+                record_chat_span_status(chat_span, self.provider, response)
 
                 turn = self.provider.value_turn(
                     response,
                     has_data_model=data_model is not None,
                     turns=provider_turns,
                 )
+                # Duration recorded now that parsing succeeded; if it raises
+                # instead, the exception handler below records it tagged with
+                # the real error type.
+                record_chat_duration(self.provider, response, request_start)
+                request_start = None
+
                 emit_thinking_contents(turn, emit)
                 emit_web_contents(turn, emit)
 
@@ -3319,11 +3332,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         chat_span,
                         self.provider,
                         result,
-                        request_start,
                         error_type="cancelled" if controller.cancelled else None,
                     )
-                    # Duration recorded; skip it in the error handler/finally.
-                    request_start = None
 
                     if not controller.cancelled:
                         turn = self.provider.stream_turn(
@@ -3331,6 +3341,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             has_data_model=data_model is not None,
                             turns=provider_turns,
                         )
+                        # Duration recorded now that parsing succeeded; if it
+                        # raises instead, the exception handler below records
+                        # it tagged with the real error type.
+                        record_chat_duration(self.provider, result, request_start)
+                        request_start = None
                         emit_image_contents(turn, emit)
                         if echo == "all":
                             emit_other_contents(turn, emit)
@@ -3338,6 +3353,14 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         record_chat_span_output(chat_span, turn)
                         acc.complete_turn(turn)
                     else:
+                        # Nothing left to parse; duration recorded now.
+                        record_chat_duration(
+                            self.provider,
+                            result,
+                            request_start,
+                            error_type="cancelled",
+                        )
+                        request_start = None
                         partial_turn = self._turns[-1] if self._turns else None
                         if isinstance(partial_turn, AssistantTurn):
                             record_chat_span_output(chat_span, partial_turn)
@@ -3358,17 +3381,19 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         kwargs=all_kwargs,
                     )
 
-                record_chat_span_status(
-                    chat_span, self.provider, response, request_start
-                )
-                # Duration recorded; skip it in the error handler/finally.
-                request_start = None
+                record_chat_span_status(chat_span, self.provider, response)
 
                 turn = self.provider.value_turn(
                     response,
                     has_data_model=data_model is not None,
                     turns=provider_turns,
                 )
+                # Duration recorded now that parsing succeeded; if it raises
+                # instead, the exception handler below records it tagged with
+                # the real error type.
+                record_chat_duration(self.provider, response, request_start)
+                request_start = None
+
                 emit_thinking_contents(turn, emit)
                 emit_web_contents(turn, emit)
 

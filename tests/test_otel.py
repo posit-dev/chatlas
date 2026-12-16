@@ -1175,6 +1175,51 @@ def test_chat_error_duration_metric(
     assert agent_duration.attributes["error.type"] == "RuntimeError"
 
 
+def test_duration_metric_tagged_with_error_when_turn_build_fails(
+    otel_metrics: InMemoryMetricReader,
+):
+    # The HTTP request itself succeeds, but parsing its response into a turn
+    # fails (e.g. a truncated data_model response). The duration metric must
+    # record this request as an error, not as a success: it's recorded after
+    # parsing completes, matching the chat span's own status (see
+    # `test_error_during_turn_build_not_masked_by_ok_status`).
+    chat = ChatOpenAI(model="gpt-4o-mini")
+    _mock_completion(chat)
+
+    def bad_value_turn(completion, has_data_model, turns=()):
+        raise ValueError("response cannot be parsed")
+
+    chat.provider.value_turn = bad_value_turn  # type: ignore[method-assign]
+
+    with pytest.raises(ValueError, match="cannot be parsed"):
+        chat.chat("Say hello.", stream=False)
+
+    points = _metric_points(otel_metrics)
+    duration = points["gen_ai.client.inference.duration"]
+    assert len(duration) == 1
+    assert duration[0].attributes["error.type"] == "ValueError"
+
+
+def test_duration_metric_tagged_with_error_when_stream_turn_build_fails(
+    otel_metrics: InMemoryMetricReader,
+):
+    chat = ChatOpenAI(model="gpt-4o-mini")
+    _mock_streaming_provider(chat, n_chunks=2)
+
+    def bad_stream_turn(completion, has_data_model, turns=()):
+        raise ValueError("response cannot be parsed")
+
+    chat.provider.stream_turn = bad_stream_turn  # type: ignore[method-assign]
+
+    with pytest.raises(ValueError, match="cannot be parsed"):
+        list(chat.stream("Say hello."))
+
+    points = _metric_points(otel_metrics)
+    duration = points["gen_ai.client.inference.duration"]
+    assert len(duration) == 1
+    assert duration[0].attributes["error.type"] == "ValueError"
+
+
 def test_streaming_ttft_and_chunk_metrics(
     otel_setup: InMemorySpanExporter, otel_metrics: InMemoryMetricReader
 ):
