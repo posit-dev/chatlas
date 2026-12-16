@@ -139,12 +139,15 @@ class LMStudioProvider(OpenAICompletionsProvider):
             name=name,
             kwargs=kwargs,
         )
-        self.base_url = base_url
+        # Model discovery hits a different root than chat requests do (no
+        # `/v1`); keep it separate so `self.base_url` still reports the
+        # SDK-resolved request endpoint set by `super().__init__()` above.
+        self._discovery_base_url = base_url
 
     def list_models(self):
-        # Always set from the constructor's (required) base_url argument
-        assert self.base_url is not None
-        return lmstudio_model_info(self.base_url, api_key=self._client.api_key or "")
+        return lmstudio_model_info(
+            self._discovery_base_url, api_key=self._client.api_key or ""
+        )
 
 
 def lmstudio_model_info(base_url: str, api_key: str = "") -> list[ModelInfo]:
