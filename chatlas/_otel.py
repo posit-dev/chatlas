@@ -173,8 +173,9 @@ class ChatOtel(Generic[SubmitInputArgsT]):
 class ToolOtel:
     """
     The execute_tool span and duration metric for one tool invocation. Used as
-    a context manager; an invocation unwound before `record_result()` is
-    recorded as interrupted.
+    a context manager; an exception that escapes before `record_result()` is
+    recorded as an error, and any other unwind (e.g. an abandoned stream) as
+    interrupted.
     """
 
     def __init__(self, request: ContentToolRequest, parent: Optional[Span]) -> None:
@@ -192,7 +193,12 @@ class ToolOtel:
         exc: Optional[BaseException],
         tb: Optional[TracebackType],
     ) -> None:
-        if not self.recorded:
+        if self.recorded:
+            pass
+        elif isinstance(exc, Exception):
+            record_error(self.span, exc)
+            record_tool_otel_duration(self.request, self.start, type(exc).__name__)
+        else:
             record_tool_otel_interrupted(self.span, self.request, self.start)
         end_span(self.span)
 

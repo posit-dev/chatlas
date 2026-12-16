@@ -329,9 +329,7 @@ def test_builtin_tool_error_recorded(otel_setup: InMemorySpanExporter):
     assert attrs.get("error.type") == "RuntimeError"
 
 
-def test_on_tool_request_callback_error_recorded(otel_setup: InMemorySpanExporter):
-    # A non-ToolRejectError from an on_tool_request callback is still a tool
-    # failure, not an unwind the `finally` should report as "interrupted".
+def _chat_with_failing_tool_request_callback():
     chat = ChatOpenAI(model="gpt-4o-mini")
 
     def get_date() -> str:
@@ -344,50 +342,51 @@ def test_on_tool_request_callback_error_recorded(otel_setup: InMemorySpanExporte
         raise ValueError("callback blew up")
 
     chat.on_tool_request(bad_callback)
-    request = ContentToolRequest(id="call_1", name="get_date", arguments={})
+    return chat
 
-    results = list(chat._invoke_tool(request))
 
-    assert len(results) == 1
-    assert isinstance(results[0].error, ValueError)
-
+def _assert_tool_span_and_metric_errored(
+    exporter: InMemorySpanExporter, reader: InMemoryMetricReader
+) -> None:
     tool_spans = [
-        s for s in otel_setup.get_finished_spans() if s.name == "execute_tool get_date"
+        s for s in exporter.get_finished_spans() if s.name == "execute_tool get_date"
     ]
     assert len(tool_spans) == 1
-    assert tool_spans[0].status.status_code.name == "ERROR"
-    assert (tool_spans[0].attributes or {}).get("error.type") == "ValueError"
+    span = tool_spans[0]
+    assert span.status.status_code.name == "ERROR"
+    assert (span.attributes or {}).get("error.type") == "ValueError"
+    assert [e.name for e in span.events] == ["exception"]
+
+    tool_duration = _metric_points(reader)["gen_ai.execute_tool.duration"][0]
+    assert tool_duration.attributes["error.type"] == "ValueError"
+
+
+def test_on_tool_request_callback_error_propagates(
+    otel_setup: InMemorySpanExporter, otel_metrics: InMemoryMetricReader
+):
+    # Only a ToolRejectError becomes a tool result; any other error from an
+    # on_tool_request callback aborts the chat (as in ellmer), and the tool
+    # span records it by type rather than as "interrupted".
+    chat = _chat_with_failing_tool_request_callback()
+    request = ContentToolRequest(id="call_1", name="get_date", arguments={})
+
+    with pytest.raises(ValueError, match="callback blew up"):
+        list(chat._invoke_tool(request))
+
+    _assert_tool_span_and_metric_errored(otel_setup, otel_metrics)
 
 
 @pytest.mark.asyncio
-async def test_on_tool_request_callback_error_recorded_async(
-    otel_setup: InMemorySpanExporter,
+async def test_on_tool_request_callback_error_propagates_async(
+    otel_setup: InMemorySpanExporter, otel_metrics: InMemoryMetricReader
 ):
-    chat = ChatOpenAI(model="gpt-4o-mini")
-
-    def get_date() -> str:
-        "Return the current date"
-        return "2026-05-12"
-
-    chat.register_tool(get_date)
-
-    def bad_callback(request: ContentToolRequest) -> None:
-        raise ValueError("callback blew up")
-
-    chat.on_tool_request(bad_callback)
+    chat = _chat_with_failing_tool_request_callback()
     request = ContentToolRequest(id="call_1", name="get_date", arguments={})
 
-    results = [r async for r in chat._invoke_tool_async(request)]
+    with pytest.raises(ValueError, match="callback blew up"):
+        [r async for r in chat._invoke_tool_async(request)]
 
-    assert len(results) == 1
-    assert isinstance(results[0].error, ValueError)
-
-    tool_spans = [
-        s for s in otel_setup.get_finished_spans() if s.name == "execute_tool get_date"
-    ]
-    assert len(tool_spans) == 1
-    assert tool_spans[0].status.status_code.name == "ERROR"
-    assert (tool_spans[0].attributes or {}).get("error.type") == "ValueError"
+    _assert_tool_span_and_metric_errored(otel_setup, otel_metrics)
 
 
 @pytest.mark.vcr

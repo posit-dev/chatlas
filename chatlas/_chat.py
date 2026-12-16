@@ -66,7 +66,7 @@ from ._otel import AgentOtel, ChatOtel, ToolOtel, activate_span
 from ._provider import ModelInfo, Provider, StandardModelParams, SubmitInputArgsT
 from ._stream_controller import StreamController
 from ._tokens import tokens_log
-from ._tools import Tool, ToolBuiltIn
+from ._tools import Tool, ToolBuiltIn, ToolRejectError
 from ._turn import (
     AssistantTurn,
     SystemTurn,
@@ -3316,11 +3316,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
             result: ContentToolResult | None = None
 
-            # First, invoke the request callbacks. If one raises (e.g. a
-            # ToolRejectError), treat it like a tool failure.
+            # First, invoke the request callbacks. If a ToolRejectError is raised,
+            # treat it like a tool failure (i.e., gracefully handle it).
             try:
                 self._on_tool_request_callbacks.invoke(request)
-            except Exception as e:
+            except ToolRejectError as e:
                 yield self._handle_tool_error_result(request, e, otel)
                 return
 
@@ -3386,11 +3386,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
             result: ContentToolResult | None = None
 
-            # First, invoke the request callbacks. If one raises (e.g. a
-            # ToolRejectError), treat it like a tool failure.
+            # First, invoke the request callbacks. If a ToolRejectError is raised,
+            # treat it like a tool failure (i.e., gracefully handle it).
             try:
                 await self._on_tool_request_callbacks.invoke_async(request)
-            except Exception as e:
+            except ToolRejectError as e:
                 yield self._handle_tool_error_result(request, e, otel)
                 return
 
