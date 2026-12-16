@@ -58,13 +58,13 @@ import openai.types.shared_params.reasoning
 
 
 class SubmitInputArgs(TypedDict, total=False):
-    access_programs: (
-        openai.types.responses.response_create_params.AccessPrograms | openai.Omit
-    )
+    access_programs: Union[
+        openai.types.responses.response_create_params.AccessPrograms, openai.Omit
+    ]
     background: Union[bool, None, openai.Omit]
-    background_options: (
-        openai.types.responses.response_create_params.BackgroundOptions | openai.Omit
-    )
+    background_options: Union[
+        openai.types.responses.response_create_params.BackgroundOptions, openai.Omit
+    ]
     context_management: Union[
         Iterable[openai.types.responses.response_create_params.ContextManagement],
         None,
@@ -76,7 +76,7 @@ class SubmitInputArgs(TypedDict, total=False):
         None,
         openai.Omit,
     ]
-    image: openai.types.responses.response_create_params.Image | openai.Omit
+    image: Union[openai.types.responses.response_create_params.Image, openai.Omit]
     include: Union[
         list[
             Literal[
@@ -268,6 +268,7 @@ class SubmitInputArgs(TypedDict, total=False):
             "gpt-rosalind-research",
             "gpt-6-rosalind",
             "gpt-6.2-astra-law",
+            "gpt-6.3-astra-law",
             "gpt-6-astra-healthcare",
             "gpt-6.1-sol-healthcare",
             "gpt-6.2-astra-healthcare",
@@ -289,9 +290,9 @@ class SubmitInputArgs(TypedDict, total=False):
         openai.Omit,
     ]
     prompt_cache_key: Union[str, None, openai.Omit]
-    prompt_cache_options: (
-        openai.types.responses.response_create_params.PromptCacheOptions | openai.Omit
-    )
+    prompt_cache_options: Union[
+        openai.types.responses.response_create_params.PromptCacheOptions, openai.Omit
+    ]
     prompt_cache_retention: Union[Literal["in_memory", "24h"], None, openai.Omit]
     reasoning: Union[openai.types.shared_params.reasoning.Reasoning, None, openai.Omit]
     safety_identifier: Union[str, None, openai.Omit]
@@ -309,10 +310,10 @@ class SubmitInputArgs(TypedDict, total=False):
         openai.types.responses.response_create_params.StreamOptions, None, openai.Omit
     ]
     temperature: Union[float, None, openai.Omit]
-    text: (
-        openai.types.responses.response_text_config_param.ResponseTextConfigParam
-        | openai.Omit
-    )
+    text: Union[
+        openai.types.responses.response_text_config_param.ResponseTextConfigParam,
+        openai.Omit,
+    ]
     tool_choice: Union[
         Literal["none", "auto", "required"],
         openai.types.responses.tool_choice_allowed_param.ToolChoiceAllowedParam,
@@ -353,8 +354,8 @@ class SubmitInputArgs(TypedDict, total=False):
     top_logprobs: Union[int, None, openai.Omit]
     top_p: Union[float, None, openai.Omit]
     truncation: Union[Literal["auto", "disabled"], None, openai.Omit]
-    user: str | openai.Omit
+    user: Union[str, openai.Omit]
     extra_headers: Optional[Mapping[str, Union[str, openai.Omit]]]
     extra_query: Optional[Mapping[str, object]]
-    extra_body: object | None
-    timeout: float | openai.Timeout | None | openai.NotGiven
+    extra_body: Optional[object]
+    timeout: Union[float, openai.Timeout, None, openai.NotGiven]

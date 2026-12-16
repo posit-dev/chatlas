@@ -160,7 +160,7 @@ class SubmitInputArgs(TypedDict, total=False):
         openai.types.chat.completion_create_params.Moderation, None, openai.Omit
     ]
     n: Union[int, None, openai.Omit]
-    parallel_tool_calls: bool | openai.Omit
+    parallel_tool_calls: Union[bool, openai.Omit]
     prediction: Union[
         openai.types.chat.chat_completion_prediction_content_param.ChatCompletionPredictionContentParam,
         None,
@@ -168,9 +168,9 @@ class SubmitInputArgs(TypedDict, total=False):
     ]
     presence_penalty: Union[float, None, openai.Omit]
     prompt_cache_key: Union[str, None, openai.Omit]
-    prompt_cache_options: (
-        openai.types.chat.completion_create_params.PromptCacheOptions | openai.Omit
-    )
+    prompt_cache_options: Union[
+        openai.types.chat.completion_create_params.PromptCacheOptions, openai.Omit
+    ]
     prompt_cache_retention: Union[Literal["in_memory", "24h"], None, openai.Omit]
     reasoning_effort: Union[
         Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"],
@@ -217,12 +217,12 @@ class SubmitInputArgs(TypedDict, total=False):
     ]
     top_logprobs: Union[int, None, openai.Omit]
     top_p: Union[float, None, openai.Omit]
-    user: str | openai.Omit
+    user: Union[str, openai.Omit]
     verbosity: Union[Literal["low", "medium", "high"], None, openai.Omit]
-    web_search_options: (
-        openai.types.chat.completion_create_params.WebSearchOptions | openai.Omit
-    )
+    web_search_options: Union[
+        openai.types.chat.completion_create_params.WebSearchOptions, openai.Omit
+    ]
     extra_headers: Optional[Mapping[str, Union[str, openai.Omit]]]
     extra_query: Optional[Mapping[str, object]]
-    extra_body: object | None
-    timeout: float | openai.Timeout | None | openai.NotGiven
+    extra_body: Optional[object]
+    timeout: Union[float, openai.Timeout, None, openai.NotGiven]

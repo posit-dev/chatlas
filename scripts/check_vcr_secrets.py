@@ -110,7 +110,7 @@ def main():
         return 0
 
     chat = ChatAnthropic(
-        model="claude-sonnet-4-5",
+        model="claude-sonnet-5",
         system_prompt=SYSTEM_PROMPT,
     )
 
