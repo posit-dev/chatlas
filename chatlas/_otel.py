@@ -325,12 +325,18 @@ def otel_tool_definitions(
     # Built-in (provider-executed) tools have no argument schema, so only
     # `Tool`s are recorded. Providers that implement structured output via
     # tool calling add a private tool to the request; record it so the span
-    # matches.
-    definitions = [
-        as_otel_tool_definition(tool)
-        for tool in (tools or {}).values()
-        if isinstance(tool, Tool)
-    ]
+    # matches. Providers that drop registered tools from the request once
+    # `data_model` is set must not claim they were sent either.
+    omit_tools = data_model is not None and provider.drops_tools_with_data_model
+    definitions = (
+        []
+        if omit_tools
+        else [
+            as_otel_tool_definition(tool)
+            for tool in (tools or {}).values()
+            if isinstance(tool, Tool)
+        ]
+    )
     if data_model is not None:
         structured_tool = provider.structured_output_tool(data_model)
         if structured_tool is not None:

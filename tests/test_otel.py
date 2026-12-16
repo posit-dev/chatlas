@@ -9,7 +9,14 @@ import pytest
 
 pytest.importorskip("opentelemetry.sdk")
 
-from chatlas import ChatAnthropic, ChatGoogle, ChatOpenAI, _chat, _otel
+from chatlas import (
+    ChatAnthropic,
+    ChatGoogle,
+    ChatOpenAI,
+    ChatOpenAICompletions,
+    _chat,
+    _otel,
+)
 from chatlas._content import (
     Content,
     ContentImageInline,
@@ -319,6 +326,67 @@ def test_builtin_tool_error_recorded(otel_setup: InMemorySpanExporter):
     assert tool_span.status.status_code.name == "ERROR"
     attrs = tool_span.attributes or {}
     assert attrs.get("error.type") == "RuntimeError"
+
+
+def test_on_tool_request_callback_error_recorded(otel_setup: InMemorySpanExporter):
+    # A non-ToolRejectError from an on_tool_request callback is still a tool
+    # failure, not an unwind the `finally` should report as "interrupted".
+    chat = ChatOpenAI(model="gpt-4o-mini")
+
+    def get_date() -> str:
+        "Return the current date"
+        return "2026-05-12"
+
+    chat.register_tool(get_date)
+
+    def bad_callback(request: ContentToolRequest) -> None:
+        raise ValueError("callback blew up")
+
+    chat.on_tool_request(bad_callback)
+    request = ContentToolRequest(id="call_1", name="get_date", arguments={})
+
+    results = list(chat._invoke_tool(request))
+
+    assert len(results) == 1
+    assert isinstance(results[0].error, ValueError)
+
+    tool_spans = [
+        s for s in otel_setup.get_finished_spans() if s.name == "execute_tool get_date"
+    ]
+    assert len(tool_spans) == 1
+    assert tool_spans[0].status.status_code.name == "ERROR"
+    assert (tool_spans[0].attributes or {}).get("error.type") == "ValueError"
+
+
+@pytest.mark.asyncio
+async def test_on_tool_request_callback_error_recorded_async(
+    otel_setup: InMemorySpanExporter,
+):
+    chat = ChatOpenAI(model="gpt-4o-mini")
+
+    def get_date() -> str:
+        "Return the current date"
+        return "2026-05-12"
+
+    chat.register_tool(get_date)
+
+    def bad_callback(request: ContentToolRequest) -> None:
+        raise ValueError("callback blew up")
+
+    chat.on_tool_request(bad_callback)
+    request = ContentToolRequest(id="call_1", name="get_date", arguments={})
+
+    results = [r async for r in chat._invoke_tool_async(request)]
+
+    assert len(results) == 1
+    assert isinstance(results[0].error, ValueError)
+
+    tool_spans = [
+        s for s in otel_setup.get_finished_spans() if s.name == "execute_tool get_date"
+    ]
+    assert len(tool_spans) == 1
+    assert tool_spans[0].status.status_code.name == "ERROR"
+    assert (tool_spans[0].attributes or {}).get("error.type") == "ValueError"
 
 
 @pytest.mark.vcr
@@ -988,6 +1056,41 @@ def test_output_type_and_tool_definitions_with_data_model(
     assert get_date_def["parameters"]["type"] == "object"
 
 
+def test_tool_definitions_omitted_for_completions_api_with_data_model(
+    otel_setup: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch
+):
+    # The Completions API rejects `tools` alongside `response_format`, so
+    # `OpenAICompletionsProvider._chat_perform_args()` drops registered tools
+    # once `data_model` is set. The span must not claim they were sent.
+    monkeypatch.setenv("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "true")
+
+    class Person(BaseModel):
+        name: str
+
+    chat = ChatOpenAICompletions(model="gpt-4o-mini")
+    _mock_completion(chat)
+
+    def get_date() -> str:
+        "Return the current date"
+        return "2026-05-12"
+
+    chat.register_tool(get_date)
+
+    turn = user_turn("Say hello.")
+    for _ in chat._submit_turns(
+        turn,
+        echo="none",
+        stream=False,
+        data_model=Person,
+        controller=StreamController(),
+    ):
+        pass
+
+    chat_span = _finished_span(otel_setup, "chat ")
+    attrs = chat_span.attributes or {}
+    assert "gen_ai.tool.definitions" not in attrs
+
+
 def test_tool_definitions_omitted_without_content_capture(
     otel_setup: InMemorySpanExporter,
 ):
@@ -1213,6 +1316,29 @@ def test_duration_metric_tagged_with_error_when_stream_turn_build_fails(
 
     with pytest.raises(ValueError, match="cannot be parsed"):
         list(chat.stream("Say hello."))
+
+    points = _metric_points(otel_metrics)
+    duration = points["gen_ai.client.inference.duration"]
+    assert len(duration) == 1
+    assert duration[0].attributes["error.type"] == "ValueError"
+
+
+def test_duration_metric_tagged_with_error_when_finalize_fails(
+    otel_metrics: InMemoryMetricReader, monkeypatch: pytest.MonkeyPatch
+):
+    # Parsing can succeed while a later step (turn finalization, response
+    # cleanup) still fails; the duration metric must reflect that failure
+    # too, not just a parse failure.
+    chat = ChatOpenAI(model="gpt-4o-mini")
+    _mock_completion(chat)
+
+    def bad_finalize(provider, turn):
+        raise ValueError("finalization blew up")
+
+    monkeypatch.setattr(_chat, "finalize_assistant_turn", bad_finalize)
+
+    with pytest.raises(ValueError, match="finalization blew up"):
+        chat.chat("Say hello.", stream=False)
 
     points = _metric_points(otel_metrics)
     duration = points["gen_ai.client.inference.duration"]

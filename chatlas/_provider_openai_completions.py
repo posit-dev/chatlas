@@ -16,6 +16,7 @@ from openai.types.chat import (
     ChatCompletionUserMessageParam,
 )
 from openai.types.chat.chat_completion_content_part_image_param import ImageURL
+from openai.types.completion_usage import CompletionUsage
 from pydantic import BaseModel
 
 from ._chat import Chat
@@ -204,6 +205,11 @@ class OpenAICompletionsProvider(
         "The Chat Completions API has no concept of provider-run tools."
     )
 
+    # `_chat_perform_args()` below drops `tools` from the request once
+    # `data_model` is set, since the API rejects `tools` alongside
+    # `response_format`.
+    drops_tools_with_data_model = True
+
     def __init__(
         self,
         *,
@@ -351,13 +357,16 @@ class OpenAICompletionsProvider(
         return self._response_as_turn(completion, has_data_model)
 
     def value_tokens(self, completion):
-        usage = completion.usage
+        usage, x_groq_usage = self._usage_and_x_groq_usage(completion)
         if usage is None:
             # For some reason ChatGroq() includes tokens under completion.x_groq
             # Groq does not support caching, so we set cached_tokens to 0
-            if hasattr(completion, "x_groq"):
-                usage = completion.x_groq["usage"]  # type: ignore
-                return usage["prompt_tokens"], usage["completion_tokens"], 0
+            if x_groq_usage is not None:
+                return (
+                    x_groq_usage["prompt_tokens"],
+                    x_groq_usage["completion_tokens"],
+                    0,
+                )
             else:
                 return None
 
@@ -377,13 +386,30 @@ class OpenAICompletionsProvider(
         )
 
     def value_reasoning_tokens(self, completion):
-        usage = completion.usage
+        usage, _ = self._usage_and_x_groq_usage(completion)
         if usage is None:
             return None
         details = getattr(usage, "completion_tokens_details", None)
         if details is None:
             return None
         return getattr(details, "reasoning_tokens", None)
+
+    @staticmethod
+    def _usage_and_x_groq_usage(
+        completion: Any,
+    ) -> tuple[Optional[CompletionUsage], Optional[dict]]:
+        # `completion` is a `ChatCompletion` once `stream_turn()`/`value_turn()`
+        # have parsed it, but telemetry also reads token usage from the raw,
+        # still-merging dict a streamed response accumulates into (see
+        # `stream_merge_chunks()`), so both shapes need handling here.
+        if isinstance(completion, dict):
+            usage_raw = completion.get("usage")
+            usage = CompletionUsage.model_validate(usage_raw) if usage_raw else None
+            x_groq = completion.get("x_groq")
+        else:
+            usage = completion.usage
+            x_groq = getattr(completion, "x_groq", None)
+        return usage, (x_groq["usage"] if x_groq else None)
 
     def _turns_as_inputs(self, turns: list[Turn]) -> list["ChatCompletionMessageParam"]:
         res: list["ChatCompletionMessageParam"] = []

@@ -3098,11 +3098,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             has_data_model=data_model is not None,
                             turns=provider_turns,
                         )
-                        # Duration recorded now that parsing succeeded; if it
-                        # raises instead, the exception handler below records
-                        # it tagged with the real error type.
-                        record_chat_duration(self.provider, result, request_start)
-                        request_start = None
                         emit_image_contents(turn, emit)
                         if echo == "all":
                             emit_other_contents(turn, emit)
@@ -3110,20 +3105,24 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         record_chat_span_output(chat_span, turn)
                         acc.complete_turn(turn)
                     else:
-                        # Nothing left to parse; duration recorded now.
-                        record_chat_duration(
-                            self.provider,
-                            result,
-                            request_start,
-                            error_type="cancelled",
-                        )
-                        request_start = None
                         partial_turn = self._turns[-1] if self._turns else None
                         if isinstance(partial_turn, AssistantTurn):
                             record_chat_span_output(chat_span, partial_turn)
                 finally:
                     acc.finalize_turn()
                     close_response(response)
+
+                # Duration recorded now that parsing, turn finalization, and
+                # cleanup have all completed; if any of them instead raised,
+                # the exception handler below records it tagged with the real
+                # error type.
+                record_chat_duration(
+                    self.provider,
+                    result,
+                    request_start,
+                    error_type="cancelled" if controller.cancelled else None,
+                )
+                request_start = None
 
                 if not controller.cancelled:
                     succeeded = True
@@ -3145,12 +3144,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     has_data_model=data_model is not None,
                     turns=provider_turns,
                 )
-                # Duration recorded now that parsing succeeded; if it raises
-                # instead, the exception handler below records it tagged with
-                # the real error type.
-                record_chat_duration(self.provider, response, request_start)
-                request_start = None
-
                 emit_thinking_contents(turn, emit)
                 emit_web_contents(turn, emit)
 
@@ -3165,6 +3158,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 turn = finalize_assistant_turn(self.provider, turn)
                 record_chat_span_output(chat_span, turn)
                 self._turns.extend([user_turn, turn])
+                # Duration recorded now that parsing, turn finalization, and
+                # span/turn bookkeeping have all completed; if any of them
+                # instead raised, the exception handler below records it
+                # tagged with the real error type.
+                record_chat_duration(self.provider, response, request_start)
+                request_start = None
                 succeeded = True
         except Exception as e:
             record_chat_span_error(chat_span, self.provider, e, request_start)
@@ -3341,11 +3340,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             has_data_model=data_model is not None,
                             turns=provider_turns,
                         )
-                        # Duration recorded now that parsing succeeded; if it
-                        # raises instead, the exception handler below records
-                        # it tagged with the real error type.
-                        record_chat_duration(self.provider, result, request_start)
-                        request_start = None
                         emit_image_contents(turn, emit)
                         if echo == "all":
                             emit_other_contents(turn, emit)
@@ -3353,20 +3347,24 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         record_chat_span_output(chat_span, turn)
                         acc.complete_turn(turn)
                     else:
-                        # Nothing left to parse; duration recorded now.
-                        record_chat_duration(
-                            self.provider,
-                            result,
-                            request_start,
-                            error_type="cancelled",
-                        )
-                        request_start = None
                         partial_turn = self._turns[-1] if self._turns else None
                         if isinstance(partial_turn, AssistantTurn):
                             record_chat_span_output(chat_span, partial_turn)
                 finally:
                     acc.finalize_turn()
                     await aclose_response(response)
+
+                # Duration recorded now that parsing, turn finalization, and
+                # cleanup have all completed; if any of them instead raised,
+                # the exception handler below records it tagged with the real
+                # error type.
+                record_chat_duration(
+                    self.provider,
+                    result,
+                    request_start,
+                    error_type="cancelled" if controller.cancelled else None,
+                )
+                request_start = None
 
                 if not controller.cancelled:
                     succeeded = True
@@ -3388,12 +3386,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     has_data_model=data_model is not None,
                     turns=provider_turns,
                 )
-                # Duration recorded now that parsing succeeded; if it raises
-                # instead, the exception handler below records it tagged with
-                # the real error type.
-                record_chat_duration(self.provider, response, request_start)
-                request_start = None
-
                 emit_thinking_contents(turn, emit)
                 emit_web_contents(turn, emit)
 
@@ -3408,6 +3400,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 turn = finalize_assistant_turn(self.provider, turn)
                 record_chat_span_output(chat_span, turn)
                 self._turns.extend([user_turn, turn])
+                # Duration recorded now that parsing, turn finalization, and
+                # span/turn bookkeeping have all completed; if any of them
+                # instead raised, the exception handler below records it
+                # tagged with the real error type.
+                record_chat_duration(self.provider, response, request_start)
+                request_start = None
                 succeeded = True
         except Exception as e:
             record_chat_span_error(chat_span, self.provider, e, request_start)
@@ -3474,10 +3472,20 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 return
 
             # First, invoke the request callbacks. If a ToolRejectError is raised,
-            # treat it like a tool failure (i.e., gracefully handle it).
+            # treat it like a tool failure (i.e., gracefully handle it). Any
+            # other exception is still a tool failure, not an interruption --
+            # record it the same way, rather than let it reach the `finally`
+            # below unrecorded.
             try:
                 self._on_tool_request_callbacks.invoke(request)
             except ToolRejectError as e:
+                record_error(tool_span, e)
+                result = self._handle_tool_error_result(request, e)
+                record_tool_otel_result(request, tool_start, result)
+                recorded = True
+                yield result
+                return
+            except Exception as e:
                 record_error(tool_span, e)
                 result = self._handle_tool_error_result(request, e)
                 record_tool_otel_result(request, tool_start, result)
@@ -3569,10 +3577,20 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 return
 
             # First, invoke the request callbacks. If a ToolRejectError is raised,
-            # treat it like a tool failure (i.e., gracefully handle it).
+            # treat it like a tool failure (i.e., gracefully handle it). Any
+            # other exception is still a tool failure, not an interruption --
+            # record it the same way, rather than let it reach the `finally`
+            # below unrecorded.
             try:
                 await self._on_tool_request_callbacks.invoke_async(request)
             except ToolRejectError as e:
+                record_error(tool_span, e)
+                result = self._handle_tool_error_result(request, e)
+                record_tool_otel_result(request, tool_start, result)
+                recorded = True
+                yield result
+                return
+            except Exception as e:
                 record_error(tool_span, e)
                 result = self._handle_tool_error_result(request, e)
                 record_tool_otel_result(request, tool_start, result)

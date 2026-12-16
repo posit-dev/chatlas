@@ -152,6 +152,15 @@ class Provider(
     server-side tools, or naming a `Chat` constructor that can.
     """
 
+    drops_tools_with_data_model: ClassVar[bool] = False
+    """
+    Whether this provider omits registered tools from the request when
+    `data_model` is set (e.g. because its structured-output mechanism can't be
+    combined with tool definitions). Most providers send both; telemetry
+    (`otel_tool_definitions()`) consults this so a span doesn't claim tools
+    were sent that the request actually dropped.
+    """
+
     def __init__(self, *, name: str, model: str, base_url: str | None = None):
         self._name = name
         self._model = model
