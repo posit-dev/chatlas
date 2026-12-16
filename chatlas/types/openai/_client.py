@@ -13,20 +13,20 @@ import openai.auth._workload
 
 class ChatClientArgs(TypedDict, total=False):
     api_key: Union[str, Callable[[], Awaitable[str]], None]
-    admin_api_key: str | None
-    workload_identity: (
-        openai.auth._workload.WorkloadIdentity
-        | openai.auth._workload.X509WorkloadIdentity
-        | None
-    )
-    organization: str | None
-    project: str | None
-    webhook_secret: str | None
-    provider: openai._provider._Provider | None
-    base_url: str | httpx2.URL | None | openai.NotGiven
+    admin_api_key: Optional[str]
+    workload_identity: Union[
+        openai.auth._workload.WorkloadIdentity,
+        openai.auth._workload.X509WorkloadIdentity,
+        None,
+    ]
+    organization: Optional[str]
+    project: Optional[str]
+    webhook_secret: Optional[str]
+    provider: Optional[openai._provider._Provider]
+    base_url: Union[str, httpx2.URL, None, openai.NotGiven]
     data_residency: Optional[Literal["global", "us", "eu", "ae", "au", "in", "jp"]]
-    websocket_base_url: str | httpx2.URL | None
-    timeout: float | openai.Timeout | None | openai.NotGiven
+    websocket_base_url: Union[str, httpx2.URL, None]
+    timeout: Union[float, openai.Timeout, None, openai.NotGiven]
     max_retries: int
     on_retry: Optional[Callable[[openai.RetryEvent], Optional[Awaitable[None]]]]
     on_call_finished: Optional[
@@ -34,6 +34,6 @@ class ChatClientArgs(TypedDict, total=False):
     ]
     default_headers: Optional[Mapping[str, str]]
     default_query: Optional[Mapping[str, object]]
-    http_client: httpx2.Client | httpx2.AsyncClient | None
+    http_client: Optional[httpx2.AsyncClient]
     _strict_response_validation: bool
     _enforce_credentials: bool

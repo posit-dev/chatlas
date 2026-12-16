@@ -46,14 +46,12 @@ class ChatClientArgs(TypedDict, total=False):
         list[tuple[str, str]],
         None,
     ]
-    verify: ssl.SSLContext | str | bool
+    verify: Union[ssl.SSLContext, str, bool]
     cert: Union[str, tuple[str, str], tuple[str, str, str], None]
     http1: bool
     http2: bool
     proxy: Union[httpx.URL, str, httpx.Proxy, None]
-    mounts: Optional[
-        Mapping[str, httpx.BaseTransport | httpx.AsyncBaseTransport | None]
-    ]
+    mounts: Optional[Mapping[str, Optional[httpx.AsyncBaseTransport]]]
     timeout: Union[
         float,
         None,
@@ -64,6 +62,6 @@ class ChatClientArgs(TypedDict, total=False):
     limits: httpx.Limits
     max_redirects: int
     event_hooks: Optional[Mapping[str, list[Callable[..., Any]]]]
-    transport: httpx.BaseTransport | httpx.AsyncBaseTransport | None
+    transport: Optional[httpx.AsyncBaseTransport]
     trust_env: bool
     default_encoding: Union[str, Callable[[bytes], str]]
