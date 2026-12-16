@@ -454,23 +454,14 @@ def _reasoning_level(kwargs: Optional[Mapping[str, Any]]) -> Optional[str]:
 
 
 # Records the token usage histograms and counters, and the usage/response
-# attributes on the chat span, for a completed model request. This runs
-# before the response is parsed into a turn: the tokens were spent either
-# way, even if parsing then fails. A user-cancelled stream is still a
-# completed request (tokens and response id may be known), but is reported
-# with an error status and `error_type = "cancelled"` on the span, matching
-# the `cancelled` finish reason set on the partial turn.
-#
-# The operation duration metric is recorded separately, by
-# `record_chat_duration()`, once parsing has either succeeded or failed --
-# see its docstring for why. A successful request's OK status is likewise
-# deliberately NOT set here: it is stamped later, via `record_chat_span_ok()`,
-# once nothing more can fail.
-def record_chat_span_status(
+# attributes on the chat span, for a completed model request. The tokens were
+# spent even if the response later fails to parse, so this runs before
+# parsing. The duration metric and span status wait until after parsing; see
+# `record_chat_duration()` and `record_chat_span_status()`.
+def record_chat_span_response(
     span: Span,
     provider: Provider[Any, Any, Any, Any],
     result: Any,
-    error_type: Optional[str] = None,
 ) -> None:
     attributes = otel_metric_attributes(provider, result)
     tokens = _safe_value_tokens(provider, result)
@@ -521,21 +512,18 @@ def record_chat_span_status(
     if reasoning > 0:
         span.set_attribute("gen_ai.usage.reasoning.output_tokens", reasoning)
 
-    if error_type is not None:
-        span.set_status(StatusCode.ERROR)
-        span.set_attribute("error.type", error_type)
 
-
-# Records the `gen_ai.client.inference.duration` histogram. Called once
-# parsing the response into a turn has either succeeded or failed (unlike
-# `record_chat_span_status()`, which runs before parsing), so a response that
-# fails to parse -- e.g. a truncated `data_model` response -- is tagged with
-# `error_type` instead of recorded as a success.
+# Records the `gen_ai.client.inference.duration` histogram. A successful
+# request passes the parsed `result` (for `gen_ai.response.model`) and no
+# `error_type`. Called only once parsing has succeeded or failed, so a
+# response that fails to parse -- e.g. a truncated `data_model` response -- is
+# tagged with its `error_type` instead of recorded as a success.
 def record_chat_duration(
     provider: Provider[Any, Any, Any, Any],
-    result: Any,
     start: float,
+    *,
     error_type: Optional[str] = None,
+    result: Any = None,
 ) -> None:
     record_histogram(
         "gen_ai.client.inference.duration",
@@ -544,13 +532,18 @@ def record_chat_duration(
     )
 
 
-# Marks a successfully completed request OK. Set last -- once the whole
-# request path (turn assembly, structured-output parsing, response cleanup)
-# has finished -- because the SDK treats Ok as final: it overrides any prior
-# Error and ignores any later one (the spec's `Ok > Error > Unset` total
-# order), so stamping it earlier could mask a late failure.
-def record_chat_span_ok(span: Span) -> None:
+# Sets the final status of a completed chat span. Call it last, once the
+# whole request path (turn assembly, structured-output parsing, response
+# cleanup) has finished: the SDK treats Ok as final (the spec's
+# `Ok > Error > Unset` total order), so setting it earlier would hide a later
+# failure. A cancelled stream is reported as an error with
+# `error.type = "cancelled"`, matching the duration metric.
+def record_chat_span_status(span: Span, error_type: Optional[str] = None) -> None:
     if not span.is_recording():
+        return
+    if error_type is not None:
+        span.set_status(StatusCode.ERROR)
+        span.set_attribute("error.type", error_type)
         return
     span.set_status(StatusCode.OK)
 
@@ -612,22 +605,10 @@ def record_chat_span_error(
     start: Optional[float],
 ) -> None:
     if start is not None:
-        record_chat_duration_error(provider, type(error).__name__, start)
+        record_chat_duration(provider, start, error_type=type(error).__name__)
     record_error(span, error)
     if span.is_recording():
         span.set_attribute("gen_ai.response.finish_reasons", ["error"])
-
-
-def record_chat_duration_error(
-    provider: Provider[Any, Any, Any, Any],
-    error_type: str,
-    start: float,
-) -> None:
-    record_histogram(
-        "gen_ai.client.inference.duration",
-        time.monotonic() - start,
-        {**otel_metric_attributes(provider), "error.type": error_type},
-    )
 
 
 # Records a model request that was unwound before it was recorded as a
@@ -639,7 +620,7 @@ def record_chat_span_interrupted(
     provider: Provider[Any, Any, Any, Any],
     start: float,
 ) -> None:
-    record_chat_duration_error(provider, "interrupted", start)
+    record_chat_duration(provider, start, error_type="interrupted")
     if not span.is_recording():
         return
     span.set_status(StatusCode.ERROR)

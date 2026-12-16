@@ -71,8 +71,8 @@ from ._otel import (
     record_chat_duration,
     record_chat_span_error,
     record_chat_span_interrupted,
-    record_chat_span_ok,
     record_chat_span_output,
+    record_chat_span_response,
     record_chat_span_status,
     record_chat_ttft,
     record_chat_ttft_attr,
@@ -3012,9 +3012,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         # Measured from request issuance; the finally covers unwinds that no
         # handler sees (e.g. a keyboard interrupt or an abandoned stream).
         request_start: Optional[float] = time.monotonic()
-        # Set once the whole request path has completed; gates the OK stamp in
-        # the finally (stamped last since the SDK treats Ok as final).
-        succeeded = False
+        # Set once the whole request path has completed; gates the final
+        # status stamp in the finally (stamped last since the SDK treats Ok as
+        # final). `error_type` is "cancelled" for a cancelled stream.
+        completed = False
+        error_type: Optional[str] = None
         try:
 
             def emit(x: str | Content):
@@ -3105,12 +3107,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     # and a response id may be known), but it reports an error
                     # status with `error.type = "cancelled"`, matching the
                     # finish reason set on the partial turn below.
-                    record_chat_span_status(
-                        chat_span,
-                        self.provider,
-                        result,
-                        error_type="cancelled" if controller.cancelled else None,
-                    )
+                    if controller.cancelled:
+                        error_type = "cancelled"
+                    record_chat_span_response(chat_span, self.provider, result)
 
                     if not controller.cancelled:
                         turn = self.provider.stream_turn(
@@ -3138,14 +3137,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 # error type.
                 record_chat_duration(
                     self.provider,
-                    result,
                     request_start,
-                    error_type="cancelled" if controller.cancelled else None,
+                    error_type=error_type,
+                    result=result,
                 )
                 request_start = None
-
-                if not controller.cancelled:
-                    succeeded = True
+                completed = True
 
             else:
                 with activate_span(chat_span):
@@ -3157,7 +3154,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         kwargs=all_kwargs,
                     )
 
-                record_chat_span_status(chat_span, self.provider, response)
+                record_chat_span_response(chat_span, self.provider, response)
 
                 turn = self.provider.value_turn(
                     response,
@@ -3182,9 +3179,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 # span/turn bookkeeping have all completed; if any of them
                 # instead raised, the exception handler below records it
                 # tagged with the real error type.
-                record_chat_duration(self.provider, response, request_start)
+                record_chat_duration(self.provider, request_start, result=response)
                 request_start = None
-                succeeded = True
+                completed = True
         except Exception as e:
             record_chat_span_error(chat_span, self.provider, e, request_start)
             # Duration recorded (or nothing to record); the finally must not
@@ -3192,8 +3189,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             request_start = None
             raise
         finally:
-            if succeeded:
-                record_chat_span_ok(chat_span)
+            if completed:
+                record_chat_span_status(chat_span, error_type)
             if request_start is not None:
                 record_chat_span_interrupted(chat_span, self.provider, request_start)
             end_span(chat_span)
@@ -3252,9 +3249,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         # Measured from request issuance; the finally covers unwinds that no
         # handler sees (e.g. a keyboard interrupt or an abandoned stream).
         request_start: Optional[float] = time.monotonic()
-        # Set once the whole request path has completed; gates the OK stamp in
-        # the finally (stamped last since the SDK treats Ok as final).
-        succeeded = False
+        # Set once the whole request path has completed; gates the final
+        # status stamp in the finally (stamped last since the SDK treats Ok as
+        # final). `error_type` is "cancelled" for a cancelled stream.
+        completed = False
+        error_type: Optional[str] = None
         try:
 
             def emit(x: str | Content):
@@ -3347,12 +3346,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     # and a response id may be known), but it reports an error
                     # status with `error.type = "cancelled"`, matching the
                     # finish reason set on the partial turn below.
-                    record_chat_span_status(
-                        chat_span,
-                        self.provider,
-                        result,
-                        error_type="cancelled" if controller.cancelled else None,
-                    )
+                    if controller.cancelled:
+                        error_type = "cancelled"
+                    record_chat_span_response(chat_span, self.provider, result)
 
                     if not controller.cancelled:
                         turn = self.provider.stream_turn(
@@ -3380,14 +3376,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 # error type.
                 record_chat_duration(
                     self.provider,
-                    result,
                     request_start,
-                    error_type="cancelled" if controller.cancelled else None,
+                    error_type=error_type,
+                    result=result,
                 )
                 request_start = None
-
-                if not controller.cancelled:
-                    succeeded = True
+                completed = True
 
             else:
                 with activate_span(chat_span):
@@ -3399,7 +3393,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         kwargs=all_kwargs,
                     )
 
-                record_chat_span_status(chat_span, self.provider, response)
+                record_chat_span_response(chat_span, self.provider, response)
 
                 turn = self.provider.value_turn(
                     response,
@@ -3424,9 +3418,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 # span/turn bookkeeping have all completed; if any of them
                 # instead raised, the exception handler below records it
                 # tagged with the real error type.
-                record_chat_duration(self.provider, response, request_start)
+                record_chat_duration(self.provider, request_start, result=response)
                 request_start = None
-                succeeded = True
+                completed = True
         except Exception as e:
             record_chat_span_error(chat_span, self.provider, e, request_start)
             # Duration recorded (or nothing to record); the finally must not
@@ -3434,8 +3428,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             request_start = None
             raise
         finally:
-            if succeeded:
-                record_chat_span_ok(chat_span)
+            if completed:
+                record_chat_span_status(chat_span, error_type)
             if request_start is not None:
                 record_chat_span_interrupted(chat_span, self.provider, request_start)
             end_span(chat_span)
