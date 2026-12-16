@@ -700,7 +700,9 @@ class TestToolFromMCPClientFactory:
     @pytest.mark.asyncio
     async def test_client_factory_used_per_call(self):
         factory, creations = self.create_mock_factory()
-        tool = Tool.from_mcp(mcp_tool=self.create_mock_mcp_tool(), client_factory=factory)
+        tool = Tool.from_mcp(
+            mcp_tool=self.create_mock_mcp_tool(), client_factory=factory
+        )
 
         res1 = await tool.func(x=1, y=2)
         res2 = await tool.func(x=3, y=4)

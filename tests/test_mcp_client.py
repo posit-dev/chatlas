@@ -718,6 +718,7 @@ class TestStatelessRegistration:
             LegacyMCPServerError,
             MCPSessionManager,
         )
+
         manager = MCPSessionManager()
         async with http_mcp_server("http_legacy_stub.py"):
             info = HTTPSessionInfo(name="", url=SERVER_URL)
