@@ -28,6 +28,10 @@ class ChatClientArgs(TypedDict, total=False):
     websocket_base_url: str | httpx2.URL | None
     timeout: float | openai.Timeout | None | openai.NotGiven
     max_retries: int
+    on_retry: Optional[Callable[[openai.RetryEvent], Optional[Awaitable[None]]]]
+    on_call_finished: Optional[
+        Callable[[openai.CallFinishedEvent], Optional[Awaitable[None]]]
+    ]
     default_headers: Optional[Mapping[str, str]]
     default_query: Optional[Mapping[str, object]]
     http_client: httpx2.Client | httpx2.AsyncClient | None
