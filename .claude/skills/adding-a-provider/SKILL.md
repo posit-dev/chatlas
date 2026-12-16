@@ -105,10 +105,8 @@ When implementing a new LLM provider, follow this systematic approach:
 **Optional hooks (telemetry)**: a provider works without these, but its OpenTelemetry spans and metrics are thinner. OpenAI-compatible providers inherit most of them.
 - `base_url`: pass the resolved endpoint to `Provider.__init__()` so spans get `server.address`/`server.port`.
 - `OTEL_PROVIDER_NAMES` in `chatlas/_otel.py`: add an entry if the [semconv registry](https://opentelemetry.io/docs/specs/semconv/registry/attributes/gen-ai/) defines a well-known `gen_ai.provider.name` for the provider.
-- `value_reasoning_level()`: if `Chat[Name]()` takes `reasoning`, read the level back out of the request kwargs. Put it next to the `reasoning` translation and add the constructor to `test_reasoning_level_round_trips` in `tests/test_otel.py`.
 - `value_reasoning_tokens()`: if the API reports reasoning tokens separately from output tokens.
 - `structured_output_tool()`: if `data_model` is implemented through a private tool call rather than native structured output.
-- `drops_tools_with_data_model`: set it if the API can't combine registered tools with structured output, and consult it when building the request.
 
 ## 6. Common Patterns
 - **Environment variables**: Use `[PROVIDER]_API_KEY` format

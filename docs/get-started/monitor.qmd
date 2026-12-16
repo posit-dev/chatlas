@@ -190,7 +190,7 @@ Each **chat span** (one per model API call) records:
 
 - Provider and requested model (`gen_ai.provider.name`, `gen_ai.request.model`)
 - Server address and port (`server.address`, `server.port`)
-- Request parameters that were actually sent (`gen_ai.request.max_tokens`, `gen_ai.request.temperature`, `gen_ai.request.reasoning.level`, etc.), plus `gen_ai.request.stream` for streamed requests and `gen_ai.output.type` when structured output is requested
+- Request parameters that were actually sent (`gen_ai.request.max_tokens`, `gen_ai.request.temperature`, etc.), plus `gen_ai.request.stream` for streamed requests and `gen_ai.output.type` when structured output is requested
 - Token usage (`gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`), including cache-read and reasoning tokens when the provider reports them (`gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.reasoning.output_tokens`)
 - Response model and ID (`gen_ai.response.model`, `gen_ai.response.id`), plus the finish reason (`gen_ai.response.finish_reasons`)
 - For streamed responses, time to first non-empty text or thinking token (`gen_ai.response.time_to_first_chunk`)

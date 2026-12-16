@@ -4,7 +4,7 @@ import os
 import time
 from contextlib import AbstractContextManager, nullcontext
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, Generic, Mapping, Optional
+from typing import TYPE_CHECKING, Any, Mapping, Optional
 from urllib.parse import urlparse
 
 import orjson
@@ -12,7 +12,6 @@ from opentelemetry import metrics, trace
 from opentelemetry.trace import SpanKind, StatusCode
 
 from ._content import Content, ContentText, ContentToolRequest, ContentToolResult
-from ._provider import SubmitInputArgsT
 from ._tools import Tool
 from ._turn import AssistantTurn, SystemTurn, UserTurn
 
@@ -81,7 +80,7 @@ class AgentOtel:
                 self.tokens[i] += turn.tokens[i]
 
 
-class ChatOtel(Generic[SubmitInputArgsT]):
+class ChatOtel:
     """
     The chat span and metrics for one model request. Used as a context manager
     around the whole request path: an exception is recorded as an error, and
@@ -91,7 +90,7 @@ class ChatOtel(Generic[SubmitInputArgsT]):
 
     def __init__(
         self,
-        provider: Provider[Any, Any, Any, SubmitInputArgsT],
+        provider: Provider[Any, Any, Any, Any],
         turns: list[Turn],
         parent: Optional[Span],
         conversation_id: Optional[str],
@@ -116,7 +115,7 @@ class ChatOtel(Generic[SubmitInputArgsT]):
         self.ttft_recorded = False
         self.completed = False
 
-    def __enter__(self) -> ChatOtel[SubmitInputArgsT]:
+    def __enter__(self) -> ChatOtel:
         return self
 
     def __exit__(
@@ -132,11 +131,9 @@ class ChatOtel(Generic[SubmitInputArgsT]):
             record_chat_span_interrupted(self.span, self.provider, self.start)
         end_span(self.span)
 
-    def record_request_params(
-        self, params: StandardModelParams, kwargs: SubmitInputArgsT
-    ) -> None:
+    def record_request_params(self, params: StandardModelParams) -> None:
         for span in (self.span, self.parent):
-            record_request_params(span, self.provider, params, kwargs)
+            record_request_params(span, params)
 
     # The interval between chunks includes any time the consumer spends
     # between pulls.
@@ -288,19 +285,13 @@ def otel_tool_definitions(
     tools: Optional[Mapping[str, Any]],
     data_model: Optional[type[BaseModel]] = None,
 ) -> list[dict[str, Any]]:
-    # Record what the request actually contains: built-in tools have no
-    # argument schema, some providers drop registered tools once `data_model`
-    # is set, and others add a private structured-output tool.
-    omit_tools = data_model is not None and provider.drops_tools_with_data_model
-    definitions = (
-        []
-        if omit_tools
-        else [
-            as_otel_tool_definition(tool)
-            for tool in (tools or {}).values()
-            if isinstance(tool, Tool)
-        ]
-    )
+    # Built-in tools have no argument schema, and some providers add a private
+    # structured-output tool to the request.
+    definitions = [
+        as_otel_tool_definition(tool)
+        for tool in (tools or {}).values()
+        if isinstance(tool, Tool)
+    ]
     if data_model is not None:
         structured_tool = provider.structured_output_tool(data_model)
         if structured_tool is not None:
@@ -354,23 +345,14 @@ def record_chat_ttft_attr(span: Span, start: float) -> None:
 
 # Unlike ellmer, chatlas drops provider-unsupported params when they're set on
 # the Chat, so everything in `params` is sent.
-def record_request_params(
-    span: Optional[Span],
-    provider: Provider[Any, Any, Any, SubmitInputArgsT],
-    params: StandardModelParams,
-    kwargs: SubmitInputArgsT,
-) -> None:
+def record_request_params(span: Optional[Span], params: StandardModelParams) -> None:
     if span is None or not span.is_recording():
         return
-    for name, value in otel_request_attributes(provider, params, kwargs).items():
+    for name, value in otel_request_attributes(params).items():
         span.set_attribute(name, value)
 
 
-def otel_request_attributes(
-    provider: Provider[Any, Any, Any, SubmitInputArgsT],
-    params: StandardModelParams,
-    kwargs: SubmitInputArgsT,
-) -> dict[str, Any]:
+def otel_request_attributes(params: StandardModelParams) -> dict[str, Any]:
     return drop_none(
         {
             "gen_ai.request.temperature": params.get("temperature"),
@@ -381,9 +363,6 @@ def otel_request_attributes(
             "gen_ai.request.seed": params.get("seed"),
             "gen_ai.request.max_tokens": params.get("max_tokens"),
             "gen_ai.request.stop_sequences": params.get("stop_sequences"),
-            "gen_ai.request.reasoning.level": safe_value_reasoning_level(
-                provider, kwargs
-            ),
         }
     )
 
@@ -622,17 +601,8 @@ def record_tool_otel_interrupted(
     span.set_attribute("error.type", "interrupted")
 
 
-# Telemetry must never break the chat: request arguments the user passed, or a
-# partial (cancelled) result, may not have the shape the provider expects.
-def safe_value_reasoning_level(
-    provider: Provider[Any, Any, Any, SubmitInputArgsT], kwargs: SubmitInputArgsT
-) -> Optional[str]:
-    try:
-        return provider.value_reasoning_level(kwargs)
-    except Exception:
-        return None
-
-
+# Telemetry must never break the chat: a partial (cancelled) result may not
+# have the shape the provider expects.
 def safe_value_tokens(
     provider: Provider[Any, Any, Any, Any], result: Any
 ) -> Optional[tuple[int, int, int]]:

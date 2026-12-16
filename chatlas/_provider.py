@@ -152,13 +152,6 @@ class Provider(
     server-side tools, or naming a `Chat` constructor that can.
     """
 
-    drops_tools_with_data_model: ClassVar[bool] = False
-    """
-    Whether this provider omits registered tools from the request when
-    `data_model` is set. A provider that sets this should also consult it when
-    building the request, so the request and its telemetry can't disagree.
-    """
-
     def __init__(self, *, name: str, model: str, base_url: str | None = None):
         self._name = name
         self._model = model
@@ -400,15 +393,6 @@ class Provider(
         """
         Number of reasoning tokens in the completion, or None if the provider
         does not report them separately.
-        """
-        return None
-
-    def value_reasoning_level(self, kwargs: SubmitInputArgsT) -> str | None:
-        """
-        The reasoning level (e.g. "low", "high") requested by the request
-        arguments `kwargs`, or None if no level was requested (a token budget
-        isn't a level). Implement it next to the `Chat*()` constructor's
-        translation of `reasoning`, and cover the pair with a round-trip test.
         """
         return None
 

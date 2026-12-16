@@ -215,7 +215,9 @@ def ChatOpenAI(
     if reasoning is not None:
         if not is_reasoning_model(model):
             warnings.warn(f"Model {model} is not reasoning-capable", UserWarning)
-        kwargs_chat.update(reasoning_kwargs(reasoning))
+        if isinstance(reasoning, str):
+            reasoning = {"effort": reasoning, "summary": "auto"}
+        kwargs_chat["reasoning"] = reasoning
 
     if service_tier is not None:
         kwargs_chat["service_tier"] = service_tier
@@ -230,20 +232,6 @@ def ChatOpenAI(
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
-
-
-def reasoning_kwargs(reasoning: "ReasoningEffort | Reasoning") -> "SubmitInputArgs":
-    if isinstance(reasoning, str):
-        reasoning = {"effort": reasoning, "summary": "auto"}
-    return {"reasoning": reasoning}
-
-
-def reasoning_level(kwargs: "SubmitInputArgs") -> Optional[str]:
-    """The inverse of `reasoning_kwargs()`."""
-    reasoning = kwargs.get("reasoning")
-    if not isinstance(reasoning, dict):
-        return None
-    return reasoning.get("effort")
 
 
 # https://platform.openai.com/docs/api-reference/responses/get
@@ -487,9 +475,6 @@ class OpenAIProvider(
         if details is None:
             return None
         return details.reasoning_tokens
-
-    def value_reasoning_level(self, kwargs):
-        return reasoning_level(kwargs)
 
     def value_cost(
         self,

@@ -2996,7 +2996,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             # Start collecting additional keyword args (from model parameters)
             all_kwargs = self._collect_all_kwargs(kwargs)
 
-            otel.record_request_params(self._standard_model_params, all_kwargs)
+            otel.record_request_params(self._standard_model_params)
 
             if stream:
                 # Activate the chat span only around the bounded provider calls
@@ -3173,7 +3173,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             # Start collecting additional keyword args (from model parameters)
             all_kwargs = self._collect_all_kwargs(kwargs)
 
-            otel.record_request_params(self._standard_model_params, all_kwargs)
+            otel.record_request_params(self._standard_model_params)
 
             if stream:
                 # Activate the chat span only around the bounded provider calls

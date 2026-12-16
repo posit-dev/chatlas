@@ -145,14 +145,6 @@ def reasoning_kwargs(
     return {}
 
 
-def reasoning_level(kwargs: "SubmitInputArgs") -> Optional[str]:
-    """The inverse of `reasoning_kwargs()`. A token budget isn't a level."""
-    output_config = kwargs.get("output_config")
-    if not isinstance(output_config, dict):
-        return None
-    return output_config.get("effort")
-
-
 def ChatAnthropic(
     *,
     system_prompt: Optional[str] = None,
@@ -609,9 +601,6 @@ class AnthropicProvider(
         if use_native:
             return None
         return self.create_data_model_tool(data_model)
-
-    def value_reasoning_level(self, kwargs):
-        return reasoning_level(kwargs)
 
     @staticmethod
     def create_data_model_tool(data_model: type[BaseModel]) -> Tool:

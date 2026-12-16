@@ -15,12 +15,10 @@ from chatlas._content import (
     ContentToolResult,
     ContentUploaded,
 )
-from chatlas._otel import otel_tool_definitions
 from chatlas._provider_openai_completions import OpenAICompletionsProvider
 from chatlas._provider_openai_completions import (
     normalize_finish_reason as completions_normalize_finish_reason,
 )
-from chatlas._tools import Tool, ToolBuiltIn
 from chatlas._turn import AssistantTurn, UserTurn
 from openai.types.chat import ChatCompletion
 from pydantic import BaseModel
@@ -549,30 +547,6 @@ def test_strict_mode_opt_in():
     args = _structured_request_args(provider)
     json_schema = args["response_format"]["json_schema"]  # type: ignore
     assert json_schema["strict"] is True
-
-
-@pytest.mark.parametrize("drops_tools", [True, False])
-def test_data_model_request_and_telemetry_agree_on_tools(drops_tools: bool):
-    # `drops_tools_with_data_model` drives both the request and the
-    # `gen_ai.tool.definitions` telemetry, so they can't disagree.
-    def get_weather(city: str) -> str:
-        """Get the weather."""
-        return "sunny"
-
-    class Provider(OpenAICompletionsProvider):
-        drops_tools_with_data_model = drops_tools
-
-    provider = Provider(api_key="fake", model="test")
-    tools: dict[str, Tool | ToolBuiltIn] = {"get_weather": Tool.from_func(get_weather)}
-
-    args = provider._chat_perform_args(
-        stream=False, turns=[], tools=tools, data_model=_Person
-    )
-    definitions = otel_tool_definitions(provider, tools, data_model=_Person)
-
-    sent = [t["function"]["name"] for t in cast(list[dict], args.get("tools", []))]
-    recorded = [d["name"] for d in definitions]
-    assert sent == recorded == ([] if drops_tools else ["get_weather"])
 
 
 def test_chat_openai_completions_strict_auto_detects_from_base_url():

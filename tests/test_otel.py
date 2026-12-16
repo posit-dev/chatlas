@@ -11,10 +11,8 @@ pytest.importorskip("opentelemetry.sdk")
 
 from chatlas import (
     ChatAnthropic,
-    ChatAzureOpenAI,
     ChatGoogle,
     ChatOpenAI,
-    ChatOpenAICompletions,
     _chat,
     _otel,
 )
@@ -1004,78 +1002,6 @@ def test_request_params_recorded_on_chat_and_agent_spans(
         assert "gen_ai.request.top_p" not in attrs
 
 
-def test_reasoning_level_recorded_from_kwargs(otel_setup: InMemorySpanExporter):
-    chat = ChatOpenAI(model="gpt-5-mini", reasoning="low")
-    _mock_completion(chat)
-    chat.chat("Say hello.", stream=False)
-
-    chat_span = _finished_span(otel_setup, "chat ")
-    attrs = chat_span.attributes or {}
-    assert attrs.get("gen_ai.request.reasoning.level") == "low"
-
-
-@pytest.mark.parametrize(
-    "make_chat",
-    [
-        pytest.param(
-            lambda reasoning: ChatOpenAI(model="gpt-5-mini", reasoning=reasoning),
-            id="openai",
-        ),
-        pytest.param(
-            lambda reasoning: ChatAzureOpenAI(
-                endpoint="https://example.openai.azure.com",
-                deployment_id="gpt-5-mini",
-                api_version="2025-04-01-preview",
-                reasoning=reasoning,
-            ),
-            id="azure",
-        ),
-        pytest.param(
-            lambda reasoning: ChatAnthropic(
-                model="claude-sonnet-4-5", reasoning=reasoning
-            ),
-            id="anthropic",
-        ),
-        pytest.param(
-            lambda reasoning: ChatGoogle(model="gemini-3-flash", reasoning=reasoning),
-            id="google",
-        ),
-    ],
-)
-def test_reasoning_level_round_trips(make_chat: Any):
-    # Each provider translates `reasoning=` into its own request arguments;
-    # `value_reasoning_level()` must read the level back out of them, so a
-    # change to one direction that isn't mirrored in the other fails here.
-    chat = make_chat("high")
-    kwargs = chat._collect_all_kwargs(None)
-    assert chat.provider.value_reasoning_level(kwargs) == "high"
-
-
-def test_reasoning_level_absent_without_reasoning():
-    for chat in (
-        ChatOpenAI(model="gpt-5-mini"),
-        ChatAnthropic(model="claude-sonnet-4-5"),
-        ChatGoogle(model="gemini-3-flash"),
-        ChatOpenAICompletions(model="gpt-4o-mini"),
-    ):
-        kwargs = chat._collect_all_kwargs(None)
-        assert chat.provider.value_reasoning_level(kwargs) is None
-
-
-def test_reasoning_level_read_from_completions_reasoning_effort():
-    # The Completions API takes the level natively (e.g. `ChatOllama()` passes
-    # `reasoning_effort` straight through), so there's no translation to invert.
-    chat = ChatOpenAICompletions(model="gpt-4o-mini")
-    kwargs = chat._collect_all_kwargs({"reasoning_effort": "high"})
-    assert chat.provider.value_reasoning_level(kwargs) == "high"
-
-
-def test_reasoning_token_budget_is_not_a_level():
-    chat = ChatAnthropic(model="claude-sonnet-4-5", reasoning=2048)
-    kwargs = chat._collect_all_kwargs(None)
-    assert chat.provider.value_reasoning_level(kwargs) is None
-
-
 def test_output_type_and_tool_definitions_with_data_model(
     otel_setup: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch
 ):
@@ -1115,41 +1041,6 @@ def test_output_type_and_tool_definitions_with_data_model(
     assert get_date_def["type"] == "function"
     assert get_date_def["description"] == "Return the current date"
     assert get_date_def["parameters"]["type"] == "object"
-
-
-def test_tool_definitions_omitted_for_completions_api_with_data_model(
-    otel_setup: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch
-):
-    # The Completions API rejects `tools` alongside `response_format`, so
-    # `OpenAICompletionsProvider._chat_perform_args()` drops registered tools
-    # once `data_model` is set. The span must not claim they were sent.
-    monkeypatch.setenv("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "true")
-
-    class Person(BaseModel):
-        name: str
-
-    chat = ChatOpenAICompletions(model="gpt-4o-mini")
-    _mock_completion(chat)
-
-    def get_date() -> str:
-        "Return the current date"
-        return "2026-05-12"
-
-    chat.register_tool(get_date)
-
-    turn = user_turn("Say hello.")
-    for _ in chat._submit_turns(
-        turn,
-        echo="none",
-        stream=False,
-        data_model=Person,
-        controller=StreamController(),
-    ):
-        pass
-
-    chat_span = _finished_span(otel_setup, "chat ")
-    attrs = chat_span.attributes or {}
-    assert "gen_ai.tool.definitions" not in attrs
 
 
 def test_tool_definitions_omitted_without_content_capture(
@@ -1620,19 +1511,6 @@ def test_server_attributes_google(otel_setup: InMemorySpanExporter):
     attrs = chat_span.attributes or {}
     assert attrs.get("server.address") == "generativelanguage.googleapis.com"
     assert attrs.get("server.port") == 443
-
-
-def test_reasoning_level_recorded_for_google(otel_setup: InMemorySpanExporter):
-    chat = ChatGoogle(model="gemini-3-flash", reasoning="low")
-    completion = SimpleNamespace(model="gemini-3-flash", id="resp_123")
-    chat.provider.chat_perform = lambda *args, **kwargs: completion  # type: ignore[method-assign]
-    chat.provider.value_turn = lambda *args, **kwargs: AssistantTurn("hi")  # type: ignore[method-assign]
-
-    chat.chat("Say hello.", stream=False)
-
-    chat_span = _finished_span(otel_setup, "chat ")
-    attrs = chat_span.attributes or {}
-    assert attrs.get("gen_ai.request.reasoning.level") == "low"
 
 
 def test_histogram_buckets_follow_semconv_advisory(

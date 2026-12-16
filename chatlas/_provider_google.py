@@ -199,7 +199,22 @@ def ChatGoogle(
 
     kwargs_chat: "SubmitInputArgs" = {}
     if reasoning is not None:
-        kwargs_chat.update(reasoning_kwargs(reasoning))
+        thinking_config: "ThinkingConfigDict"
+        if isinstance(reasoning, int):
+            thinking_config = {
+                "thinking_budget": reasoning,
+                "include_thoughts": True,
+            }
+        elif isinstance(reasoning, str):
+            from google.genai.types import ThinkingLevel
+
+            thinking_config = {
+                "thinking_level": ThinkingLevel(reasoning.upper()),
+                "include_thoughts": True,
+            }
+        else:
+            thinking_config = reasoning
+        kwargs_chat["config"] = {"thinking_config": thinking_config}
 
     return Chat(
         provider=GoogleProvider(
@@ -210,46 +225,6 @@ def ChatGoogle(
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
-
-
-def reasoning_kwargs(
-    reasoning: "int | ReasoningEffort | ThinkingConfigDict",
-) -> "SubmitInputArgs":
-    thinking_config: "ThinkingConfigDict"
-    if isinstance(reasoning, int):
-        thinking_config = {
-            "thinking_budget": reasoning,
-            "include_thoughts": True,
-        }
-    elif isinstance(reasoning, str):
-        from google.genai.types import ThinkingLevel
-
-        thinking_config = {
-            "thinking_level": ThinkingLevel(reasoning.upper()),
-            "include_thoughts": True,
-        }
-    else:
-        thinking_config = reasoning
-    return {"config": {"thinking_config": thinking_config}}
-
-
-def reasoning_level(kwargs: "SubmitInputArgs") -> Optional[str]:
-    """The inverse of `reasoning_kwargs()`. A token budget isn't a level."""
-    config = kwargs.get("config")
-    if config is None:
-        return None
-    if isinstance(config, dict):
-        thinking = config.get("thinking_config")
-    else:
-        thinking = config.thinking_config
-    if thinking is None:
-        return None
-    if isinstance(thinking, dict):
-        level = thinking.get("thinking_level")
-    else:
-        level = thinking.thinking_level
-    # Semconv levels are lowercase; `ThinkingLevel` values are uppercase.
-    return level.lower() if level is not None else None
 
 
 # https://ai.google.dev/api/generate-content
@@ -584,9 +559,6 @@ class GoogleProvider(
     def value_turn(self, completion, has_data_model, turns=()):
         completion = cast("GenerateContentResponseDict", completion.model_dump())
         return self._as_turn(completion, has_data_model)
-
-    def value_reasoning_level(self, kwargs):
-        return reasoning_level(kwargs)
 
     def value_tokens(self, completion):
         if isinstance(completion, dict):
