@@ -39,7 +39,11 @@ from ._content_file import ensure_bytes
 from ._logging import log_model_default
 from ._merge import merge_dicts
 from ._provider import StandardModelParamNames, StandardModelParams
-from ._provider_openai_generic import BatchResult, OpenAIAbstractProvider
+from ._provider_openai_generic import (
+    BatchResult,
+    OpenAIAbstractProvider,
+    resolve_openai_base_url,
+)
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
 from ._turn import (
     AssistantTurn,
@@ -71,7 +75,7 @@ ChatCompletionDict = dict[str, Any]
 
 def ChatOpenAICompletions(
     *,
-    base_url: str = "https://api.openai.com/v1",
+    base_url: Optional[str] = None,
     system_prompt: Optional[str] = None,
     model: "Optional[ChatModel | str]" = None,
     api_key: Optional[str] = None,
@@ -94,7 +98,8 @@ def ChatOpenAICompletions(
     Parameters
     ----------
     base_url
-        The base URL to the endpoint; the default uses OpenAI. Set this to
+        The base URL to the endpoint; the default is the `OPENAI_BASE_URL`
+        environment variable if set, and OpenAI's API otherwise. Set this to
         your server's URL for third-party backends (e.g.,
         ``"http://localhost:8000/v1"`` for a local vLLM server).
     system_prompt
@@ -123,6 +128,8 @@ def ChatOpenAICompletions(
     """
     if isinstance(seed, MISSING_TYPE):
         seed = 1014 if is_testing() else None
+
+    base_url, _ = resolve_openai_base_url(base_url, kwargs)
 
     if model is None:
         model = log_model_default("gpt-5.6-terra")
