@@ -435,8 +435,6 @@ def test_streaming_span_lifecycle(otel_setup: InMemorySpanExporter):
     assert chat_span.end_time is not None, (
         "Chat span should be finished after stream is consumed"
     )
-    # Per the OTel spec, instrumentation leaves a successful span's status
-    # UNSET; only the application may mark it OK.
     assert chat_span.status.status_code.name == "UNSET", (
         f"Successful chat span should be UNSET, got {chat_span.status.status_code.name}"
     )
@@ -927,9 +925,6 @@ async def test_async_generator_tool_internal_span_nests_under_tool_span(
     )
 
 
-# ---------------------------------------------------------------------------
-
-
 def test_agent_and_chat_span_kinds(otel_setup: InMemorySpanExporter):
     chat = ChatOpenAI(model="gpt-4o-mini")
     _mock_completion(chat)
@@ -937,7 +932,6 @@ def test_agent_and_chat_span_kinds(otel_setup: InMemorySpanExporter):
 
     agent_span = _finished_span(otel_setup, "invoke_agent")
     chat_span = _finished_span(otel_setup, "chat ")
-    # chatlas's agent loop runs in-process, so invoke_agent is an internal span
     assert agent_span.kind == SpanKind.INTERNAL
     assert chat_span.kind == SpanKind.CLIENT
 
@@ -965,7 +959,6 @@ def test_chat_span_response_and_usage_attributes(otel_setup: InMemorySpanExporte
     assert attrs.get("gen_ai.usage.cache_read.input_tokens") == 3
     assert attrs.get("gen_ai.usage.reasoning.output_tokens") == 2
     assert tuple(attrs.get("gen_ai.response.finish_reasons") or ()) == ("success",)
-    # Not a streaming request, so the stream attribute is left unset
     assert "gen_ai.request.stream" not in attrs
 
 
@@ -1345,11 +1338,8 @@ def test_chat_error_duration_metric(
 def test_duration_metric_tagged_with_error_when_turn_build_fails(
     otel_metrics: InMemoryMetricReader,
 ):
-    # The HTTP request itself succeeds, but parsing its response into a turn
-    # fails (e.g. a truncated data_model response). The duration metric must
-    # record this request as an error, not as a success: it's recorded after
-    # parsing completes, matching the chat span's own status (see
-    # `test_error_during_turn_build_not_masked_by_ok_status`).
+    # The HTTP request succeeds, but parsing its response into a turn fails
+    # (e.g. a truncated data_model response).
     chat = ChatOpenAI(model="gpt-4o-mini")
     _mock_completion(chat)
 
@@ -1536,8 +1526,6 @@ async def test_closing_async_stream_finishes_tool_before_agent(
 
 
 def test_content_tool_result_value_becomes_otel_part():
-    # A `Content` tool-result value (e.g. an image) converts to an otel part
-    # rather than stringifying or dropping the message.
     img = ContentImageInline(image_content_type="image/png", data="aW1hZ2U=")
     part = _otel.as_otel_part(ContentToolResult(value=img))
     assert part["response"] == {"type": "generic", "class": "ContentImageInline"}
@@ -1552,10 +1540,7 @@ def test_content_tool_result_value_becomes_otel_part():
         {"type": "text", "content": "b"},
     ]
 
-    # A list mixing plain (JSON-safe) values with `Content` values -- e.g. an
-    # MCP tool result with both text and image parts -- converts each element
-    # according to its own type, rather than falling back to stringifying the
-    # whole list once it isn't uniformly `Content`.
+    # e.g. an MCP tool result with both text and image parts
     mixed_result = ContentToolResult(value=["stdout: rendering", "Done.", img])
     part = _otel.as_otel_part(mixed_result)
     assert part["response"] == [

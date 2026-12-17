@@ -280,10 +280,8 @@ class BedrockResponsesProvider(OpenAIProvider):
         )
         self._client = BedrockOpenAI(**sync_kwargs)
         self._async_client = AsyncBedrockOpenAI(**async_kwargs)
-        # resolved_base_url can be overridden by kwargs["base_url"]
-        # (bedrock_client_kwargs() applies kwargs last) or, when that's left
-        # unset, by the SDK falling back to its own environment variable; read
-        # the URL the client actually resolved to rather than assume either.
+        # kwargs["base_url"] or the SDK's own env var can override
+        # resolved_base_url, so read what the client actually uses.
         self._base_url = str(self._client.base_url)
         self._models_base_url = bedrock_models_base_url(self._base_url)
 

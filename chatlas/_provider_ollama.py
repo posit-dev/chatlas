@@ -154,9 +154,7 @@ class OllamaProvider(OpenAICompletionsProvider):
             name=name,
             kwargs=kwargs,
         )
-        # Model discovery hits a different root than chat requests do (no
-        # `/v1`); keep it separate so `self.base_url` still reports the
-        # SDK-resolved request endpoint set by `super().__init__()` above.
+        # Model discovery uses the server root, not the `/v1` chat endpoint.
         self._discovery_base_url = base_url
 
     def list_models(self):

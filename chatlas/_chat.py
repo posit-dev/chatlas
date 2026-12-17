@@ -2857,7 +2857,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 agent_otel.note_turn(turn)
                 user_turn_result = None
 
-                # Don't invoke tools if the stream was cancelled
                 if controller.cancelled:
                     agent_otel.cancelled = True
                 if controller.cancelled or not include_tools:
@@ -2956,7 +2955,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 agent_otel.note_turn(turn)
                 user_turn_result = None
 
-                # Don't invoke tools if the stream was cancelled
                 if controller.cancelled:
                     agent_otel.cancelled = True
                 if controller.cancelled or not include_tools:

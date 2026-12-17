@@ -717,9 +717,7 @@ def test_value_tokens_handles_groqs_x_groq_usage_in_both_shapes():
 
 
 def test_value_tokens_ignores_metadata_only_x_groq_when_usage_present():
-    # Groq can return valid top-level `usage` alongside a metadata-only
-    # `x_groq` (e.g. just `{"id": ...}`, no "usage" key); the x_groq fallback
-    # must not be looked up -- let alone crash -- when it isn't needed.
+    # Groq can return top-level `usage` alongside an `x_groq` with no usage.
     provider = OpenAICompletionsProvider(api_key="key")
     completion = {
         "usage": {

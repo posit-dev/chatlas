@@ -867,7 +867,6 @@ def get_counter(name: str) -> metrics.Counter:
     return counter
 
 
-# `None` isn't a valid attribute value; treat it as unset.
 def drop_none(attributes: Mapping[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in attributes.items() if v is not None}
 
