@@ -778,3 +778,26 @@ def test_tools_are_sent_with_structured_output():
     )
     assert "tools" in args
     assert "response_format" in args
+
+
+def test_seed_does_not_override_model_params_or_request_kwargs():
+    chat = ChatOpenAICompletions(api_key="fake", model="gpt-4.1", seed=1)
+    provider = chat.provider
+    assert isinstance(provider, OpenAICompletionsProvider)
+
+    def sent_seed(kwargs=None):
+        args = provider._chat_perform_args(
+            stream=False,
+            turns=[],
+            tools={},
+            kwargs=chat._collect_all_kwargs(kwargs),
+            model=chat.get_model_object(),
+        )
+        return args.get("seed")
+
+    # The constructor's seed is used when nothing else sets one
+    assert sent_seed() == 1
+
+    chat.set_model_params(seed=42)
+    assert sent_seed() == 42
+    assert sent_seed({"seed": 7}) == 7
