@@ -647,3 +647,35 @@ def test_load_tool_request_args_error_names_the_arguments():
     assert '\'{"city": "Paris"\'' in message
     assert "{args}" not in message
     assert 'input arguments: \'{"city": "Paris"\'. This can happen' in message
+
+
+def test_structured_text_beside_tool_call_stays_text():
+    completion = ChatCompletion.construct(
+        id="c1",
+        object="chat.completion",
+        created=0,
+        model="deepseek-chat",
+        choices=[
+            {
+                "index": 0,
+                "finish_reason": "tool_calls",
+                "message": {
+                    "role": "assistant",
+                    "content": "I'll look that up for you.",
+                    "tool_calls": [
+                        {
+                            "id": "call_1",
+                            "type": "function",
+                            "function": {
+                                "name": "get_temp",
+                                "arguments": '{"city": "Paris"}',
+                            },
+                        }
+                    ],
+                },
+            }
+        ],
+    )
+    turn = OpenAICompletionsProvider._response_as_turn(completion, has_data_model=True)
+    assert [type(c) for c in turn.contents] == [ContentText, ContentToolRequest]
+    assert turn.text == "I'll look that up for you."

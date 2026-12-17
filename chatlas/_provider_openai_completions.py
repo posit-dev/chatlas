@@ -524,8 +524,13 @@ class OpenAICompletionsProvider(
         if reasoning:
             contents.append(ContentThinking(thinking=reasoning))
 
+        # Text sent alongside a tool call is a preamble ("Let me check..."),
+        # not the structured data, which arrives after the tool loop.
+        has_tool_call = any(x.type == "function" for x in message.tool_calls or [])
+        parse_json = has_data_model and not has_tool_call
+
         if message.content:
-            if has_data_model:
+            if parse_json:
                 data = message.content
                 # Some providers (e.g., Cloudflare) may already provide a dict
                 if not isinstance(data, dict):
