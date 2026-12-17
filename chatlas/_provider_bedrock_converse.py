@@ -48,9 +48,9 @@ from ._provider import (
 )
 from ._provider_anthropic import AnthropicProvider
 from ._provider_bedrock import (
-    CROSS_REGION_PREFIX,
     bedrock_base_url,
     bedrock_credentials,
+    bedrock_strip_region_prefix,
 )
 from ._tokens import get_price_info
 from ._tools import Tool, ToolBuiltIn
@@ -355,8 +355,16 @@ def converse_cache_point_enabled(
         return False
     if cache in ("5m", "1h"):
         return True
-    model_id = CROSS_REGION_PREFIX.sub("", model)
+    model_id = converse_cache_model(model)
     return model_id.startswith(("anthropic.", "amazon.nova"))
+
+
+def converse_cache_model(model: str) -> str:
+    # Stripping these profiles during API selection would route some Converse
+    # requests to Mantle, where the underlying model may be unavailable.
+    if model.startswith(("in.", "us-gov.")):
+        return model.split(".", 1)[1]
+    return bedrock_strip_region_prefix(model)
 
 
 def converse_cache_point(
@@ -752,7 +760,7 @@ class BedrockConverseProvider(
         # Claude bills cache writes at 125% of the input rate (5m TTL) or 200%
         # (1h TTL), but `tokens` counts them at 100%.
         # https://docs.claude.com/en/docs/build-with-claude/prompt-caching
-        model_id = CROSS_REGION_PREFIX.sub("", model.name)
+        model_id = converse_cache_model(model.name)
         premium = 0.0
         if completion is not None and model_id.startswith("anthropic."):
             usage = completion["usage"]
