@@ -51,6 +51,7 @@ def test_set_model_params_none_reset():
 
     # Reset temperature to None
     chat.set_model_params(temperature=None)
+    params = chat.get_model_object().params
     assert "temperature" not in params
     assert "top_p" in params  # Should still be there
 
@@ -247,6 +248,7 @@ def test_model_params_preserved_across_calls():
 
     # Update parameters and verify they change
     chat.set_model_params(temperature=0.5)
+    params = chat.get_model_object().params
     assert params["temperature"] == 0.5
     assert params["max_tokens"] == 150  # Should remain
 
@@ -263,6 +265,7 @@ def test_set_model_params_updates_existing():
 
     # Update some parameters
     chat.set_model_params(temperature=0.8, top_p=0.9)
+    params = chat.get_model_object().params
     assert params["temperature"] == 0.8  # Updated
     assert params["max_tokens"] == 100  # Unchanged
     assert params["top_p"] == 0.9  # New
@@ -346,11 +349,13 @@ def test_set_model_params_incremental_updates():
     assert len(params) == 1
 
     chat.set_model_params(max_tokens=100)
+    params = chat.get_model_object().params
     assert len(params) == 2
     assert params["temperature"] == 0.5
     assert params["max_tokens"] == 100
 
     chat.set_model_params(top_p=0.9)
+    params = chat.get_model_object().params
     assert len(params) == 3
 
 
@@ -365,6 +370,7 @@ def test_set_model_params_reset_specific_param():
 
     # Reset only temperature
     chat.set_model_params(temperature=None)
+    params = chat.get_model_object().params
 
     assert len(params) == 3
     assert "temperature" not in params
@@ -372,6 +378,7 @@ def test_set_model_params_reset_specific_param():
 
     # Reset multiple parameters
     chat.set_model_params(max_tokens=None, seed=None)
+    params = chat.get_model_object().params
     assert len(params) == 1
     assert "max_tokens" not in params
     assert "seed" not in params
@@ -404,10 +411,12 @@ def test_set_model_params_with_stop_sequences():
 
     # Test with empty list
     chat.set_model_params(stop_sequences=[])
+    params = chat.get_model_object().params
     assert params["stop_sequences"] == []
 
     # Test reset to None
     chat.set_model_params(stop_sequences=None)
+    params = chat.get_model_object().params
     assert "stop_sequences" not in params
 
 
@@ -548,6 +557,7 @@ def test_parameter_validation_edge_cases():
 
     # Test with very large values
     chat.set_model_params(max_tokens=1000000, seed=999999999)
+    params = chat.get_model_object().params
 
     assert params["max_tokens"] == 1000000
     assert params["seed"] == 999999999

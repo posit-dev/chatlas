@@ -1,4 +1,5 @@
 import asyncio
+import copy
 import json
 import time
 import warnings
@@ -8,6 +9,7 @@ from typing import Any, Optional
 import httpx2
 import pytest
 import requests
+from chatlas import Model
 from chatlas._provider import ModelInfo
 from chatlas._provider_posit import (
     OAUTH_SCOPE,
@@ -316,7 +318,6 @@ async def test_anthropic_error_hook_propagates_through_async_client_send():
 def test_posit_openai_provider_uses_httpx2_clients():
     provider = PositOpenAIProvider(
         base_url="https://gateway.posit.ai",
-        model="qwen3-8b",
         credentials=lambda: "test-token",
     )
 
@@ -430,7 +431,6 @@ def test_posit_anthropic_provider_uses_anthropic_flavor_base_url():
 def test_posit_openai_provider_uses_openai_flavor_base_url():
     provider = PositOpenAIProvider(
         base_url="https://gateway.posit.ai",
-        model="qwen3-8b",
         credentials=lambda: "test-token",
     )
     assert (
@@ -656,23 +656,12 @@ def test_chat_posit_set_model_within_family_does_not_close_provider():
 def test_posit_openai_provider_strict_keys_off_openai_prefix():
     # Only OpenAI's own models behind the gateway can be counted on to
     # enforce strict mode for structured outputs (ellmer#1135)
-    openai_provider = PositOpenAIProvider(
+    provider = PositOpenAIProvider(
         base_url="https://gateway.posit.ai",
-        model="openai/gpt-5",
         credentials=lambda: "test-token",
     )
-    assert openai_provider._strict is True
-
-    other_provider = PositOpenAIProvider(
-        base_url="https://gateway.posit.ai",
-        model="qwen3-8b",
-        credentials=lambda: "test-token",
-    )
-    assert other_provider._strict is False
-
-    # Switching models within the OpenAI family keeps the flag in sync
-    assert openai_provider.set_model("qwen3-8b")._strict is False
-    assert other_provider.set_model("openai/gpt-5")._strict is True
+    assert provider._use_strict(Model(name="openai/gpt-5")) is True
+    assert provider._use_strict(Model(name="qwen3-8b")) is False
 
 
 def test_posit_swap_via_chat_model_doesnt_warn():
@@ -686,4 +675,23 @@ def test_posit_swap_via_chat_model_doesnt_warn():
     assert isinstance(chat.provider, PositOpenAIProvider)
     assert closed == [True]
     assert chat.get_model_object().name == "openai/gpt-5"
-    assert chat.provider._strict is True
+    assert chat.provider._use_strict(chat.get_model_object()) is True
+
+
+def test_posit_fork_switching_strictness_doesnt_affect_original():
+    from pydantic import BaseModel
+
+    class Person(BaseModel):
+        name: str
+
+    chat = ChatPosit(model="qwen3-8b", credentials=lambda: "test-token")
+    fork = copy.deepcopy(chat)
+    fork.model = "openai/gpt-5"
+
+    def schema(c):
+        return c.provider._chat_perform_args(
+            False, [], {}, Person, model=c.get_model_object()
+        )["response_format"]["json_schema"]
+
+    assert "strict" not in schema(chat)
+    assert schema(fork)["strict"] is True

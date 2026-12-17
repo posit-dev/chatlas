@@ -569,10 +569,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
         This is for expert use: most of the time, [](`~chatlas.Chat.model`),
         [](`~chatlas.Chat.set_model_params`), and `kwargs_chat` are all you
-        need. The returned object is the chat's own, so changes to it affect
-        subsequent requests.
+        need. The returned object is a copy, so changing it doesn't affect the
+        chat; use those instead.
         """
-        return self._model
+        return copy.deepcopy(self._model)
 
     @property
     def kwargs_chat(self) -> SubmitInputArgsT:

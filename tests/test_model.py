@@ -109,3 +109,11 @@ def test_chat_doesnt_mutate_passed_model():
     chat = Chat(provider, kwargs_chat={"service_tier": "flex"}, model=m)
     chat.set_model_params(temperature=0)
     assert m == Model(name="gpt-x")
+
+
+def test_get_model_object_returns_a_copy():
+    chat = ChatOpenAI(model="gpt-x")
+    chat.get_model_object().name = "gpt-y"
+    chat.get_model_object().params["temperature"] = 0
+    assert chat.model == "gpt-x"
+    assert chat.get_model_object().params == {}

@@ -313,7 +313,6 @@ class PositAnthropicProvider(AnthropicProvider):
             return self
         return PositOpenAIProvider(
             base_url=self._gateway_base_url,
-            model=value,
             credentials=self._credentials,
             cache=self._cache,
             name=self.name,
@@ -328,20 +327,11 @@ class PositOpenAIProvider(OpenAICompletionsProvider):
         self,
         *,
         base_url: str,
-        model: str,
         credentials: Callable[[], str],
         cache: Literal["5m", "1h", "none"] = "5m",
         name: str = "Posit",
     ):
-        # The gateway serves models from several providers behind an
-        # OpenAI-compatible API; only OpenAI's own models can be counted on
-        # to enforce strict mode for structured outputs. (The gateway catalog
-        # doesn't guarantee the `openai/` naming yet, hence a heuristic.)
-        super().__init__(
-            api_key="not-used",
-            name=name,
-            strict=model.startswith("openai/"),
-        )
+        super().__init__(api_key="not-used", name=name)
 
         self._gateway_base_url = base_url.rstrip("/")
         self._credentials = credentials
@@ -379,8 +369,14 @@ class PositOpenAIProvider(OpenAICompletionsProvider):
                 cache=self._cache,
                 name=self.name,
             )
-        self._strict = value.startswith("openai/")
         return self
+
+    def _use_strict(self, model: Model) -> bool:
+        # The gateway serves models from several providers behind an
+        # OpenAI-compatible API; only OpenAI's own models can be counted on
+        # to enforce strict mode for structured outputs. (The gateway catalog
+        # doesn't guarantee the `openai/` naming yet, hence a heuristic.)
+        return model.name.startswith("openai/")
 
     def list_models(self) -> list[ModelInfo]:
         return list_models_posit(self._gateway_base_url, self._credentials)
@@ -475,7 +471,6 @@ def ChatPosit(
     else:
         provider = PositOpenAIProvider(
             base_url=base_url,
-            model=model,
             credentials=token_provider,
             cache=cache,
         )
