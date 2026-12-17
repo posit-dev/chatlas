@@ -570,8 +570,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
     def conversation_id(self, value: str | None):
         if value is not None and not isinstance(value, str):
             raise TypeError(
-                "conversation_id must be a string or None, "
-                f"not {type(value).__name__}."
+                f"conversation_id must be a string or None, not {type(value).__name__}."
             )
         self._conversation_id = value
 
@@ -1599,6 +1598,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         """
         Extract structured data.
 
+        If the chat has registered tools, the model may call them (and they
+        are run) before it responds with the structured data.
+
         Parameters
         ----------
         args
@@ -1667,12 +1669,13 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         display = self._markdown_display(echo=echo)
 
         response = ChatResponse(
-            self._submit_turns(
+            self._chat_impl(
                 user_turn(*args, prior_turns=self.get_turns()),
-                data_model=data_model,
                 echo=echo,
+                content="text",
                 stream=stream,
                 kwargs=kwargs,
+                data_model=data_model,
                 controller=StreamController(),
             )
         )
@@ -1696,6 +1699,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
     ) -> BaseModelT:
         """
         Extract structured data from the given input asynchronously.
+
+        If the chat has registered tools, the model may call them (and they
+        are run) before it responds with the structured data.
 
         Parameters
         ----------
@@ -1768,12 +1774,13 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         display = self._markdown_display(echo=echo)
 
         response = ChatResponseAsync(
-            self._submit_turns_async(
+            self._chat_impl_async(
                 user_turn(*args, prior_turns=self.get_turns()),
-                data_model=data_model,
                 echo=echo,
+                content="text",
                 stream=stream,
                 kwargs=kwargs,
+                data_model=data_model,
                 controller=StreamController(),
             )
         )
@@ -1794,7 +1801,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             if isinstance(x, ContentJson):
                 res.append(x)
 
-        if len(res) != 1:
+        if not res:
+            raise ValueError(
+                "Data extraction failed: the model's final response contained no structured data."
+            )
+        if len(res) > 1:
             raise ValueError(
                 f"Data extraction failed: {len(res)} data results received."
             )
