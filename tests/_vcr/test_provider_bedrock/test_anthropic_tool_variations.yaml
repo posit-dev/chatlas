@@ -1,6 +1,6 @@
 interactions:
 - request:
-    body: '{"max_tokens": 4096, "messages": [{"role": "user", "content": [{"text":
+    body: '{"max_tokens": 32000, "messages": [{"role": "user", "content": [{"text":
       "What''s the current date in YYYY-MM-DD format?", "type": "text"}]}], "system":
       [{"type": "text", "text": "Always use a tool to help you answer. Reply with
       ''It is ____.''."}], "tools": [{"name": "get_date", "input_schema": {"type":
@@ -90,7 +90,7 @@ interactions:
       code: 200
       message: OK
 - request:
-    body: '{"max_tokens": 4096, "messages": [{"role": "user", "content": [{"text":
+    body: '{"max_tokens": 32000, "messages": [{"role": "user", "content": [{"text":
       "What''s the current date in YYYY-MM-DD format?", "type": "text"}]}, {"role":
       "assistant", "content": [{"type": "tool_use", "id": "toolu_bdrk_011n5pt4x9Z1m713MjbtWmBJ",
       "name": "get_date", "input": {}}]}, {"role": "user", "content": [{"type": "tool_result",
@@ -187,7 +187,7 @@ interactions:
       code: 200
       message: OK
 - request:
-    body: '{"max_tokens": 4096, "messages": [{"role": "user", "content": [{"text":
+    body: '{"max_tokens": 32000, "messages": [{"role": "user", "content": [{"text":
       "What''s the current date in YYYY-MM-DD format?", "type": "text"}]}, {"role":
       "assistant", "content": [{"type": "tool_use", "id": "toolu_bdrk_011n5pt4x9Z1m713MjbtWmBJ",
       "name": "get_date", "input": {}}]}, {"role": "user", "content": [{"type": "tool_result",
@@ -291,7 +291,7 @@ interactions:
       code: 200
       message: OK
 - request:
-    body: '{"max_tokens": 4096, "messages": [{"role": "user", "content": [{"text":
+    body: '{"max_tokens": 32000, "messages": [{"role": "user", "content": [{"text":
       "\n        What are Joe and Hadley''s favourite colours?\n        Answer like
       name1: colour1, name2: colour2\n    ", "type": "text"}]}], "system": [{"type":
       "text", "text": "Be very terse, not even punctuation."}], "tools": [{"name":
@@ -423,7 +423,7 @@ interactions:
       code: 200
       message: OK
 - request:
-    body: '{"max_tokens": 4096, "messages": [{"role": "user", "content": [{"text":
+    body: '{"max_tokens": 32000, "messages": [{"role": "user", "content": [{"text":
       "\n        What are Joe and Hadley''s favourite colours?\n        Answer like
       name1: colour1, name2: colour2\n    ", "type": "text"}]}, {"role": "assistant",
       "content": [{"type": "tool_use", "id": "toolu_bdrk_01JuLzrpP4SNPkoDq6uhH5sh",
@@ -529,7 +529,7 @@ interactions:
       code: 200
       message: OK
 - request:
-    body: '{"max_tokens": 4096, "messages": [{"role": "user", "content": [{"text":
+    body: '{"max_tokens": 32000, "messages": [{"role": "user", "content": [{"text":
       "What should I pack for New York this weekend?", "type": "text"}]}], "system":
       [{"type": "text", "text": "\n        Be very terse, not even punctuation. If
       asked for equipment to pack,\n        first use the weather_forecast tool provided
@@ -645,7 +645,7 @@ interactions:
       code: 200
       message: OK
 - request:
-    body: '{"max_tokens": 4096, "messages": [{"role": "user", "content": [{"text":
+    body: '{"max_tokens": 32000, "messages": [{"role": "user", "content": [{"text":
       "What should I pack for New York this weekend?", "type": "text"}]}, {"role":
       "assistant", "content": [{"type": "tool_use", "id": "toolu_bdrk_01TNPeM7BLSvHPfAsCyZKU2G",
       "name": "weather_forecast", "input": {"city": "New York"}}]}, {"role": "user",
@@ -758,7 +758,7 @@ interactions:
       code: 200
       message: OK
 - request:
-    body: '{"max_tokens": 4096, "messages": [{"role": "user", "content": [{"text":
+    body: '{"max_tokens": 32000, "messages": [{"role": "user", "content": [{"text":
       "What should I pack for New York this weekend?", "type": "text"}]}, {"role":
       "assistant", "content": [{"type": "tool_use", "id": "toolu_bdrk_01TNPeM7BLSvHPfAsCyZKU2G",
       "name": "weather_forecast", "input": {"city": "New York"}}]}, {"role": "user",

@@ -124,8 +124,11 @@ class Provider(
     server-side tools, or naming a `Chat` constructor that can.
     """
 
-    def __init__(self, *, name: str, model: Optional[str] = None):
+    def __init__(
+        self, *, name: str, model: Optional[str] = None, base_url: str | None = None
+    ):
         self._name = name
+        self._base_url = base_url
         # The Model of the Chat using this provider, kept only to back the
         # deprecated `model` property (and `Provider(model=)`).
         self._chat_model: Optional[Model] = None
@@ -137,6 +140,21 @@ class Provider(
                 stacklevel=3,
             )
             self._chat_model = Model(name=model)
+
+    @property
+    def base_url(self) -> str | None:
+        """
+        The base URL the provider sends requests to, if known.
+
+        Used for telemetry (e.g. the OpenTelemetry `server.address` and
+        `server.port` attributes). Providers that can't determine their
+        endpoint leave it as None.
+        """
+        return self._base_url
+
+    @base_url.setter
+    def base_url(self, value: str | None) -> None:
+        self._base_url = value
 
     def check_builtin_tool_support(self, tool: ToolBuiltIn) -> None:
         """
@@ -361,6 +379,35 @@ class Provider(
         self,
         completion: ChatCompletionT,
     ) -> tuple[int, int, int] | None: ...
+
+    def value_reasoning_tokens(
+        self,
+        completion: ChatCompletionT,
+    ) -> int | None:
+        """
+        Number of reasoning tokens in the completion, or None if the provider
+        does not report them separately.
+        """
+        return None
+
+    def value_reasoning_level(self, kwargs: SubmitInputArgsT) -> str | None:
+        """
+        The reasoning effort level that the request arguments `kwargs` send,
+        exactly as sent (e.g. "low", "high"), or None if they send no level
+        (a token budget isn't a level).
+        """
+        return None
+
+    def structured_output_tool(
+        self,
+        data_model: type[BaseModel],
+        model_name: str,
+    ) -> "Tool | None":
+        """
+        The private tool added to the request to implement `data_model`, for
+        providers that implement structured output via tool calling.
+        """
+        return None
 
     def value_cost(
         self,

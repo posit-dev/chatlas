@@ -1,6 +1,6 @@
 interactions:
 - request:
-    body: '{"max_tokens": 4096, "messages": [{"role": "user", "content": [{"text":
+    body: '{"max_tokens": 32000, "messages": [{"role": "user", "content": [{"text":
       "What is the 15th Fibonacci number? Compute it step by step without code.",
       "type": "text"}]}], "output_config": {"effort": "xhigh"}, "thinking": {"type":
       "adaptive"}, "tools": [], "anthropic_version": "bedrock-2023-05-31"}'
