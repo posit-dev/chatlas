@@ -2971,8 +2971,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                                     self._echo_content(res)
                                 if content == "all":
                                     yield res
-                                else:
-                                    yield "\n\n"
                                 all_results.append(res)
                         finally:
                             await results.aclose()
