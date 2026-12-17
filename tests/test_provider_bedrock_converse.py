@@ -452,6 +452,44 @@ class TestContentSerialization:
         with pytest.raises(ValueError, match="Unknown role"):
             as_converse_messages([turn])
 
+    def test_empty_assistant_turn_gets_a_placeholder(self):
+        from chatlas._provider_bedrock_converse import as_converse_messages
+        from chatlas._turn import AssistantTurn, UserTurn
+
+        turns = [
+            UserTurn("Don't say anything"),
+            AssistantTurn([]),
+            UserTurn("What did I just say?"),
+        ]
+        messages = as_converse_messages(turns)
+
+        assert [m["role"] for m in messages] == ["user", "assistant", "user"]
+        assert messages[1]["content"] == [{"text": "[empty string]"}]
+
+    def test_empty_user_turn_is_left_alone(self):
+        from chatlas._provider_bedrock_converse import as_converse_messages
+        from chatlas._turn import UserTurn
+
+        messages = as_converse_messages([UserTurn([])])
+
+        assert messages[0]["content"] == []
+
+    def test_unsigned_thinking_is_replayed_as_text(self):
+        from chatlas._content import ContentThinking
+        from chatlas._provider_bedrock_converse import as_converse_content
+
+        assert as_converse_content(ContentThinking(thinking="hmm")) == {
+            "text": "<thinking>\nhmm\n</thinking>\n"
+        }
+
+        assert as_converse_content(
+            ContentThinking(thinking="hmm", extra={"signature": "sig"})
+        ) == {
+            "reasoningContent": {
+                "reasoningText": {"text": "hmm", "signature": "sig"}
+            }
+        }
+
 
 class TestRequestTransport:
     def binary_request(self) -> "ConverseRequestTypeDef":
@@ -1028,6 +1066,42 @@ class TestStreamAccumulation:
         assert thinking[0].extra == {"signature": "sig-123"}
         assert turn.text == "The answer is 4."
 
+    def test_redacted_reasoning_deltas_are_kept(self):
+        events = [
+            {"messageStart": {"role": "assistant"}},
+            {
+                "contentBlockDelta": {
+                    "contentBlockIndex": 0,
+                    "delta": {
+                        "reasoningContent": {"redactedContent": b"encrypted-reasoning"}
+                    },
+                }
+            },
+            {"contentBlockStop": {"contentBlockIndex": 0}},
+            {
+                "contentBlockDelta": {
+                    "contentBlockIndex": 1,
+                    "delta": {"text": "The answer is 4."},
+                }
+            },
+            {"contentBlockStop": {"contentBlockIndex": 1}},
+            {"messageStop": {"stopReason": "end_turn"}},
+            {
+                "metadata": {
+                    "usage": {"inputTokens": 1, "outputTokens": 1, "totalTokens": 2}
+                }
+            },
+        ]
+
+        turn = self.provider().stream_turn(self.merge(events), has_data_model=False)
+        thinking = [
+            content for content in turn.contents if isinstance(content, ContentThinking)
+        ]
+
+        assert len(thinking) == 1
+        assert thinking[0].extra == {"redactedContent": b"encrypted-reasoning"}
+        assert turn.text == "The answer is 4."
+
 
 class TestConverseDispatch:
     def test_converse_model_builds_a_converse_provider(self):
@@ -1044,7 +1118,7 @@ class TestConverseDispatch:
 
         chat = ChatBedrock(aws_region="us-east-1")
 
-        assert chat.provider.model == "us.anthropic.claude-sonnet-4-6"
+        assert chat.provider.model == "us.anthropic.claude-sonnet-5"
         assert isinstance(chat.provider, BedrockConverseProvider)
 
     def test_claude_routes_to_converse_not_mantle(self):
@@ -1065,6 +1139,87 @@ class TestConverseDispatch:
         assert "bedrock-runtime.us-west-2.amazonaws.com" in str(
             provider._client.base_url
         )
+
+    def test_converse_base_url_defaults_to_endpoint_env_var(self, monkeypatch):
+        from chatlas import ChatBedrock
+        from chatlas._provider_bedrock_converse import BedrockConverseProvider
+
+        monkeypatch.setenv(
+            "AWS_ENDPOINT_URL_BEDROCK_RUNTIME", "https://bedrock.example.com"
+        )
+        chat = ChatBedrock(model="amazon.nova-pro-v1:0", aws_region="us-west-2")
+        provider = cast(BedrockConverseProvider, chat.provider)
+
+        assert str(provider._client.base_url) == "https://bedrock.example.com"
+
+    def test_explicit_base_url_outranks_endpoint_env_var(self, monkeypatch):
+        from chatlas import ChatBedrock
+        from chatlas._provider_bedrock_converse import BedrockConverseProvider
+
+        monkeypatch.setenv(
+            "AWS_ENDPOINT_URL_BEDROCK_RUNTIME", "https://bedrock.example.com"
+        )
+        chat = ChatBedrock(
+            model="amazon.nova-pro-v1:0",
+            aws_region="us-west-2",
+            base_url="https://explicit.example.com",
+        )
+        provider = cast(BedrockConverseProvider, chat.provider)
+
+        assert str(provider._client.base_url) == "https://explicit.example.com"
+
+    def test_mantle_base_url_ignores_runtime_endpoint_env_var(self, monkeypatch):
+        from chatlas._provider_bedrock import bedrock_base_url
+
+        monkeypatch.setenv(
+            "AWS_ENDPOINT_URL_BEDROCK_RUNTIME", "https://bedrock.example.com"
+        )
+
+        assert bedrock_base_url("messages", "us-west-2") == (
+            "https://bedrock-mantle.us-west-2.api.aws/anthropic"
+        )
+        assert bedrock_base_url("responses", "us-west-2") == (
+            "https://bedrock-mantle.us-west-2.api.aws/openai/v1"
+        )
+
+    def test_mantle_base_url_defaults_to_mantle_endpoint_env_var(
+        self, monkeypatch
+    ):
+        from chatlas._provider_bedrock import bedrock_base_url
+
+        # Trailing slash is stripped before the API-specific path is appended.
+        monkeypatch.setenv(
+            "AWS_ENDPOINT_URL_BEDROCK_MANTLE", "https://mantle.example.com/"
+        )
+
+        assert bedrock_base_url("messages", "us-west-2") == (
+            "https://mantle.example.com/anthropic"
+        )
+        assert bedrock_base_url("responses", "us-west-2") == (
+            "https://mantle.example.com/openai/v1"
+        )
+        # The runtime (converse) endpoint is a different AWS service, so it
+        # ignores the mantle override.
+        assert bedrock_base_url("converse", "us-west-2") == (
+            "https://bedrock-runtime.us-west-2.amazonaws.com"
+        )
+
+    def test_models_base_url_follows_mantle_endpoint_env_var(self, monkeypatch):
+        from chatlas._provider_bedrock import (
+            bedrock_base_url,
+            bedrock_models_base_url,
+        )
+
+        monkeypatch.setenv(
+            "AWS_ENDPOINT_URL_BEDROCK_MANTLE", "https://mantle.example.com"
+        )
+
+        assert bedrock_models_base_url(
+            bedrock_base_url("responses", "us-west-2")
+        ) == "https://mantle.example.com/v1"
+        assert bedrock_models_base_url(
+            bedrock_base_url("messages", "us-west-2")
+        ) == "https://mantle.example.com/v1"
 
     def test_explicit_converse_forwards_config_without_validating_credentials(
         self, monkeypatch

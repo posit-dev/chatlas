@@ -23,6 +23,7 @@ from openai.types.responses.response_output_text_annotation_added_event import (
 from pydantic import BaseModel
 
 from ._chat import Chat
+from ._connect import connect_viewer_headers
 from ._content import (
     PROVIDER_ANNOTATION_TYPES,
     Content,
@@ -49,7 +50,11 @@ from ._files import FileMetadata, maybe_write, open_binary
 from ._logging import log_model_default
 from ._provider import StandardModelParamNames, StandardModelParams
 from ._provider_openai_completions import load_tool_request_args
-from ._provider_openai_generic import BatchResult, OpenAIAbstractProvider
+from ._provider_openai_generic import (
+    BatchResult,
+    OpenAIAbstractProvider,
+    resolve_openai_base_url,
+)
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
 from ._tools_builtin import ToolWebSearch
 from ._turn import AssistantTurn, FinishReason, Turn, check_finish_reason
@@ -80,7 +85,7 @@ def ChatOpenAI(
     *,
     system_prompt: Optional[str] = None,
     model: "Optional[ResponsesModel | str]" = None,
-    base_url: str = "https://api.openai.com/v1",
+    base_url: Optional[str] = None,
     reasoning: "Optional[ReasoningEffort | Reasoning]" = None,
     service_tier: Optional[
         Literal["auto", "default", "flex", "scale", "priority"]
@@ -125,10 +130,13 @@ def ChatOpenAI(
         default, and warn you about it. We strongly recommend explicitly
         choosing a model for all but the most casual use.
     base_url
-        The base URL to the endpoint; the default uses OpenAI. Since
-        `ChatOpenAI()` uses the Responses API, most third-party backends
-        won't work here. For OpenAI-compatible backends (e.g., vLLM,
-        Ollama, LiteLLM), use [](`~chatlas.ChatOpenAICompletions`) instead.
+        The base URL to the endpoint; the default is the `OPENAI_BASE_URL`
+        environment variable if set, and OpenAI's API otherwise. Since
+        `ChatOpenAI()` uses the Responses API, the backend must support
+        `/responses` (some gateways, such as LiteLLM, do, though some only
+        for certain upstream providers). For backends that only support the
+        Chat Completions API, use [](`~chatlas.ChatOpenAICompletions`)
+        instead, and for Bedrock, use [](`~chatlas.ChatBedrock`).
     reasoning
         The reasoning effort to use (for reasoning-capable models like the o and
         gpt-5 series).
@@ -193,7 +201,11 @@ def ChatOpenAI(
     The responses API does not support the `seed` parameter. If you need
     reproducible output, use [](`~chatlas.ChatOpenAICompletions`) instead.
     """
-    check_base_url(base_url)
+    base_url, from_caller = resolve_openai_base_url(base_url, kwargs)
+    # A gateway configured via OPENAI_BASE_URL often supports the Responses
+    # API, so only check URLs passed in by the caller.
+    if from_caller:
+        check_base_url(base_url)
 
     if model is None:
         model = log_model_default("gpt-5.6-terra")
@@ -343,6 +355,12 @@ class OpenAIProvider(
 
         if include:
             kwargs_full["include"] = include
+
+        viewer_headers = connect_viewer_headers(str(self._client.base_url))
+        if viewer_headers:
+            headers = dict(kwargs_full.get("extra_headers") or {})
+            headers.update(viewer_headers)
+            kwargs_full["extra_headers"] = headers
 
         return kwargs_full
 
@@ -574,8 +592,17 @@ class OpenAIProvider(
                     x
                 ):
                     continue
-                res.append(as_input_param(x, turn.role))
+                res.append(self._as_input_param(x, turn.role))
         return res
+
+    @staticmethod
+    def _as_input_param(content: Content, role: Role) -> "ResponseInputItemParam":
+        """Serialize one piece of turn content.
+
+        A thin hook around `as_input_param()` so subclasses (e.g. Bedrock)
+        can adjust content per item instead of overriding `_turns_as_inputs`.
+        """
+        return as_input_param(content, role)
 
     def translate_model_params(self, params: StandardModelParams) -> "SubmitInputArgs":
         res: "SubmitInputArgs" = {}
@@ -593,16 +620,12 @@ class OpenAIProvider(
             # determine whether to include `message.output_text.logprobs`
             res["log_probs"] = params["log_probs"]  # type: ignore
 
-        if "top_k" in params:
-            res["top_logprobs"] = params["top_k"]
-
         return res
 
     def supported_model_params(self) -> set[StandardModelParamNames]:
         return {
             "temperature",
             "top_p",
-            "top_k",
             "max_tokens",
             "log_probs",
         }
@@ -746,7 +769,7 @@ def as_input_param(content: Content, role: Role) -> "ResponseInputItemParam":
             {
                 "type": "input_image",
                 "image_url": f"data:{content.image_content_type};base64,{content.data}",
-                "detail": "auto",
+                "detail": content.detail,
             },
             role,
         )
@@ -794,7 +817,11 @@ def as_input_param(content: Content, role: Role) -> "ResponseInputItemParam":
 
 
 def as_message(x: "ResponseInputContentParam", role: Role) -> "EasyInputMessageParam":
-    return {"role": role, "content": [x]}
+    # `type` is optional in the published schema and OpenAI infers it, but
+    # some OpenAI-compatible servers (e.g. llama.cpp) only infer it for
+    # system/developer/user items and reject assistant items without it.
+    # Setting it explicitly is a no-op against OpenAI itself.
+    return {"type": "message", "role": role, "content": [x]}
 
 
 def as_input_file_param(
@@ -824,9 +851,9 @@ def check_base_url(base_url: str) -> None:
     parsed = urlparse(base_url)
     if parsed.hostname != "api.openai.com":
         warnings.warn(
-            "ChatOpenAI() uses OpenAI's Responses API, which is not supported by most "
-            "third-party backends. Use ChatOpenAICompletions() instead for "
-            "OpenAI-compatible backends (e.g., vLLM, Ollama, LiteLLM, etc.).",
+            "ChatOpenAI() uses OpenAI's Responses API, so `base_url` must point at "
+            "a backend that supports /responses. If your backend only supports the "
+            "Chat Completions API, use ChatOpenAICompletions() instead.",
             UserWarning,
             stacklevel=3,
         )

@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 from typing import Callable
 
@@ -99,6 +100,15 @@ def pytest_configure(config):
             continue
         if key not in os.environ:
             os.environ[key] = value
+
+    # Base URL env vars would redirect requests away from the recorded cassettes
+    for key in (
+        "OPENAI_BASE_URL",
+        "ANTHROPIC_BASE_URL",
+        "AWS_ENDPOINT_URL_BEDROCK_RUNTIME",
+        "AWS_ENDPOINT_URL_BEDROCK_MANTLE",
+    ):
+        os.environ.pop(key, None)
 
 
 # Pytest hook to provide helpful message when VCR cassette is missing.
@@ -613,6 +623,7 @@ def make_vcr_config(match_on: list[str] = VCR_MATCH_ON_DEFAULT) -> dict:
             "x-stainless-retry-count",
             "user-agent",
             "cookie",
+            "posit-connect-user-session-token",
             # AWS Bedrock headers
             "x-amz-sso_bearer_token",
             "X-Amz-Security-Token",
@@ -630,6 +641,22 @@ def make_vcr_config(match_on: list[str] = VCR_MATCH_ON_DEFAULT) -> dict:
 def vcr_config():
     """Global VCR configuration for pytest-recording."""
     return make_vcr_config()
+
+
+def _gemini_path(r1, r2) -> bool:
+    # google-genai 3.0 defaults the Gemini Developer API to /v1/ where 2.x
+    # used /v1beta/, and CI's Python 3.10 leg still resolves 2.x. Treat the
+    # version segment as equivalent so cassettes replay on both SDK majors.
+    return _normalize_gemini_path(r1.path) == _normalize_gemini_path(r2.path)
+
+
+def _normalize_gemini_path(path: str) -> str:
+    return re.sub(r"/v1beta(/|$)", r"/v1\1", path)
+
+
+@pytest.hookimpl
+def pytest_recording_configure(vcr):
+    vcr.register_matcher("path", _gemini_path)
 
 
 @pytest.fixture(scope="module")
