@@ -313,6 +313,7 @@ async def parallel_chat_structured(
     max_active: int = 10,
     rpm: int = 500,
     on_error: Literal["stop"],
+    tools: bool = True,
     kwargs: Optional[dict[str, Any]] = None,
 ) -> Sequence[StructuredChatResult[BaseModelT, ChatT]]: ...
 
@@ -326,6 +327,7 @@ async def parallel_chat_structured(
     max_active: int = 10,
     rpm: int = 500,
     on_error: Literal["continue"],
+    tools: bool = True,
     kwargs: Optional[dict[str, Any]] = None,
 ) -> Sequence[StructuredChatResult[BaseModelT, ChatT] | Exception]: ...
 
@@ -339,6 +341,7 @@ async def parallel_chat_structured(
     max_active: int = 10,
     rpm: int = 500,
     on_error: Literal["return"] = "return",
+    tools: bool = True,
     kwargs: Optional[dict[str, Any]] = None,
 ) -> Sequence[StructuredChatResult[BaseModelT, ChatT] | Exception | None]: ...
 
@@ -351,6 +354,7 @@ async def parallel_chat_structured(
     max_active: int = 10,
     rpm: int = 500,
     on_error: Literal["return", "continue", "stop"] = "return",
+    tools: bool = True,
     kwargs: Optional[dict[str, Any]] = None,
 ) -> Sequence[StructuredChatResult[BaseModelT, ChatT] | Exception | None]:
     """
@@ -379,6 +383,11 @@ async def parallel_chat_structured(
              wait for in-flight requests to finish, then return.
           * `"continue"`: keep going, performing every request.
           * `"stop"`: stop processing and throw an error.
+    tools
+        Whether to send the chat's registered tools (including built-in tools
+        such as web search) with these requests. Set to `False` if the provider
+        rejects tools combined with structured output; the tools stay
+        registered on the chat.
     kwargs
         Additional keyword arguments to pass to the chat method.
 
@@ -436,6 +445,7 @@ async def parallel_chat_structured(
         max_active=max_active,
         rpm=rpm,
         on_error=on_error,
+        tools=tools,
         kwargs=kwargs,
     )
 
@@ -461,6 +471,7 @@ async def _parallel_chat_impl(
     rpm: int,
     data_model: type[BaseModel] | None = None,
     on_error: Literal["return", "continue", "stop"] = "return",
+    tools: bool = True,
     kwargs: dict[str, Any] | None = None,
 ) -> list[ChatT | Exception | None]:
     """
@@ -522,6 +533,7 @@ async def _parallel_chat_impl(
                     stream=False,
                     kwargs=kwargs,
                     controller=StreamController(),
+                    tools=tools,
                 )
                 async for _ in response:
                     pass

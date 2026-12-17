@@ -4,7 +4,7 @@ from collections.abc import AsyncIterable
 from typing import Literal, overload
 
 import pytest
-from chatlas import Chat
+from chatlas import Chat, parallel_chat_structured
 from chatlas._content import (
     ContentJson,
     ContentText,
@@ -220,3 +220,14 @@ def test_sync_chat_structured_tools_false_ignores_async_tools():
     chat.register_tool(get_temp)
     res = chat.chat_structured("x", data_model=Weather, tools=False)
     assert res == Weather(city="Paris", temp=21)
+
+
+@pytest.mark.asyncio
+async def test_parallel_chat_structured_tools_false():
+    p = ScriptedProvider()
+    chat, log = make_chat(p)
+    res = await parallel_chat_structured(chat, ["a", "b"], Weather, tools=False)
+    assert [r.data for r in res] == [Weather(city="Paris", temp=21)] * 2
+    assert all(c["tools"] == [] for c in p.calls)
+    assert log == []
+    assert all([t.name for t in r.chat.get_tools()] == ["get_temp"] for r in res)
