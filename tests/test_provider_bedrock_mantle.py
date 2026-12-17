@@ -75,6 +75,13 @@ class TestApiResolution:
         assert bedrock_api_for_model("eu.anthropic.claude-mythos-5") == "messages"
         assert bedrock_api_for_model("global.xai.grok-4.3") == "responses"
 
+    @pytest.mark.parametrize(
+        "profile, region", [("in", "ap-south-1"), ("us-gov", "us-gov-west-1")]
+    )
+    def test_regional_gpt_profiles_keep_converse(self, profile: str, region: str):
+        model = f"{profile}.openai.gpt-5.6-terra"
+        assert bedrock_api_for_model(model, region) == "converse"
+
     def test_region_qualified_entries_are_checked_before_the_bare_id(self, monkeypatch):
         # A model can appear in the table keyed only as "<region>/<model>",
         # with no bare-id entry at all, when it's reachable only in that
