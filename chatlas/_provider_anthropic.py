@@ -45,6 +45,7 @@ from ._content import (
 from ._content_file import ensure_bytes, materialize_url_content
 from ._files import FileMetadata, maybe_write, open_binary
 from ._logging import log_model_default
+from ._model import Model
 from ._provider import (
     BatchStatus,
     ModelInfo,
@@ -447,6 +448,7 @@ class AnthropicProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -458,6 +460,7 @@ class AnthropicProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -468,19 +471,23 @@ class AnthropicProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         return self._client.messages.create(**kwargs)  # type: ignore
 
     @overload
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -492,6 +499,7 @@ class AnthropicProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -502,13 +510,16 @@ class AnthropicProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         return await self._async_client.messages.create(**kwargs)  # type: ignore
 
     def _chat_perform_args(
@@ -518,12 +529,14 @@ class AnthropicProvider(
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
+        *,
+        model: Model,
     ) -> "SubmitInputArgs":
         tool_schemas = [self._anthropic_tool_schema(tool) for tool in tools.values()]
 
         mode = self._structured_output_mode
         use_native = mode == "native" or (
-            mode == "auto" and supports_structured_outputs(self.model)
+            mode == "auto" and supports_structured_outputs(model.name)
         )
 
         if data_model is not None and use_native:
@@ -555,7 +568,7 @@ class AnthropicProvider(
         kwargs_full: "SubmitInputArgs" = {
             "stream": stream,
             "messages": self._as_message_params(turns),
-            "model": self.model,
+            "model": model.name,
             "max_tokens": self._max_tokens,
             "tools": tool_schemas,
             **(kwargs or {}),
@@ -748,6 +761,8 @@ class AnthropicProvider(
         self,
         completion,
         tokens: tuple[int, int, int] | None = None,
+        *,
+        model: Model,
     ) -> float | None:
         """
         Compute the cost for a completion, pricing a refusal fallback at the
@@ -760,17 +775,20 @@ class AnthropicProvider(
         if tokens is None:
             return None
 
-        model = serving_model(completion) if completion is not None else self.model
-        return get_token_cost(self.name, model, tokens)
+        name = serving_model(completion) if completion is not None else model.name
+        return get_token_cost(self.name, name, tokens)
 
     def token_count(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        kwargs = self._token_count_args(turns, tools=tools, data_model=data_model)
+        kwargs = self._token_count_args(
+            turns, model=model, tools=tools, data_model=data_model
+        )
         res = self._client.messages.count_tokens(**kwargs)
         return res.input_tokens
 
@@ -778,10 +796,13 @@ class AnthropicProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        kwargs = self._token_count_args(turns, tools=tools, data_model=data_model)
+        kwargs = self._token_count_args(
+            turns, model=model, tools=tools, data_model=data_model
+        )
         res = await self._async_client.messages.count_tokens(**kwargs)
         return res.input_tokens
 
@@ -789,6 +810,7 @@ class AnthropicProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> dict[str, Any]:
@@ -797,6 +819,7 @@ class AnthropicProvider(
             turns=turns,
             tools=tools,
             data_model=data_model,
+            model=model,
         )
 
         args_to_keep = [
@@ -1203,6 +1226,8 @@ class AnthropicProvider(
         self,
         conversations: list[list[Turn]],
         data_model: Optional[type[BaseModel]] = None,
+        *,
+        model: Model,
     ):
         from anthropic import NotGiven
 
@@ -1215,11 +1240,12 @@ class AnthropicProvider(
                 turns=turns,
                 tools={},
                 data_model=data_model,
+                model=model,
             )
 
             params: "MessageCreateParamsNonStreaming" = {
                 "messages": kwargs.get("messages", {}),
-                "model": self.model,
+                "model": model.name,
                 "max_tokens": kwargs.get("max_tokens", 4096),
             }
 
@@ -1622,9 +1648,13 @@ class AnthropicBedrockProvider(AnthropicProvider):
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
+        *,
+        model: Model,
     ) -> "SubmitInputArgs":
         return bedrock_anthropic_version(
-            super()._chat_perform_args(stream, turns, tools, data_model, kwargs)
+            super()._chat_perform_args(
+                stream, turns, tools, data_model, kwargs, model=model
+            )
         )
 
     def list_models(self):

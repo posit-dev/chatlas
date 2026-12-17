@@ -26,6 +26,7 @@ from pydantic import BaseModel
 
 from ._content import ContentImage, ContentImageRemote
 from ._logging import logger
+from ._model import Model
 from ._provider import (
     BatchStatus,
     ChatCompletionChunkT,
@@ -41,7 +42,7 @@ from ._turn import AssistantTurn, Turn
 from ._utils import split_http_client_kwargs
 
 if TYPE_CHECKING:
-    from openai.types.model import Model
+    from openai.types.model import Model as OpenAIModel
 
     from .types.openai import ChatClientArgs
 
@@ -83,7 +84,7 @@ def create_openai_client(
 
 
 def openai_models_to_info(
-    models: Iterable["Model"], provider_name: str
+    models: Iterable["OpenAIModel"], provider_name: str
 ) -> list[ModelInfo]:
     """Convert OpenAI SDK `Model` objects into chatlas `ModelInfo` dicts.
 
@@ -189,6 +190,7 @@ class OpenAIAbstractProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
@@ -200,7 +202,7 @@ class OpenAIAbstractProvider(
                 "Please install it with `pip install tiktoken`."
             )
 
-        encoding = tiktoken.encoding_for_model(self._model)
+        encoding = tiktoken.encoding_for_model(model.name)
 
         image_tokens = 0
         stripped: list[Turn] = []
@@ -223,10 +225,11 @@ class OpenAIAbstractProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        return self.token_count(turns, tools=tools, data_model=data_model)
+        return self.token_count(turns, model=model, tools=tools, data_model=data_model)
 
     @staticmethod
     def _image_token_count(image: ContentImage) -> int:
@@ -246,6 +249,8 @@ class OpenAIAbstractProvider(
         self,
         conversations: list[list[Turn]],
         data_model: Optional[type[BaseModel]] = None,
+        *,
+        model: Model,
     ):
         # First put the requests in a file
         # https://platform.openai.com/docs/api-reference/batch/request-input
@@ -259,6 +264,7 @@ class OpenAIAbstractProvider(
                     turns=turns,
                     tools={},
                     data_model=data_model,
+                    model=model,
                 )
 
                 request = {
@@ -340,6 +346,8 @@ class OpenAIAbstractProvider(
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
+        *,
+        model: Model,
     ) -> SubmitInputArgsT: ...
 
     @abstractmethod

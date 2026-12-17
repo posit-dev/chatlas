@@ -968,7 +968,7 @@ def test_truncated_plain_chat_warns():
     turn = AssistantTurn("partial ans", finish_reason="max_tokens")
 
     with pytest.warns(UserWarning, match="max_tokens"):
-        finalize_assistant_turn(chat.provider, turn)
+        finalize_assistant_turn(chat.provider, chat.get_model_object(), turn)
 
 
 def test_complete_plain_chat_does_not_warn():
@@ -977,7 +977,7 @@ def test_complete_plain_chat_does_not_warn():
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        finalize_assistant_turn(chat.provider, turn)
+        finalize_assistant_turn(chat.provider, chat.get_model_object(), turn)
 
 
 def test_app_builds_ui_when_chat_already_has_turns(monkeypatch):

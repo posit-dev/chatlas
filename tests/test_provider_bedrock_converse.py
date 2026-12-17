@@ -20,6 +20,7 @@ from botocore.exceptions import (
 )
 from chatlas import ChatBedrock
 from chatlas._content import ContentThinking
+from chatlas._model import Model
 from chatlas._provider_bedrock_converse import (
     BedrockConverseProvider,
     ConverseSubmitArgs,
@@ -688,12 +689,14 @@ class TestRequestArguments:
             [UserTurn("hello")],
             {},
             kwargs=cast("ConverseSubmitArgs", kwargs),
+            model=Model(name="test-model"),
         )
         second = provider._chat_perform_args(
             False,
             [UserTurn("hello again")],
             {},
             kwargs=cast("ConverseSubmitArgs", kwargs),
+            model=Model(name="test-model"),
         )
 
         assert kwargs == {"inferenceConfig": {"temperature": 0.25}}
@@ -725,7 +728,9 @@ class TestProviderCapabilities:
             NotImplementedError,
             match="no standalone token-counting endpoint",
         ):
-            self.provider().token_count([], tools={}, data_model=None)
+            self.provider().token_count(
+                [], tools={}, data_model=None, model=Model(name="test-model")
+            )
 
     @pytest.mark.asyncio
     async def test_async_token_count_is_unsupported(self):
@@ -733,7 +738,9 @@ class TestProviderCapabilities:
             NotImplementedError,
             match="no standalone token-counting endpoint",
         ):
-            await self.provider().token_count_async([], tools={}, data_model=None)
+            await self.provider().token_count_async(
+                [], tools={}, data_model=None, model=Model(name="test-model")
+            )
 
     def test_list_models_uses_bedrock_control_plane_without_aws(
         self,
@@ -1487,6 +1494,7 @@ class TestStructuredOutputAndCaching:
             turns=[UserTurn("Alice is 30")],
             tools={weather_tool.name: weather_tool},
             data_model=Person,
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         tool_config = args.get("toolConfig")
@@ -1517,6 +1525,7 @@ class TestStructuredOutputAndCaching:
             tools={},
             data_model=Person,
             kwargs=cast("ConverseSubmitArgs", {"toolConfig": {"tools": []}}),
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         tool_config = args.get("toolConfig")
@@ -1616,6 +1625,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi")],
             tools={},
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         self.assert_cache_point(args, expected=True)
@@ -1629,6 +1639,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi")],
             tools={},
+            model=Model(name="us.amazon.nova-pro-v1:0"),
         )
 
         self.assert_cache_point(args, expected=True)
@@ -1640,6 +1651,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi")],
             tools={},
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         self.assert_cache_point(args, expected=False)
@@ -1649,6 +1661,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[UserTurn("hi")],
             tools={},
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         assert "system" not in args
@@ -1660,6 +1673,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi"), UserTurn("again")],
             tools={},
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         messages = args["messages"]
@@ -1671,6 +1685,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[UserTurn("hi")],
             tools={},
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         content = args["messages"][-1]["content"]
@@ -1695,6 +1710,7 @@ class TestStructuredOutputAndCaching:
                     ]
                 },
             ),
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         content = args["messages"][-1]["content"]
@@ -1710,6 +1726,7 @@ class TestStructuredOutputAndCaching:
             turns=[UserTurn("hi")],
             tools={},
             kwargs=kwargs,
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         assert original_message["content"] == original_content
@@ -1723,6 +1740,7 @@ class TestStructuredOutputAndCaching:
                 "ConverseSubmitArgs",
                 {"system": [{"text": "be terse"}]},
             ),
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         self.assert_cache_point(args, expected=True)
@@ -1741,6 +1759,7 @@ class TestStructuredOutputAndCaching:
                     ]
                 },
             ),
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         system = args.get("system")
@@ -1758,6 +1777,7 @@ class TestStructuredOutputAndCaching:
                 "ConverseSubmitArgs",
                 {"system": [{"text": "from kwargs"}]},
             ),
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         system = args.get("system")
@@ -1773,6 +1793,7 @@ class TestStructuredOutputAndCaching:
                 "ConverseSubmitArgs",
                 {"additionalModelRequestFields": fields},
             ),
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         assert args["additionalModelRequestFields"] == fields
@@ -1791,6 +1812,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi")],
             tools={},
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         system = args.get("system")
@@ -1806,6 +1828,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi")],
             tools={},
+            model=Model(name="meta.llama3-70b-instruct-v1:0"),
         )
 
         self.assert_cache_point(args, expected=False)

@@ -38,6 +38,7 @@ from ._content import (
 from ._content_file import ensure_bytes
 from ._logging import log_model_default
 from ._merge import merge_dicts
+from ._model import Model
 from ._provider import StandardModelParamNames, StandardModelParams
 from ._provider_openai_generic import (
     BatchResult,
@@ -230,25 +231,31 @@ class OpenAICompletionsProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         return self._client.chat.completions.create(**kwargs)  # type: ignore
 
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         return await self._async_client.chat.completions.create(**kwargs)  # type: ignore
 
     def _chat_perform_args(
@@ -258,6 +265,8 @@ class OpenAICompletionsProvider(
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
+        *,
+        model: Model,
     ) -> "SubmitInputArgs":
         tool_schemas = []
         for tool in tools.values():
@@ -270,7 +279,7 @@ class OpenAICompletionsProvider(
         kwargs_full: "SubmitInputArgs" = {
             "stream": stream,
             "messages": self._turns_as_inputs(turns),
-            "model": self.model,
+            "model": model.name,
             **(kwargs or {}),
         }
 

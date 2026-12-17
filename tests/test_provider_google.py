@@ -3,6 +3,7 @@ from typing import cast
 import pytest
 import requests
 from chatlas import ChatGoogle, ChatVertex, tool_web_fetch, tool_web_search
+from chatlas._model import Model
 from chatlas._provider_google import (
     GoogleProvider,
     google_grounding_citations,
@@ -50,7 +51,6 @@ from .conftest import (
     assert_turns_existing,
     assert_turns_system,
 )
-
 
 # Pinned rather than left to the provider default, so that bumping the default
 # model doesn't invalidate the cassettes (Google embeds the model in the URL).
@@ -844,7 +844,7 @@ def test_google_batch_submit_reuses_chat_perform_args():
         [user_turn("What's the capital of France?")],
         [user_turn("What's the capital of Germany?")],
     ]
-    result = provider.batch_submit(conversations)
+    result = provider.batch_submit(conversations, model=Model(name="gemini-3.5-flash"))
 
     assert result == fake_batch.model_dump(mode="json")
     assert mock_create.call_count == 1
@@ -1045,7 +1045,9 @@ def test_google_mixed_tools_sets_tool_config_on_gemini_3_plus(model: str):
     provider = GoogleProvider(model=model, api_key="dummy", kwargs=None)
     tools = {"double": _double_tool(), "web_search": tool_web_search()}
 
-    kwargs = provider._chat_perform_args(turns=[user_turn("hi")], tools=tools)
+    kwargs = provider._chat_perform_args(
+        turns=[user_turn("hi")], tools=tools, model=Model(name=model)
+    )
 
     tool_config = kwargs["config"].tool_config
     assert tool_config is not None
@@ -1066,7 +1068,9 @@ def test_google_mixed_tools_skips_tool_config_on_vertex():
     )
     tools = {"double": _double_tool(), "web_search": tool_web_search()}
 
-    kwargs = provider._chat_perform_args(turns=[user_turn("hi")], tools=tools)
+    kwargs = provider._chat_perform_args(
+        turns=[user_turn("hi")], tools=tools, model=Model(name="gemini-3.5-flash")
+    )
 
     assert kwargs["config"].tool_config is None
 
@@ -1080,7 +1084,9 @@ def test_google_mixed_tools_skips_tool_config_on_older_model():
     provider = GoogleProvider(model="gemini-2.5-flash", api_key="dummy", kwargs=None)
     tools = {"double": _double_tool(), "web_search": tool_web_search()}
 
-    kwargs = provider._chat_perform_args(turns=[user_turn("hi")], tools=tools)
+    kwargs = provider._chat_perform_args(
+        turns=[user_turn("hi")], tools=tools, model=Model(name="gemini-2.5-flash")
+    )
 
     assert kwargs["config"].tool_config is None
 
@@ -1111,6 +1117,7 @@ def test_google_mixed_tools_preserves_existing_tool_config():
         turns=[user_turn("hi")],
         tools=tools,
         kwargs={"config": existing_config},
+        model=Model(name="gemini-3.5-flash"),
     )
 
     tool_config = kwargs["config"].tool_config
@@ -1127,11 +1134,17 @@ def test_google_tool_config_not_set_when_tools_not_mixed():
     provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
 
     only_custom = {"double": _double_tool()}
-    kwargs = provider._chat_perform_args(turns=[user_turn("hi")], tools=only_custom)
+    kwargs = provider._chat_perform_args(
+        turns=[user_turn("hi")], tools=only_custom, model=Model(name="gemini-3.5-flash")
+    )
     assert kwargs["config"].tool_config is None
 
     only_builtin = {"web_search": tool_web_search()}
-    kwargs = provider._chat_perform_args(turns=[user_turn("hi")], tools=only_builtin)
+    kwargs = provider._chat_perform_args(
+        turns=[user_turn("hi")],
+        tools=only_builtin,
+        model=Model(name="gemini-3.5-flash"),
+    )
     assert kwargs["config"].tool_config is None
 
 

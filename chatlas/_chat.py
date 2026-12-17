@@ -835,6 +835,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
         return self.provider.token_count(
             self._token_count_turns(include, *args),
+            model=self._model,
             tools=self._tools,
             data_model=data_model,
         )
@@ -891,6 +892,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
         return await self.provider.token_count_async(
             self._token_count_turns(include, *args),
+            model=self._model,
             tools=self._tools,
             data_model=data_model,
         )
@@ -2803,7 +2805,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         *,
         controller: StreamController,
     ) -> Generator[str | Content, None, None]:
-        agent_span = start_agent_span(self.provider, self._conversation_id)
+        agent_span = start_agent_span(
+            self.provider, self._model.name, self._conversation_id
+        )
         try:
             user_turn_result: UserTurn | None = user_turn
             while user_turn_result is not None:
@@ -2890,7 +2894,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         *,
         controller: StreamController,
     ) -> AsyncGenerator[str | Content, None]:
-        agent_span = start_agent_span(self.provider, self._conversation_id)
+        agent_span = start_agent_span(
+            self.provider, self._model.name, self._conversation_id
+        )
         try:
             user_turn_result: UserTurn | None = user_turn
             while user_turn_result is not None:
@@ -2992,7 +2998,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         request_turns = [*self._turns, user_turn]
         provider_turns = normalize_turns_for_provider(request_turns)
         chat_span = start_chat_span(
-            self.provider, request_turns, _otel_parent, self._conversation_id
+            self.provider,
+            self._model.name,
+            request_turns,
+            _otel_parent,
+            self._conversation_id,
         )
         try:
 
@@ -3030,6 +3040,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 stream_start = time.monotonic()
                 with activate_span(chat_span):
                     response = self.provider.chat_perform(
+                        model=self._model,
                         stream=True,
                         turns=provider_turns,
                         tools=self._tools,
@@ -3074,7 +3085,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         emit_image_contents(turn, emit)
                         if echo == "all":
                             emit_other_contents(turn, emit)
-                        turn = finalize_assistant_turn(self.provider, turn)
+                        turn = finalize_assistant_turn(self.provider, self._model, turn)
                         record_chat_result(chat_span, turn)
                         acc.complete_turn(turn)
                 finally:
@@ -3084,6 +3095,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             else:
                 with activate_span(chat_span):
                     response = self.provider.chat_perform(
+                        model=self._model,
                         stream=False,
                         turns=provider_turns,
                         tools=self._tools,
@@ -3107,7 +3119,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 if echo == "all":
                     emit_other_contents(turn, emit)
 
-                turn = finalize_assistant_turn(self.provider, turn)
+                turn = finalize_assistant_turn(self.provider, self._model, turn)
                 record_chat_result(chat_span, turn)
                 self._turns.extend([user_turn, turn])
         except Exception as e:
@@ -3159,7 +3171,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         request_turns = [*self._turns, user_turn]
         provider_turns = normalize_turns_for_provider(request_turns)
         chat_span = start_chat_span(
-            self.provider, request_turns, _otel_parent, self._conversation_id
+            self.provider,
+            self._model.name,
+            request_turns,
+            _otel_parent,
+            self._conversation_id,
         )
         try:
 
@@ -3197,6 +3213,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 stream_start = time.monotonic()
                 with activate_span(chat_span):
                     response = await self.provider.chat_perform_async(
+                        model=self._model,
                         stream=True,
                         turns=provider_turns,
                         tools=self._tools,
@@ -3243,7 +3260,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         emit_image_contents(turn, emit)
                         if echo == "all":
                             emit_other_contents(turn, emit)
-                        turn = finalize_assistant_turn(self.provider, turn)
+                        turn = finalize_assistant_turn(self.provider, self._model, turn)
                         record_chat_result(chat_span, turn)
                         acc.complete_turn(turn)
                 finally:
@@ -3253,6 +3270,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             else:
                 with activate_span(chat_span):
                     response = await self.provider.chat_perform_async(
+                        model=self._model,
                         stream=False,
                         turns=provider_turns,
                         tools=self._tools,
@@ -3276,7 +3294,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 if echo == "all":
                     emit_other_contents(turn, emit)
 
-                turn = finalize_assistant_turn(self.provider, turn)
+                turn = finalize_assistant_turn(self.provider, self._model, turn)
                 record_chat_result(chat_span, turn)
                 self._turns.extend([user_turn, turn])
         except Exception as e:
@@ -3893,7 +3911,9 @@ async def aclose_response(response: Any) -> None:
             response.close()
 
 
-def finalize_assistant_turn(provider: Provider, turn: Turn) -> AssistantTurn:
+def finalize_assistant_turn(
+    provider: Provider, model: Model, turn: Turn
+) -> AssistantTurn:
     """Validate turn type, warn on incomplete responses, compute tokens and cost."""
     if not isinstance(turn, AssistantTurn):
         raise TypeError(f"Expected turn to be AssistantTurn, got {type(turn).__name__}")
@@ -3903,9 +3923,9 @@ def finalize_assistant_turn(provider: Provider, turn: Turn) -> AssistantTurn:
     if turn.tokens is None and turn.completion:
         turn.tokens = provider.value_tokens(turn.completion)
     if turn.cost is None and turn.completion:
-        turn.cost = provider.value_cost(turn.completion, turn.tokens)
+        turn.cost = provider.value_cost(turn.completion, turn.tokens, model=model)
     if turn.tokens is not None:
-        tokens_log(provider, turn.tokens)
+        tokens_log(provider, model.name, turn.tokens)
     return turn
 
 

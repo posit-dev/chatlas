@@ -11,6 +11,7 @@ import httpx
 from ._chat import Chat
 from ._content_file import materialize_url_content
 from ._logging import log_model_default
+from ._model import Model
 from ._provider import ModelInfo, no_file_management
 from ._provider_anthropic import AnthropicProvider, bedrock_anthropic_version
 from ._provider_openai import OpenAIProvider
@@ -368,9 +369,13 @@ class BedrockMessagesProvider(AnthropicProvider):
         tools: dict[str, "Tool | ToolBuiltIn"],
         data_model: Optional["type[BaseModel]"] = None,
         kwargs: Optional["AnthropicSubmitInputArgs"] = None,
+        *,
+        model: Model,
     ) -> "AnthropicSubmitInputArgs":
         return bedrock_anthropic_version(
-            super()._chat_perform_args(stream, turns, tools, data_model, kwargs)
+            super()._chat_perform_args(
+                stream, turns, tools, data_model, kwargs, model=model
+            )
         )
 
     @staticmethod

@@ -27,12 +27,14 @@ class FakeProvider(Provider):
     def list_models(self):
         return []
 
-    def chat_perform(self, *, stream, turns, tools, data_model, kwargs):
+    def chat_perform(self, *, model, stream, turns, tools, data_model, kwargs):
         if stream:
             return iter([FakeChunk(c) for c in self._chunks])
         raise NotImplementedError
 
-    async def chat_perform_async(self, *, stream, turns, tools, data_model, kwargs):
+    async def chat_perform_async(
+        self, *, model, stream, turns, tools, data_model, kwargs
+    ):
         if stream:
 
             async def _gen():
@@ -61,7 +63,7 @@ class FakeProvider(Provider):
     def value_tokens(self, completion):
         return None
 
-    def value_cost(self, completion, tokens=None):
+    def value_cost(self, completion, tokens=None, *, model):
         return None
 
     def token_count(self, *args, **kwargs):
@@ -89,7 +91,9 @@ class FinalizingAsyncProvider(FakeProvider):
         super().__init__(chunks)
         self.finalized = False
 
-    async def chat_perform_async(self, *, stream, turns, tools, data_model, kwargs):
+    async def chat_perform_async(
+        self, *, model, stream, turns, tools, data_model, kwargs
+    ):
         if stream:
 
             async def _gen():

@@ -8,6 +8,7 @@ from openai import AsyncOpenAI
 from ._chat import Chat
 from ._content import Content
 from ._logging import log_model_default
+from ._model import Model
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._provider_openai_generic import create_openai_client
 from ._turn import AssistantTurn
@@ -178,9 +179,11 @@ class DatabricksProvider(OpenAICompletionsProvider):
 
     # Databricks doesn't support stream_options
     def _chat_perform_args(
-        self, stream, turns, tools, data_model=None, kwargs=None
+        self, stream, turns, tools, data_model=None, kwargs=None, *, model: Model
     ) -> "SubmitInputArgs":
-        kwargs2 = super()._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs2 = super()._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
 
         if "stream_options" in kwargs2:
             del kwargs2["stream_options"]

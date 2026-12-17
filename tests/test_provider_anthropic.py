@@ -36,6 +36,7 @@ from chatlas._content import (
     ContentPDF,
     ContentUploaded,
 )
+from chatlas._model import Model
 from chatlas._provider_anthropic import (
     _ANTHROPIC_FINISH_REASON_MAP,
     AnthropicProvider,
@@ -1007,7 +1008,11 @@ def test_anthropic_uploaded_triggers_beta_header():
         ]
     )
     args = provider._chat_perform_args(
-        stream=False, turns=[turn], tools={}, data_model=None
+        stream=False,
+        turns=[turn],
+        tools={},
+        data_model=None,
+        model=Model(name="claude-sonnet-4-6"),
     )
     assert args["extra_headers"]["anthropic-beta"] == "files-api-2025-04-14"
 
@@ -1016,7 +1021,11 @@ def test_anthropic_no_uploaded_omits_beta_header():
     provider = AnthropicProvider(model="claude-sonnet-4-6")
     turn = UserTurn(["hello"])
     args = provider._chat_perform_args(
-        stream=False, turns=[turn], tools={}, data_model=None
+        stream=False,
+        turns=[turn],
+        tools={},
+        data_model=None,
+        model=Model(name="claude-sonnet-4-6"),
     )
     assert "anthropic-beta" not in (args.get("extra_headers") or {})
 
@@ -1034,6 +1043,7 @@ def test_anthropic_token_count_args_keeps_beta_header():
         [turn],
         tools={},
         data_model=None,
+        model=Model(name="claude-sonnet-4-6"),
     )
     assert args["extra_headers"]["anthropic-beta"] == "files-api-2025-04-14"
 
@@ -1254,6 +1264,7 @@ def test_anthropic_adaptive_effort_merges_with_structured_output():
             "thinking": {"type": "adaptive"},
             "output_config": {"effort": "high"},
         },
+        model=Model(name="claude-sonnet-4-6"),
     )
     output_config = args["output_config"]
     assert output_config["effort"] == "high"
@@ -1366,7 +1377,7 @@ def test_anthropic_value_cost_prices_fallback_at_serving_models_rate():
 
     completion = fallback_message()
     tokens = provider.value_tokens(completion)
-    cost = provider.value_cost(completion, tokens)
+    cost = provider.value_cost(completion, tokens, model=Model(name="claude-fable-5"))
 
     # opus-4-8 rates ($5/$25 per 1M), not fable-5's ($10/$50).
     assert cost == pytest.approx((1000 * 5 + 50 * 25) / 1e6)

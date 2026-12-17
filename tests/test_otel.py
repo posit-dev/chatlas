@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 from collections.abc import AsyncIterator, Iterator, Sequence
 from types import SimpleNamespace
@@ -759,3 +760,29 @@ async def test_async_generator_tool_internal_span_nests_under_tool_span(
     assert _parent_span_id(db_span) == tool_span.context.span_id, (
         "span created inside an async generator tool should nest under the execute_tool span"
     )
+
+
+def test_span_model_follows_chat_not_shared_provider(
+    otel_setup: InMemorySpanExporter,
+):
+    # A fork shares the provider; changing the fork's model must not change
+    # the model recorded on the original chat's spans.
+    chat = ChatOpenAI(model="gpt-4o-mini")
+    fork = copy.deepcopy(chat)
+    fork.model = "other"
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("provider blew up")
+
+    chat.provider.chat_perform = boom  # type: ignore[method-assign]
+
+    with pytest.raises(RuntimeError, match="provider blew up"):
+        chat.chat("Say hello.")
+
+    spans = otel_setup.get_finished_spans()
+    chat_spans = [s for s in spans if s.name.startswith("chat ")]
+    agent_spans = [s for s in spans if s.name == "invoke_agent"]
+    assert [s.name for s in chat_spans] == ["chat gpt-4o-mini"]
+    for span in (*agent_spans, *chat_spans):
+        attrs = span.attributes or {}
+        assert attrs.get("gen_ai.request.model") == "gpt-4o-mini"

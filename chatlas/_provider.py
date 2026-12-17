@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 from ._content import Content, ContentUploaded
 from ._files import FileMetadata
+from ._model import Model
 from ._tools import Tool, ToolBuiltIn
 from ._turn import AssistantTurn, Turn
 from ._typing_extensions import NotRequired, TypedDict
@@ -251,6 +252,7 @@ class Provider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -263,6 +265,7 @@ class Provider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -274,6 +277,7 @@ class Provider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -286,6 +290,7 @@ class Provider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -298,6 +303,7 @@ class Provider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -309,6 +315,7 @@ class Provider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -374,6 +381,8 @@ class Provider(
         self,
         completion: ChatCompletionT,
         tokens: tuple[int, int, int] | None = None,
+        *,
+        model: Model,
     ) -> float | None:
         """
         Compute the cost for a completion.
@@ -385,6 +394,8 @@ class Provider(
         tokens
             Optional pre-computed tokens tuple. If not provided, will be extracted
             from the completion.
+        model
+            The model the completion was requested from.
 
         Returns
         -------
@@ -398,13 +409,14 @@ class Provider(
         if tokens is None:
             return None
 
-        return get_token_cost(self.name, self.model, tokens)
+        return get_token_cost(self.name, model.name, tokens)
 
     @abstractmethod
     def token_count(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int: ...
@@ -414,6 +426,7 @@ class Provider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int: ...
@@ -437,6 +450,8 @@ class Provider(
         self,
         conversations: list[list[Turn]],
         data_model: Optional[type[BaseModel]] = None,
+        *,
+        model: Model,
     ) -> dict[str, Any]:
         """
         Submit a batch of conversations for processing.
@@ -444,6 +459,7 @@ class Provider(
         Args:
             conversations: List of conversation histories (each is a list of Turns)
             data_model: Optional structured data model for responses
+            model: The model to send the conversations to
 
         Returns:
             BatchInfo containing batch job information

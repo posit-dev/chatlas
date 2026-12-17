@@ -15,8 +15,8 @@ from chatlas._content import (
     ContentText,
     ContentThinkingDelta,
     ContentToolRequest,
-    ContentToolResult,
     ContentToolRequestSearch,
+    ContentToolResult,
 )
 from chatlas._provider import Provider
 from chatlas._turn import AssistantTurn, Turn, UserTurn
@@ -61,13 +61,15 @@ class AccumulatingProvider(Provider):
             out.append(ContentToolRequestSearch(query=(completion or {})["text"]))
         return out
 
-    def chat_perform(self, *, stream, turns, tools, data_model, kwargs):
+    def chat_perform(self, *, model, stream, turns, tools, data_model, kwargs):
         if stream:
             self.perform_turns = turns
             return iter(self._chunks)
         raise NotImplementedError
 
-    async def chat_perform_async(self, *, stream, turns, tools, data_model, kwargs):
+    async def chat_perform_async(
+        self, *, model, stream, turns, tools, data_model, kwargs
+    ):
         if stream:
             self.perform_turns = turns
 
@@ -96,7 +98,7 @@ class AccumulatingProvider(Provider):
     def value_tokens(self, completion):
         return None
 
-    def value_cost(self, completion, tokens=None):
+    def value_cost(self, completion, tokens=None, *, model):
         return None
 
     def token_count(self, *args, **kwargs):

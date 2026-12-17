@@ -15,6 +15,7 @@ from chatlas._content import (
     ContentToolResult,
     ContentUploaded,
 )
+from chatlas._model import Model
 from chatlas._provider_openai_completions import OpenAICompletionsProvider
 from chatlas._provider_openai_completions import (
     normalize_finish_reason as completions_normalize_finish_reason,
@@ -527,7 +528,11 @@ class _Person(BaseModel):
 
 def _structured_request_args(provider: OpenAICompletionsProvider):
     return provider._chat_perform_args(
-        stream=False, turns=[], tools={}, data_model=_Person
+        stream=False,
+        turns=[],
+        tools={},
+        data_model=_Person,
+        model=Model(name="gpt-4.1"),
     )
 
 

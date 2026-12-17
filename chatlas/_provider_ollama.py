@@ -6,10 +6,14 @@ from typing import TYPE_CHECKING, Optional
 from urllib.parse import urlparse
 
 import orjson
+from pydantic import BaseModel
 
 from ._chat import Chat
+from ._model import Model
 from ._provider import ModelInfo
 from ._provider_openai_completions import OpenAICompletionsProvider
+from ._tools import Tool, ToolBuiltIn
+from ._turn import Turn
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
 if TYPE_CHECKING:
@@ -156,11 +160,22 @@ class OllamaProvider(OpenAICompletionsProvider):
     def list_models(self):
         return ollama_model_info(self.base_url)
 
-    def _chat_perform_args(self, *args, **kwargs):
-        if not self.model:
+    def _chat_perform_args(
+        self,
+        stream: bool,
+        turns: list[Turn],
+        tools: dict[str, Tool | ToolBuiltIn],
+        data_model: Optional[type[BaseModel]] = None,
+        kwargs: Optional["SubmitInputArgs"] = None,
+        *,
+        model: Model,
+    ) -> "SubmitInputArgs":
+        if not model.name:
             model_ids = ", ".join(m["id"] for m in ollama_model_info(self.base_url))
             raise ValueError(f"Must specify model. Available models: {model_ids}")
-        return super()._chat_perform_args(*args, **kwargs)
+        return super()._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
 
 
 def ollama_model_info(base_url: str) -> list[ModelInfo]:

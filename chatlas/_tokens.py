@@ -79,7 +79,10 @@ _token_counter = ThreadSafeTokenCounter()
 
 
 def tokens_log(
-    provider: "Provider", tokens: tuple[int, int, int], variant: str = ""
+    provider: "Provider",
+    model: str,
+    tokens: tuple[int, int, int],
+    variant: str = "",
 ) -> None:
     """
     Log token usage for a provider in a thread-safe manner.
@@ -88,12 +91,14 @@ def tokens_log(
     ----------
     provider
         The provider instance
+    model
+        The name of the model that used the tokens
     tokens
         A tuple of (input_tokens, output_tokens, cached_tokens)
     variant
         The pricing variant (e.g., "flex", "priority"). Defaults to "" (standard pricing).
     """
-    _token_counter.log_tokens(provider.name, provider.model, tokens, variant)
+    _token_counter.log_tokens(provider.name, model, tokens, variant)
 
 
 def tokens_reset() -> None:

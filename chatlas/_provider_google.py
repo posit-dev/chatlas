@@ -37,6 +37,7 @@ from ._content_file import ensure_bytes
 from ._files import FileMetadata, maybe_write
 from ._logging import log_model_default
 from ._merge import merge_dicts
+from ._model import Model
 from ._provider import (
     BatchStatus,
     ModelInfo,
@@ -318,6 +319,7 @@ class GoogleProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -329,6 +331,7 @@ class GoogleProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -339,13 +342,14 @@ class GoogleProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(turns, tools, data_model, kwargs, model=model)
         if stream:
             return self._client.models.generate_content_stream(**kwargs)
         else:
@@ -355,6 +359,7 @@ class GoogleProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -366,6 +371,7 @@ class GoogleProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -376,13 +382,14 @@ class GoogleProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(turns, tools, data_model, kwargs, model=model)
         if stream:
             return await self._client.aio.models.generate_content_stream(**kwargs)
         else:
@@ -394,6 +401,8 @@ class GoogleProvider(
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
+        *,
+        model: Model,
     ) -> "SubmitInputArgs":
         from google.genai.types import (
             FunctionDeclaration,
@@ -405,7 +414,7 @@ class GoogleProvider(
         from google.genai.types import Tool as GoogleTool
 
         kwargs_full: "SubmitInputArgs" = {
-            "model": self.model,
+            "model": model.name,
             "contents": cast("GoogleContent", self._google_contents(turns)),
             **(kwargs or {}),
         }
@@ -473,7 +482,7 @@ class GoogleProvider(
                 has_builtin_tool
                 and has_custom_tool
                 and self.name == "Google/Gemini"
-                and google_supports_mixed_tools(self.model)
+                and google_supports_mixed_tools(model.name)
             ):
                 if config.tool_config is None:
                     config.tool_config = ToolConfig(
@@ -579,10 +588,13 @@ class GoogleProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        kwargs = self._token_count_args(turns, tools=tools, data_model=data_model)
+        kwargs = self._token_count_args(
+            turns, model=model, tools=tools, data_model=data_model
+        )
         res = self._client.models.count_tokens(**kwargs)
         return res.total_tokens or 0
 
@@ -590,10 +602,13 @@ class GoogleProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        kwargs = self._token_count_args(turns, tools=tools, data_model=data_model)
+        kwargs = self._token_count_args(
+            turns, model=model, tools=tools, data_model=data_model
+        )
         res = await self._client.aio.models.count_tokens(**kwargs)
         return res.total_tokens or 0
 
@@ -601,6 +616,7 @@ class GoogleProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> dict[str, Any]:
@@ -608,6 +624,7 @@ class GoogleProvider(
             turns=turns,
             tools=tools,
             data_model=data_model,
+            model=model,
         )
         args_to_keep = ["model", "contents"]
         return {arg: kwargs[arg] for arg in args_to_keep if arg in kwargs}
@@ -901,18 +918,20 @@ class GoogleProvider(
         self,
         conversations: list[list[Turn]],
         data_model: Optional[type[BaseModel]] = None,
+        *,
+        model: Model,
     ):
         from google.genai import types
         from google.genai.types import GenerateContentConfig
 
         requests: list["types.InlinedRequest"] = []
         for turns in conversations:
-            kwargs = self._chat_perform_args(turns, {}, data_model)
+            kwargs = self._chat_perform_args(turns, {}, data_model, model=model)
             contents = cast(types.ContentListUnion, kwargs.get("contents"))
             config = cast(Optional[GenerateContentConfig], kwargs.get("config"))
             requests.append(types.InlinedRequest(contents=contents, config=config))
 
-        batch = self._client.batches.create(model=self.model, src=requests)
+        batch = self._client.batches.create(model=model.name, src=requests)
         # mode="json" is required, not cosmetic: reasoning-capable Gemini
         # models (e.g. gemini-3.6-flash) attach an opaque thought_signature
         # byte blob to every response part, not just tool-call parts, and

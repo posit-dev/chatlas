@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Optional
 
 from ._chat import Chat
 from ._logging import log_model_default
+from ._model import Model
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
@@ -160,10 +161,12 @@ class MistralProvider(OpenAICompletionsProvider):
     # We _could_ bring in the Mistral SDK and use it directly for more precise typing,
     # etc., but for now that doesn't seem worth it.
     def _chat_perform_args(
-        self, stream, turns, tools, data_model=None, kwargs=None
+        self, stream, turns, tools, data_model=None, kwargs=None, *, model: Model
     ) -> "SubmitInputArgs":
         # Get the base arguments from OpenAI provider
-        kwargs2 = super()._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs2 = super()._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
 
         # Mistral doesn't support stream_options
         if "stream_options" in kwargs2:

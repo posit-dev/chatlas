@@ -23,6 +23,7 @@ from ._content import (
     ContentToolResult,
 )
 from ._logging import log_model_default
+from ._model import Model
 from ._provider import Provider, StandardModelParamNames, StandardModelParams
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
 from ._turn import AssistantTurn, Turn
@@ -245,6 +246,7 @@ class SnowflakeProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -256,6 +258,7 @@ class SnowflakeProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -266,13 +269,16 @@ class SnowflakeProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["CompleteRequest"] = None,
     ):
-        req = self._complete_request(stream, turns, tools, data_model, kwargs)
+        req = self._complete_request(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         client = self._cortex_service.complete(req)
 
         try:
@@ -294,6 +300,7 @@ class SnowflakeProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -305,6 +312,7 @@ class SnowflakeProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -315,13 +323,16 @@ class SnowflakeProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["CompleteRequest"] = None,
     ):
-        req = self._complete_request(stream, turns, tools, data_model, kwargs)
+        req = self._complete_request(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         res = self._cortex_service.complete_async(req)
         # TODO: is there a way to get the SSEClient result without blocking?
         client = res.result()
@@ -348,11 +359,13 @@ class SnowflakeProvider(
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["CompleteRequest"] = None,
+        *,
+        model: Model,
     ):
         from snowflake.core.cortex.inference_service import CompleteRequest
 
         req = CompleteRequest(
-            model=self.model,
+            model=model.name,
             messages=self._as_request_messages(turns),
             stream=stream,
         )
@@ -498,6 +511,7 @@ class SnowflakeProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
@@ -509,6 +523,7 @@ class SnowflakeProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
