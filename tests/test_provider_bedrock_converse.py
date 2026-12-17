@@ -20,6 +20,7 @@ from botocore.exceptions import (
 )
 from chatlas import ChatBedrock
 from chatlas._content import ContentThinking
+from chatlas._model import Model
 from chatlas._provider_bedrock_converse import (
     BedrockConverseProvider,
     ConverseSubmitArgs,
@@ -527,7 +528,6 @@ class TestRequestTransport:
             return httpx.Response(200, json=CONVERSE_RESPONSE)
 
         provider = BedrockConverseProvider(
-            model="vendor/model:version",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -561,7 +561,6 @@ class TestRequestTransport:
             return httpx.Response(200, json=CONVERSE_RESPONSE)
 
         provider = BedrockConverseProvider(
-            model="vendor/model:version",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -593,7 +592,6 @@ class TestRequestTransport:
             )
 
         provider = BedrockConverseProvider(
-            model="test-model",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -643,7 +641,6 @@ class TestRequestTransport:
             )
 
         provider = BedrockConverseProvider(
-            model="test-model",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -675,7 +672,6 @@ class TestRequestTransport:
 class TestRequestArguments:
     def test_reusing_kwargs_preserves_inference_config(self):
         provider = BedrockConverseProvider(
-            model="test-model",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -687,12 +683,14 @@ class TestRequestArguments:
             [UserTurn("hello")],
             {},
             kwargs=cast("ConverseSubmitArgs", kwargs),
+            model=Model(name="test-model"),
         )
         second = provider._chat_perform_args(
             False,
             [UserTurn("hello again")],
             {},
             kwargs=cast("ConverseSubmitArgs", kwargs),
+            model=Model(name="test-model"),
         )
 
         assert kwargs == {"inferenceConfig": {"temperature": 0.25}}
@@ -713,7 +711,6 @@ class TestRequestArguments:
 class TestProviderCapabilities:
     def provider(self) -> BedrockConverseProvider:
         return BedrockConverseProvider(
-            model="test-model",
             aws_profile="test-profile",
             aws_region="us-east-1",
             base_url=None,
@@ -724,7 +721,9 @@ class TestProviderCapabilities:
             NotImplementedError,
             match="no standalone token-counting endpoint",
         ):
-            self.provider().token_count([], tools={}, data_model=None)
+            self.provider().token_count(
+                [], tools={}, data_model=None, model=Model(name="test-model")
+            )
 
     @pytest.mark.asyncio
     async def test_async_token_count_is_unsupported(self):
@@ -732,7 +731,9 @@ class TestProviderCapabilities:
             NotImplementedError,
             match="no standalone token-counting endpoint",
         ):
-            await self.provider().token_count_async([], tools={}, data_model=None)
+            await self.provider().token_count_async(
+                [], tools={}, data_model=None, model=Model(name="test-model")
+            )
 
     def test_list_models_uses_bedrock_control_plane_without_aws(
         self,
@@ -828,7 +829,6 @@ class TestResponseParsing:
         from chatlas._provider_bedrock_converse import BedrockConverseProvider
 
         return BedrockConverseProvider(
-            model="us.anthropic.claude-sonnet-4-6",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -951,7 +951,6 @@ class TestResponseParsing:
 class TestStreamAccumulation:
     def provider(self):
         return BedrockConverseProvider(
-            model="test-model",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1172,7 +1171,7 @@ class TestConverseDispatch:
 
         chat = ChatBedrock(aws_region="us-east-1")
 
-        assert chat.provider.model == "us.anthropic.claude-sonnet-5-5"
+        assert chat.model == "us.anthropic.claude-sonnet-5-5"
         assert isinstance(chat.provider, BedrockConverseProvider)
 
     def test_claude_routes_to_converse_not_mantle(self):
@@ -1377,7 +1376,6 @@ class TestConverseDispatch:
 
         monkeypatch.setenv("AWS_BEARER_TOKEN_BEDROCK", "env-bedrock-key")
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile="some-profile",
             aws_region="us-east-1",
             base_url=None,
@@ -1395,7 +1393,6 @@ class TestConverseDispatch:
 
         monkeypatch.setenv("AWS_BEARER_TOKEN_BEDROCK", "env-bedrock-key")
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile="some-profile",
             aws_region="us-east-1",
             base_url=None,
@@ -1408,7 +1405,6 @@ class TestConverseDispatch:
             pass
 
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1423,7 +1419,6 @@ class TestConverseDispatch:
             pass
 
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1436,7 +1431,6 @@ class TestConverseDispatch:
     def test_sync_transport_is_only_used_by_sync_client(self):
         transport = httpx.HTTPTransport()
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1449,7 +1443,6 @@ class TestConverseDispatch:
     def test_async_transport_is_only_used_by_async_client(self):
         transport = httpx.AsyncHTTPTransport()
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1462,7 +1455,6 @@ class TestConverseDispatch:
     def test_dual_mode_transport_is_used_by_both_clients(self):
         transport = httpx.MockTransport(lambda request: httpx.Response(200))
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1475,7 +1467,6 @@ class TestConverseDispatch:
     def test_sync_mount_is_only_used_by_sync_client(self):
         transport = httpx.HTTPTransport()
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1494,7 +1485,6 @@ class TestConverseDispatch:
     def test_async_mount_is_only_used_by_async_client(self):
         transport = httpx.AsyncHTTPTransport()
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1517,7 +1507,6 @@ class TestStructuredOutputAndCaching:
         cache: Literal["auto", "5m", "1h", "none"] = "auto",
     ):
         return BedrockConverseProvider(
-            model=model,
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1541,6 +1530,7 @@ class TestStructuredOutputAndCaching:
             turns=[UserTurn("Alice is 30")],
             tools={weather_tool.name: weather_tool},
             data_model=Person,
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         tool_config = args.get("toolConfig")
@@ -1571,6 +1561,7 @@ class TestStructuredOutputAndCaching:
             tools={},
             data_model=Person,
             kwargs=cast("ConverseSubmitArgs", {"toolConfig": {"tools": []}}),
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         tool_config = args.get("toolConfig")
@@ -1670,6 +1661,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi")],
             tools={},
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         self.assert_cache_point(args, expected=True)
@@ -1683,6 +1675,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi")],
             tools={},
+            model=Model(name="us.amazon.nova-pro-v1:0"),
         )
 
         self.assert_cache_point(args, expected=True)
@@ -1694,6 +1687,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi")],
             tools={},
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         self.assert_cache_point(args, expected=False)
@@ -1703,6 +1697,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[UserTurn("hi")],
             tools={},
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         assert "system" not in args
@@ -1714,6 +1709,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi"), UserTurn("again")],
             tools={},
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         messages = args["messages"]
@@ -1725,6 +1721,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[UserTurn("hi")],
             tools={},
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         content = args["messages"][-1]["content"]
@@ -1749,6 +1746,7 @@ class TestStructuredOutputAndCaching:
                     ]
                 },
             ),
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         content = args["messages"][-1]["content"]
@@ -1764,6 +1762,7 @@ class TestStructuredOutputAndCaching:
             turns=[UserTurn("hi")],
             tools={},
             kwargs=kwargs,
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         assert original_message["content"] == original_content
@@ -1777,6 +1776,7 @@ class TestStructuredOutputAndCaching:
                 "ConverseSubmitArgs",
                 {"system": [{"text": "be terse"}]},
             ),
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         self.assert_cache_point(args, expected=True)
@@ -1795,6 +1795,7 @@ class TestStructuredOutputAndCaching:
                     ]
                 },
             ),
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         system = args.get("system")
@@ -1812,6 +1813,7 @@ class TestStructuredOutputAndCaching:
                 "ConverseSubmitArgs",
                 {"system": [{"text": "from kwargs"}]},
             ),
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         system = args.get("system")
@@ -1827,6 +1829,7 @@ class TestStructuredOutputAndCaching:
                 "ConverseSubmitArgs",
                 {"additionalModelRequestFields": fields},
             ),
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         assert args["additionalModelRequestFields"] == fields
@@ -1845,6 +1848,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi")],
             tools={},
+            model=Model(name="us.anthropic.claude-sonnet-4-6"),
         )
 
         system = args.get("system")
@@ -1860,6 +1864,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi")],
             tools={},
+            model=Model(name="meta.llama3-70b-instruct-v1:0"),
         )
 
         self.assert_cache_point(args, expected=False)

@@ -13,6 +13,7 @@ from chatlas._content import (
 )
 from chatlas._provider import Provider
 from chatlas._turn import AssistantTurn
+from chatlas.types import Model
 from pydantic import BaseModel
 
 
@@ -25,7 +26,7 @@ class ScriptedProvider(Provider):
     """Optionally request a tool before returning the structured answer."""
 
     def __init__(self, *, unsolicited_tool_call: bool = False):
-        super().__init__(name="fake", model="fake-model")
+        super().__init__(name="fake")
         self.unsolicited_tool_call = unsolicited_tool_call
         self.calls: list[dict] = []
 
@@ -54,22 +55,22 @@ class ScriptedProvider(Provider):
     def list_models(self):
         return []
 
-    def chat_perform(self, *, stream, turns, tools, data_model, kwargs):
+    def chat_perform(self, *, model, stream, turns, tools, data_model, kwargs):
         turn = self._next_turn(turns, tools, data_model)
         return iter([turn]) if stream else turn
 
     @overload
     async def chat_perform_async(
-        self, *, stream: Literal[False], turns, tools, data_model, kwargs
+        self, *, model, stream: Literal[False], turns, tools, data_model, kwargs
     ) -> AssistantTurn: ...
 
     @overload
     async def chat_perform_async(
-        self, *, stream: Literal[True], turns, tools, data_model, kwargs
+        self, *, model, stream: Literal[True], turns, tools, data_model, kwargs
     ) -> AsyncIterable[AssistantTurn]: ...
 
     async def chat_perform_async(
-        self, *, stream: bool, turns, tools, data_model, kwargs
+        self, *, model, stream: bool, turns, tools, data_model, kwargs
     ) -> AsyncIterable[AssistantTurn] | AssistantTurn:
         turn = self._next_turn(turns, tools, data_model)
 
@@ -93,7 +94,7 @@ class ScriptedProvider(Provider):
     def value_tokens(self, completion):
         return None
 
-    def value_cost(self, completion, tokens=None):
+    def value_cost(self, completion, tokens=None, *, model):
         return None
 
     def token_count(self, *args, **kwargs):
@@ -117,7 +118,7 @@ def make_chat(provider: Provider) -> tuple[Chat, list[str]]:
         log.append(city)
         return 21
 
-    chat = Chat(provider=provider)
+    chat = Chat(provider=provider, model=Model(name="fake-model"))
     chat.register_tool(get_temp)
     return chat, log
 
@@ -163,7 +164,7 @@ def test_chat_structured_stream_runs_tool_loop():
 
 def test_chat_structured_without_tools_makes_one_request():
     p = ScriptedProvider()
-    chat = Chat(provider=p)
+    chat = Chat(provider=p, model=Model(name="fake-model"))
     assert chat.chat_structured("x", data_model=Weather) == Weather(
         city="Paris", temp=21
     )
@@ -201,7 +202,7 @@ async def test_chat_structured_async_include_tools_false_sends_no_tools():
 
 def test_sync_chat_structured_include_tools_false_ignores_async_tools():
     p = ScriptedProvider()
-    chat = Chat(provider=p)
+    chat = Chat(provider=p, model=Model(name="fake-model"))
 
     async def get_temp(city: str) -> int:
         """Get the temperature for a city."""

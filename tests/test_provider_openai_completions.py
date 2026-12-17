@@ -15,6 +15,7 @@ from chatlas._content import (
     ContentToolResult,
     ContentUploaded,
 )
+from chatlas._model import Model
 from chatlas._provider_openai_completions import OpenAICompletionsProvider
 from chatlas._provider_openai_completions import (
     normalize_finish_reason as completions_normalize_finish_reason,
@@ -183,7 +184,7 @@ def test_openai_list_models():
 
 
 def test_stream_content_extracts_reasoning_content():
-    provider = OpenAICompletionsProvider(model="test")
+    provider = OpenAICompletionsProvider()
 
     class FakeDelta:
         def __init__(self, reasoning_content=None, content=None):
@@ -211,7 +212,7 @@ def test_stream_content_empty_reasoning_keeps_text():
     """Some backends send `reasoning_content: ""` alongside the text of a chunk."""
     from openai.types.chat import ChatCompletionChunk
 
-    provider = OpenAICompletionsProvider(model="test")
+    provider = OpenAICompletionsProvider()
 
     def chunk(**delta):
         return ChatCompletionChunk.model_validate(
@@ -255,7 +256,7 @@ def test_response_as_turn_extracts_reasoning_content():
 
 def test_stream_content_extracts_reasoning_field():
     """Ollama (e.g. qwen3) returns thinking in a `reasoning` field (#981)."""
-    provider = OpenAICompletionsProvider(model="test")
+    provider = OpenAICompletionsProvider()
 
     class FakeDelta:
         def __init__(self, reasoning=None, reasoning_content=None, content=None):
@@ -297,7 +298,7 @@ def test_response_as_turn_extracts_reasoning_field():
 
 
 def test_turns_as_inputs_drops_thinking_by_default():
-    provider = OpenAICompletionsProvider(model="test")
+    provider = OpenAICompletionsProvider()
 
     turn = AssistantTurn(
         [
@@ -314,7 +315,7 @@ def test_turns_as_inputs_drops_thinking_by_default():
 
 
 def test_turns_as_inputs_preserves_thinking_when_enabled():
-    provider = OpenAICompletionsProvider(model="test", preserve_thinking=True)
+    provider = OpenAICompletionsProvider(preserve_thinking=True)
 
     turn = AssistantTurn(
         [
@@ -353,7 +354,7 @@ def test_response_as_turn_treats_empty_content_as_none():
 
 def test_turns_as_inputs_drops_empty_content_text():
     """Empty ContentText (via model_construct) should be filtered during serialization."""
-    provider = OpenAICompletionsProvider(model="test")
+    provider = OpenAICompletionsProvider()
 
     # model_construct bypasses __init__, so text stays as ""
     turn = AssistantTurn([ContentText.model_construct(text="")])
@@ -370,7 +371,7 @@ def test_turns_as_inputs_drops_empty_content_text():
 
 @pytest.mark.parametrize("detail", ["low", "high"])
 def test_turns_as_inputs_inline_image_includes_non_default_detail(detail):
-    provider = OpenAICompletionsProvider(model="test")
+    provider = OpenAICompletionsProvider()
     turn = UserTurn(
         [ContentImageInline(image_content_type="image/png", data="abcd", detail=detail)]
     )
@@ -383,7 +384,7 @@ def test_turns_as_inputs_inline_image_includes_non_default_detail(detail):
 
 
 def test_turns_as_inputs_inline_image_omits_default_detail():
-    provider = OpenAICompletionsProvider(model="test")
+    provider = OpenAICompletionsProvider()
     turn = UserTurn([ContentImageInline(image_content_type="image/png", data="abcd")])
     result = provider._turns_as_inputs([turn])
     part = result[0]["content"][0]
@@ -394,7 +395,7 @@ def test_turns_as_inputs_inline_image_omits_default_detail():
 
 
 def test_completions_uploaded_document_serializes():
-    provider = OpenAICompletionsProvider(model="gpt-4o")
+    provider = OpenAICompletionsProvider()
     turn = UserTurn(
         [ContentUploaded(id="file_1", mime_type="application/pdf", provider="openai")]
     )
@@ -405,7 +406,7 @@ def test_completions_uploaded_document_serializes():
 
 
 def test_completions_uploaded_image_raises():
-    provider = OpenAICompletionsProvider(model="gpt-4o")
+    provider = OpenAICompletionsProvider()
     turn = UserTurn(
         [ContentUploaded(id="img_1", mime_type="image/png", provider="openai")]
     )
@@ -414,7 +415,7 @@ def test_completions_uploaded_image_raises():
 
 
 def test_completions_uploaded_wrong_provider_raises():
-    provider = OpenAICompletionsProvider(model="gpt-4o")
+    provider = OpenAICompletionsProvider()
     turn = UserTurn(
         [ContentUploaded(id="x", mime_type="application/pdf", provider="anthropic")]
     )
@@ -426,7 +427,7 @@ def test_completions_pdf_downloads_bytes_when_only_url_set(monkeypatch):
     raw = b"%PDF-1.4"
     monkeypatch.setattr("chatlas._content_file.download_bytes", lambda url: raw)
 
-    provider = OpenAICompletionsProvider(model="gpt-4o")
+    provider = OpenAICompletionsProvider()
     turn = UserTurn([ContentPDF(filename="a.pdf", url="https://example.com/a.pdf")])
     msgs = provider._turns_as_inputs([turn])
     part = msgs[-1]["content"][0]
@@ -450,7 +451,7 @@ def test_completions_document_passes_mime_type_through(mime_type):
     but this provider backs a dozen OpenAI-compatible services with differing
     file support, so the decision belongs to whichever backend is configured.
     """
-    provider = OpenAICompletionsProvider(model="gpt-4o")
+    provider = OpenAICompletionsProvider()
     turn = UserTurn([ContentDocument(data=b"x", filename="a.dat", mime_type=mime_type)])
     msgs = provider._turns_as_inputs([turn])
     part = msgs[-1]["content"][0]
@@ -462,7 +463,7 @@ def test_completions_document_passes_mime_type_through(mime_type):
 
 
 def test_completions_rejects_heic_images():
-    provider = OpenAICompletionsProvider(model="gpt-4o")
+    provider = OpenAICompletionsProvider()
     turn = UserTurn([ContentImageInline(image_content_type="image/heic", data="abcd")])
     with pytest.raises(ValueError, match="image/heic"):
         provider._turns_as_inputs([turn])
@@ -470,7 +471,7 @@ def test_completions_rejects_heic_images():
 
 def test_turns_as_inputs_empty_text_with_tool_request():
     """Empty ContentText is stripped but tool requests are preserved."""
-    provider = OpenAICompletionsProvider(model="test")
+    provider = OpenAICompletionsProvider()
 
     turn = AssistantTurn(
         [
@@ -528,7 +529,11 @@ class _Person(BaseModel):
 
 def _structured_request_args(provider: OpenAICompletionsProvider):
     return provider._chat_perform_args(
-        stream=False, turns=[], tools={}, data_model=_Person
+        stream=False,
+        turns=[],
+        tools={},
+        data_model=_Person,
+        model=Model(name="gpt-4.1"),
     )
 
 
@@ -537,14 +542,14 @@ def test_strict_mode_is_off_by_default():
     # so the generic provider must not send it: backends that do prompt-based
     # structured output would read the schema the standard way, and unknown
     # `strict` flags can break them outright (ellmer#1135).
-    provider = OpenAICompletionsProvider(api_key="fake", model="test")
+    provider = OpenAICompletionsProvider(api_key="fake")
     args = _structured_request_args(provider)
     json_schema = args["response_format"]["json_schema"]  # type: ignore
     assert "strict" not in json_schema
 
 
 def test_strict_mode_opt_in():
-    provider = OpenAICompletionsProvider(api_key="fake", model="test", strict=True)
+    provider = OpenAICompletionsProvider(api_key="fake", strict=True)
     args = _structured_request_args(provider)
     json_schema = args["response_format"]["json_schema"]  # type: ignore
     assert json_schema["strict"] is True
@@ -618,7 +623,7 @@ def test_azure_completions_opts_into_strict():
 
 
 def test_tool_results_come_before_the_user_text_of_the_same_turn():
-    provider = OpenAICompletionsProvider(api_key="key", model="m")
+    provider = OpenAICompletionsProvider(api_key="key")
     request = ContentToolRequest(id="call_1", name="get_date", arguments={})
     turns = [
         UserTurn("What year is it?"),
@@ -687,12 +692,13 @@ def test_tools_are_sent_with_structured_output():
         """Get the temperature for a city."""
         return 21
 
-    provider = OpenAICompletionsProvider(api_key="fake", model="test")
+    provider = OpenAICompletionsProvider(api_key="fake")
     args = provider._chat_perform_args(
         stream=False,
         turns=[],
         tools={"get_temp": Tool.from_func(get_temp)},
         data_model=_Person,
+        model=Model(name="test"),
     )
     assert "tools" in args
     assert "response_format" in args

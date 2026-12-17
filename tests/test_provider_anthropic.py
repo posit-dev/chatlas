@@ -42,6 +42,7 @@ from chatlas._content import (
     ContentPDF,
     ContentUploaded,
 )
+from chatlas._model import Model
 from chatlas._provider_anthropic import (
     _ANTHROPIC_FINISH_REASON_MAP,
     AnthropicProvider,
@@ -277,7 +278,7 @@ def test_anthropic_web_search_citations():
 
 def test_anthropic_web_fetch_citation_uses_document_index_for_source():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
     completion = Message(
         id="msg",
@@ -319,7 +320,7 @@ def test_anthropic_stream_usage_takes_cumulative_message_delta_counts():
     # With server tools, message_delta carries the cumulative input and cache
     # counts, which differ from message_start (values from the
     # test_anthropic_web_search_streaming recording).
-    provider = AnthropicProvider(model="claude-haiku-4-5", api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
     start_usage = Usage(
         input_tokens=2247,
         cache_creation_input_tokens=0,
@@ -369,7 +370,7 @@ def test_anthropic_stream_usage_takes_cumulative_message_delta_counts():
 
 
 def test_anthropic_stream_usage_keeps_message_start_counts_omitted_by_delta():
-    provider = AnthropicProvider(model="claude-haiku-4-5", api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
     start = RawMessageStartEvent(
         type="message_start",
         message=Message(
@@ -424,9 +425,8 @@ def cache_write_completion() -> Message:
 def test_anthropic_cache_writes_count_as_raw_tokens_but_cost_extra(
     cache: Literal["5m", "1h"], multiplier: float
 ):
-    provider = AnthropicProvider(
-        model="claude-haiku-4-5", api_key="dummy", cache=cache, kwargs=None
-    )
+    model = Model(name="claude-haiku-4-5")
+    provider = AnthropicProvider(api_key="dummy", cache=cache, kwargs=None)
     completion = cache_write_completion()
 
     # Token counts are what the API reported; the cache-write premium is a
@@ -435,14 +435,15 @@ def test_anthropic_cache_writes_count_as_raw_tokens_but_cost_extra(
     expected = get_token_cost(
         "Anthropic", "claude-haiku-4-5", (10 + int(1000 * multiplier), 5, 200)
     )
-    assert provider.value_cost(completion) == pytest.approx(expected)
+    assert provider.value_cost(completion, model=model) == pytest.approx(expected)
 
 
 def test_anthropic_session_usage_cost_includes_cache_write_premium():
     tokens_reset()
-    provider = AnthropicProvider(model="claude-haiku-4-5", api_key="dummy", kwargs=None)
+    model = Model(name="claude-haiku-4-5")
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
     turn = finalize_assistant_turn(
-        provider, AssistantTurn("hi", completion=cache_write_completion())
+        provider, model, AssistantTurn("hi", completion=cache_write_completion())
     )
 
     usage = token_usage()
@@ -454,7 +455,7 @@ def test_anthropic_session_usage_cost_includes_cache_write_premium():
 
 def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
     completion = Message(
         id="msg",
@@ -497,7 +498,7 @@ def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():
 
 def test_anthropic_citation_with_url_keeps_its_own_source():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
     completion = Message(
         id="msg",
@@ -534,7 +535,7 @@ def test_anthropic_citation_with_url_keeps_its_own_source():
 
 def test_anthropic_web_fetch_citation_with_invalid_document_index_has_no_source():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
     completion = Message(
         id="msg",
@@ -571,7 +572,7 @@ def test_anthropic_web_fetch_citation_with_invalid_document_index_has_no_source(
 
 def test_anthropic_web_fetch_citation_resolves_across_turns():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
 
     turn_1_fetch = web_fetch_result("https://a.example", "First document")
@@ -631,7 +632,7 @@ def test_anthropic_web_fetch_citation_resolves_across_turns():
 
 def test_anthropic_web_fetch_citation_accounts_for_attached_document():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
 
     prior_turns = [
@@ -691,7 +692,7 @@ def test_anthropic_web_fetch_citation_accounts_for_attached_document():
 
 def test_anthropic_web_fetch_citation_uses_pdf_url_when_present():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
 
     prior_turns = [
@@ -740,7 +741,7 @@ def test_anthropic_web_fetch_citation_uses_pdf_url_when_present():
 
 def test_anthropic_web_fetch_citation_accounts_for_tool_result_documents():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
 
     request = ContentToolRequest(id="call-1", name="lookup", arguments={})
@@ -887,7 +888,7 @@ def test_anthropic_concurrent_streams_dont_share_state():
     the provider.
     """
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
 
     def events(text: str, url: str):
@@ -1055,7 +1056,7 @@ def test_anthropic_uploaded_cross_provider_raises():
 
 
 def test_anthropic_uploaded_triggers_beta_header():
-    provider = AnthropicProvider(model="claude-sonnet-4-6")
+    provider = AnthropicProvider()
     turn = UserTurn(
         [
             ContentUploaded(
@@ -1064,22 +1065,30 @@ def test_anthropic_uploaded_triggers_beta_header():
         ]
     )
     args = provider._chat_perform_args(
-        stream=False, turns=[turn], tools={}, data_model=None
+        stream=False,
+        turns=[turn],
+        tools={},
+        data_model=None,
+        model=Model(name="claude-sonnet-4-6"),
     )
     assert args["extra_headers"]["anthropic-beta"] == "files-api-2025-04-14"
 
 
 def test_anthropic_no_uploaded_omits_beta_header():
-    provider = AnthropicProvider(model="claude-sonnet-4-6")
+    provider = AnthropicProvider()
     turn = UserTurn(["hello"])
     args = provider._chat_perform_args(
-        stream=False, turns=[turn], tools={}, data_model=None
+        stream=False,
+        turns=[turn],
+        tools={},
+        data_model=None,
+        model=Model(name="claude-sonnet-4-6"),
     )
     assert "anthropic-beta" not in (args.get("extra_headers") or {})
 
 
 def test_anthropic_token_count_args_keeps_beta_header():
-    provider = AnthropicProvider(model="claude-sonnet-4-6")
+    provider = AnthropicProvider()
     turn = UserTurn(
         [
             ContentUploaded(
@@ -1091,6 +1100,7 @@ def test_anthropic_token_count_args_keeps_beta_header():
         [turn],
         tools={},
         data_model=None,
+        model=Model(name="claude-sonnet-4-6"),
     )
     assert args["extra_headers"]["anthropic-beta"] == "files-api-2025-04-14"
 
@@ -1300,7 +1310,7 @@ def test_anthropic_adaptive_effort_merges_with_structured_output():
         name: str
 
     provider = AnthropicProvider(
-        model="claude-sonnet-4-6", structured_output_mode="native"
+        structured_output_mode="native"
     )
     args = provider._chat_perform_args(
         stream=False,
@@ -1311,6 +1321,7 @@ def test_anthropic_adaptive_effort_merges_with_structured_output():
             "thinking": {"type": "adaptive"},
             "output_config": {"effort": "high"},
         },
+        model=Model(name="claude-sonnet-4-6"),
     )
     output_config = args["output_config"]
     assert output_config["effort"] == "high"
@@ -1419,11 +1430,11 @@ def test_serving_model_prefers_last_fallback_blocks_to_model():
 
 
 def test_anthropic_value_cost_prices_fallback_at_serving_models_rate():
-    provider = AnthropicProvider(model="claude-fable-5")
+    provider = AnthropicProvider()
 
     completion = fallback_message()
     tokens = provider.value_tokens(completion)
-    cost = provider.value_cost(completion, tokens)
+    cost = provider.value_cost(completion, tokens, model=Model(name="claude-fable-5"))
 
     # opus-4-8 rates ($5/$25 per 1M), not fable-5's ($10/$50).
     assert cost == pytest.approx((1000 * 5 + 50 * 25) / 1e6)
@@ -1432,7 +1443,7 @@ def test_anthropic_value_cost_prices_fallback_at_serving_models_rate():
 def test_anthropic_message_params_convert_unsigned_thinking_blocks():
     from chatlas._content import ContentText, ContentThinking
 
-    provider = AnthropicProvider(model="claude-sonnet-4-5", api_key="dummy")
+    provider = AnthropicProvider(api_key="dummy")
 
     turns = [
         UserTurn("hi"),
