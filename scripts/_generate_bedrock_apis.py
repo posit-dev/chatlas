@@ -33,14 +33,6 @@ MESSAGES_MODELS = {
     "anthropic.claude-mythos-preview": "messages",
 }
 
-# The overlap check below can't distinguish GPT-5.6's bare Mantle IDs
-# from the inference profiles required by Converse.
-RESPONSES_MODELS = {
-    "openai.gpt-5.6-luna": "responses",
-    "openai.gpt-5.6-sol": "responses",
-    "openai.gpt-5.6-terra": "responses",
-}
-
 
 def main() -> None:
     with urllib.request.urlopen(LITELLM_URL) as resp:
@@ -72,7 +64,7 @@ def main() -> None:
             "silently add Converse-servable models to it."
         )
 
-    apis = dict(MESSAGES_MODELS) | dict(RESPONSES_MODELS)
+    apis = dict(MESSAGES_MODELS)
     for provider, model, endpoints in rows:
         if provider != "bedrock_mantle":
             continue
