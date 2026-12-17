@@ -705,14 +705,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
               - `"all"`: Return the total cost of all turns in the chat.
               - `"last"`: Return the cost of the last turn in the chat.
         token_price
-            An optional tuple in the format of (input_token_cost,
-            output_token_cost, cached_token_cost) for bringing your own cost information.
-                 - `"input_token_cost"`: The cost per user token in USD per
-                   million tokens.
-                 - `"output_token_cost"`: The cost per assistant token in USD
-                   per million tokens.
-                - `"cached_token_cost"`: The cost per cached token read in USD
-                   per million tokens.
+            Custom prices in USD per million tokens, given as
+            `(input, output, cache_read)`. Cache writes use the input price.
 
         Returns
         -------
