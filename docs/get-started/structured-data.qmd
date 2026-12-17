@@ -95,10 +95,10 @@ city='Paris' temperature_celsius=21.0
 :::
 
 Some providers don't accept tools and structured output in the same request.
-If yours rejects the request, pass `tools=False` to leave the tools out of that call (they stay registered on the chat):
+If yours rejects the request, pass `include_tools=False` to leave the tools out of that call (they stay registered on the chat):
 
 ```python
-chat.chat_structured("Paris is 21 degrees today.", data_model=CityWeather, tools=False)
+chat.chat_structured("Paris is 21 degrees today.", data_model=CityWeather, include_tools=False)
 ```
 
 Not every structured output mode can call tools.

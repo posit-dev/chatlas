@@ -178,10 +178,10 @@ def test_follow_up_chat_after_structured_tool_loop():
     assert p.calls[-1]["data_model"] is None
 
 
-def test_chat_structured_tools_false_sends_no_tools():
+def test_chat_structured_include_tools_false_sends_no_tools():
     p = ScriptedProvider()
     chat, log = make_chat(p)
-    res = chat.chat_structured("x", data_model=Weather, tools=False)
+    res = chat.chat_structured("x", data_model=Weather, include_tools=False)
     assert res == Weather(city="Paris", temp=21)
     assert p.calls == [{"tools": [], "data_model": "Weather"}]
     assert log == []
@@ -189,17 +189,17 @@ def test_chat_structured_tools_false_sends_no_tools():
 
 
 @pytest.mark.asyncio
-async def test_chat_structured_async_tools_false_sends_no_tools():
+async def test_chat_structured_async_include_tools_false_sends_no_tools():
     p = ScriptedProvider()
     chat, log = make_chat(p)
-    res = await chat.chat_structured_async("x", data_model=Weather, tools=False)
+    res = await chat.chat_structured_async("x", data_model=Weather, include_tools=False)
     assert res == Weather(city="Paris", temp=21)
     assert p.calls == [{"tools": [], "data_model": "Weather"}]
     assert log == []
     assert [t.name for t in chat.get_tools()] == ["get_temp"]
 
 
-def test_sync_chat_structured_tools_false_ignores_async_tools():
+def test_sync_chat_structured_include_tools_false_ignores_async_tools():
     p = ScriptedProvider()
     chat = Chat(provider=p)
 
@@ -208,16 +208,16 @@ def test_sync_chat_structured_tools_false_ignores_async_tools():
         return 21
 
     chat.register_tool(get_temp)
-    res = chat.chat_structured("x", data_model=Weather, tools=False)
+    res = chat.chat_structured("x", data_model=Weather, include_tools=False)
     assert res == Weather(city="Paris", temp=21)
 
 
 @pytest.mark.asyncio
-async def test_parallel_chat_structured_tools_false():
+async def test_parallel_chat_structured_include_tools_false():
     p = ScriptedProvider()
     chat, log = make_chat(p)
     res = await parallel_chat_structured(
-        chat, ["a", "b"], Weather, tools=False, on_error="stop"
+        chat, ["a", "b"], Weather, include_tools=False, on_error="stop"
     )
     assert [r.data for r in res] == [Weather(city="Paris", temp=21)] * 2
     assert all(c["tools"] == [] for c in p.calls)
@@ -233,12 +233,14 @@ async def test_disabled_tools_never_run_unsolicited_calls(mode: str):
 
     with pytest.raises(ValueError, match="Data extraction failed"):
         if mode == "sync":
-            chat.chat_structured("x", data_model=Weather, tools=False)
+            chat.chat_structured("x", data_model=Weather, include_tools=False)
         elif mode == "async":
-            await chat.chat_structured_async("x", data_model=Weather, tools=False)
+            await chat.chat_structured_async(
+                "x", data_model=Weather, include_tools=False
+            )
         else:
             await parallel_chat_structured(
-                chat, ["x"], Weather, tools=False, on_error="stop"
+                chat, ["x"], Weather, include_tools=False, on_error="stop"
             )
 
     assert log == []

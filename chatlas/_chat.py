@@ -1594,7 +1594,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: type[BaseModelT],
         echo: EchoOptions = "none",
         stream: bool = False,
-        tools: bool = True,
+        include_tools: bool = True,
         kwargs: Optional[SubmitInputArgsT] = None,
     ) -> BaseModelT:
         """
@@ -1616,7 +1616,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
               - `"none"`: Do not echo any content.
         stream
             Whether to stream the response (i.e., have the response appear in chunks).
-        tools
+        include_tools
             Whether the model can call the chat's registered tools. Set to
             `False` if the provider doesn't support tools with structured output.
         kwargs
@@ -1633,7 +1633,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             data_model=data_model,
             echo=echo,
             stream=stream,
-            tools=tools,
+            include_tools=include_tools,
             kwargs=kwargs,
         )
         return data_model.model_validate(dat)
@@ -1667,7 +1667,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: type[BaseModel],
         echo: EchoOptions = "none",
         stream: bool = False,
-        tools: bool = True,
+        include_tools: bool = True,
         kwargs: Optional[SubmitInputArgsT] = None,
     ) -> dict[str, Any]:
         display = self._markdown_display(echo=echo)
@@ -1681,7 +1681,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 stream=stream,
                 kwargs=kwargs,
                 controller=StreamController(),
-                tools=tools,
+                include_tools=include_tools,
             )
         )
 
@@ -1700,7 +1700,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: type[BaseModelT],
         echo: EchoOptions = "none",
         stream: bool = False,
-        tools: bool = True,
+        include_tools: bool = True,
         kwargs: Optional[SubmitInputArgsT] = None,
     ) -> BaseModelT:
         """
@@ -1723,7 +1723,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         stream
             Whether to stream the response (i.e., have the response appear in chunks).
             Defaults to `True` if `echo` is not "none".
-        tools
+        include_tools
             Whether the model can call the chat's registered tools. Set to
             `False` if the provider doesn't support tools with structured output.
         kwargs
@@ -1740,7 +1740,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             data_model=data_model,
             echo=echo,
             stream=stream,
-            tools=tools,
+            include_tools=include_tools,
             kwargs=kwargs,
         )
         return data_model.model_validate(dat)
@@ -1776,7 +1776,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: type[BaseModel],
         echo: EchoOptions = "none",
         stream: bool = False,
-        tools: bool = True,
+        include_tools: bool = True,
         kwargs: Optional[SubmitInputArgsT] = None,
     ) -> dict[str, Any]:
         display = self._markdown_display(echo=echo)
@@ -1790,7 +1790,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 stream=stream,
                 kwargs=kwargs,
                 controller=StreamController(),
-                tools=tools,
+                include_tools=include_tools,
             )
         )
 
@@ -2762,7 +2762,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: Optional[type[BaseModel]] = None,
         *,
         controller: StreamController,
-        tools: bool = True,
+        include_tools: bool = True,
     ) -> Generator[str, None, None]: ...
 
     @overload
@@ -2776,7 +2776,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: Optional[type[BaseModel]] = None,
         *,
         controller: StreamController,
-        tools: bool = True,
+        include_tools: bool = True,
     ) -> Generator[StreamedContent, None, None]: ...
 
     def _chat_impl(
@@ -2789,7 +2789,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: Optional[type[BaseModel]] = None,
         *,
         controller: StreamController,
-        tools: bool = True,
+        include_tools: bool = True,
     ) -> Generator[str | Content, None, None]:
         agent_span = start_agent_span(self.provider, self._conversation_id)
         try:
@@ -2804,7 +2804,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     content_mode=content,
                     controller=controller,
                     _otel_parent=agent_span,
-                    tools=tools,
+                    include_tools=include_tools,
                 ):
                     yield chunk
 
@@ -2812,7 +2812,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 assert turn is not None
                 user_turn_result = None
 
-                if controller.cancelled or not tools:
+                if controller.cancelled or not include_tools:
                     break
 
                 all_results: list[ContentToolResult] = []
@@ -2852,7 +2852,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: Optional[type[BaseModel]] = None,
         *,
         controller: StreamController,
-        tools: bool = True,
+        include_tools: bool = True,
     ) -> AsyncGenerator[str, None]: ...
 
     @overload
@@ -2866,7 +2866,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: Optional[type[BaseModel]] = None,
         *,
         controller: StreamController,
-        tools: bool = True,
+        include_tools: bool = True,
     ) -> AsyncGenerator[StreamedContent, None]: ...
 
     async def _chat_impl_async(
@@ -2879,7 +2879,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: Optional[type[BaseModel]] = None,
         *,
         controller: StreamController,
-        tools: bool = True,
+        include_tools: bool = True,
     ) -> AsyncGenerator[str | Content, None]:
         agent_span = start_agent_span(self.provider, self._conversation_id)
         try:
@@ -2894,7 +2894,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     content_mode=content,
                     controller=controller,
                     _otel_parent=agent_span,
-                    tools=tools,
+                    include_tools=include_tools,
                 )
                 try:
                     async for chunk in turn_generator:
@@ -2906,7 +2906,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 assert turn is not None
                 user_turn_result = None
 
-                if controller.cancelled or not tools:
+                if controller.cancelled or not include_tools:
                     break
 
                 all_results: list[ContentToolResult] = []
@@ -2949,7 +2949,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         *,
         controller: StreamController,
         _otel_parent: Optional[Span] = None,
-        tools: bool = True,
+        include_tools: bool = True,
     ) -> Generator[str, None, None]: ...
 
     @overload
@@ -2964,7 +2964,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         content_mode: Literal["all"],
         controller: StreamController,
         _otel_parent: Optional[Span] = None,
-        tools: bool = True,
+        include_tools: bool = True,
     ) -> Generator[str | Content, None, None]: ...
 
     def _submit_turns(
@@ -2978,9 +2978,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         _otel_parent: Optional[Span] = None,
         *,
         controller: StreamController,
-        tools: bool = True,
+        include_tools: bool = True,
     ) -> Generator[str | Content, None, None]:
-        request_tools = self._tools if tools else {}
+        request_tools = self._tools if include_tools else {}
         if any(isinstance(x, Tool) and x._is_async for x in request_tools.values()):
             raise ValueError("Cannot use async tools in a synchronous chat")
 
@@ -3123,7 +3123,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         *,
         controller: StreamController,
         _otel_parent: Optional[Span] = None,
-        tools: bool = True,
+        include_tools: bool = True,
     ) -> AsyncGenerator[str, None]: ...
 
     @overload
@@ -3138,7 +3138,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         content_mode: Literal["all"],
         controller: StreamController,
         _otel_parent: Optional[Span] = None,
-        tools: bool = True,
+        include_tools: bool = True,
     ) -> AsyncGenerator[str | Content, None]: ...
 
     async def _submit_turns_async(
@@ -3152,9 +3152,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         _otel_parent: Optional[Span] = None,
         *,
         controller: StreamController,
-        tools: bool = True,
+        include_tools: bool = True,
     ) -> AsyncGenerator[str | Content, None]:
-        request_tools = self._tools if tools else {}
+        request_tools = self._tools if include_tools else {}
         request_turns = [*self._turns, user_turn]
         provider_turns = normalize_turns_for_provider(request_turns)
         chat_span = start_chat_span(

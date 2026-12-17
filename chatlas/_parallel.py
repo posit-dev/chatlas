@@ -313,7 +313,7 @@ async def parallel_chat_structured(
     max_active: int = 10,
     rpm: int = 500,
     on_error: Literal["stop"],
-    tools: bool = True,
+    include_tools: bool = True,
     kwargs: Optional[dict[str, Any]] = None,
 ) -> Sequence[StructuredChatResult[BaseModelT, ChatT]]: ...
 
@@ -327,7 +327,7 @@ async def parallel_chat_structured(
     max_active: int = 10,
     rpm: int = 500,
     on_error: Literal["continue"],
-    tools: bool = True,
+    include_tools: bool = True,
     kwargs: Optional[dict[str, Any]] = None,
 ) -> Sequence[StructuredChatResult[BaseModelT, ChatT] | Exception]: ...
 
@@ -341,7 +341,7 @@ async def parallel_chat_structured(
     max_active: int = 10,
     rpm: int = 500,
     on_error: Literal["return"] = "return",
-    tools: bool = True,
+    include_tools: bool = True,
     kwargs: Optional[dict[str, Any]] = None,
 ) -> Sequence[StructuredChatResult[BaseModelT, ChatT] | Exception | None]: ...
 
@@ -354,7 +354,7 @@ async def parallel_chat_structured(
     max_active: int = 10,
     rpm: int = 500,
     on_error: Literal["return", "continue", "stop"] = "return",
-    tools: bool = True,
+    include_tools: bool = True,
     kwargs: Optional[dict[str, Any]] = None,
 ) -> Sequence[StructuredChatResult[BaseModelT, ChatT] | Exception | None]:
     """
@@ -383,7 +383,7 @@ async def parallel_chat_structured(
              wait for in-flight requests to finish, then return.
           * `"continue"`: keep going, performing every request.
           * `"stop"`: stop processing and throw an error.
-    tools
+    include_tools
         Whether the model can call the chat's registered tools. Set to `False`
         if the provider doesn't support tools with structured output.
     kwargs
@@ -443,7 +443,7 @@ async def parallel_chat_structured(
         max_active=max_active,
         rpm=rpm,
         on_error=on_error,
-        tools=tools,
+        include_tools=include_tools,
         kwargs=kwargs,
     )
 
@@ -469,7 +469,7 @@ async def _parallel_chat_impl(
     rpm: int,
     data_model: type[BaseModel] | None = None,
     on_error: Literal["return", "continue", "stop"] = "return",
-    tools: bool = True,
+    include_tools: bool = True,
     kwargs: dict[str, Any] | None = None,
 ) -> list[ChatT | Exception | None]:
     """
@@ -531,7 +531,7 @@ async def _parallel_chat_impl(
                     stream=False,
                     kwargs=kwargs,
                     controller=StreamController(),
-                    tools=tools,
+                    include_tools=include_tools,
                 )
                 async for _ in response:
                     pass
@@ -542,7 +542,7 @@ async def _parallel_chat_impl(
             finally:
                 on_complete()
 
-            if tools and conv.error is None:
+            if include_tools and conv.error is None:
                 last_turn = conv.chat.get_last_turn(role="assistant")
                 assert last_turn is not None
                 tool_requests = [
