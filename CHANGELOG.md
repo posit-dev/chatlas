@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * `ChatOpenAI()` and `ChatOpenAICompletions()` now respect the `OPENAI_BASE_URL` environment variable, as the official OpenAI SDK does, so you can route requests through a proxy or gateway without passing `base_url` every time. If you already set `OPENAI_BASE_URL` for other tools, chatlas will now send requests (and your `OPENAI_API_KEY`) there too. (#505)
 * Structured-output requests to most OpenAI-compatible providers no longer include OpenAI's `strict` flag, which some backends reject. Requests to OpenAI, `ChatGroq()`, `ChatAzureOpenAICompletions()`, and `ChatPosit()` with `openai/` models are unchanged. If structured output becomes less reliable with your provider, pass `strict=True` to `ChatOpenAICompletions()`, `ChatOpenRouter()`, `ChatPortkey()`, or `ChatHuggingFace()`.
-* New default models: `gemini-3.7-flash` for `ChatGoogle()` and `ChatVertex()`, `databricks-claude-sonnet-5` for `ChatDatabricks()`, and `claude-sonnet-5` for `ChatSnowflake()`. (#500)
+* New default models: `claude-sonnet-5-5` for `ChatAnthropic()`, `ChatBedrockAnthropic()`, `ChatBedrock()`, `ChatPosit()`, and `ChatSnowflake()`; `gpt-6.1-terra` for `ChatOpenAI()`, `ChatOpenAICompletions()`, and `ChatOpenRouter()` (model-detection for reasoning models now also recognizes `gpt-6*`); `gemini-3.8-flash` for `ChatGoogle()` and `ChatVertex()`; `databricks-claude-sonnet-5` for `ChatDatabricks()`; and `deepseek-flash` for `ChatDeepSeek()`. (#500, #513)
 * `pip install "chatlas[eval]"` now requires Python 3.11 or later. (#493)
 
 ### Bug fixes

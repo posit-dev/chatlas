@@ -153,7 +153,7 @@ def ChatSnowflake(
     """
 
     if model is None:
-        model = log_model_default("claude-sonnet-5")
+        model = log_model_default("claude-sonnet-5-5")
 
     return Chat(
         provider=SnowflakeProvider(

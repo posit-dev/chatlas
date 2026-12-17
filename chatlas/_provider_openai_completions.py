@@ -132,7 +132,7 @@ def ChatOpenAICompletions(
     base_url, _ = resolve_openai_base_url(base_url, kwargs)
 
     if model is None:
-        model = log_model_default("gpt-5.6-terra")
+        model = log_model_default("gpt-6.1-terra")
 
     if strict is None:
         strict = urlparse(base_url).hostname == "api.openai.com"

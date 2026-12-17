@@ -120,7 +120,7 @@ def ChatOpenRouter(
     ```
     """
     if model is None:
-        model = log_model_default("gpt-5.6-terra")
+        model = log_model_default("gpt-6.1-terra")
 
     if api_key is None:
         api_key = os.getenv("OPENROUTER_API_KEY")

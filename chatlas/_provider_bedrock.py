@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
 BedrockAPI = Literal["converse", "messages", "responses"]
 
-DEFAULT_MODEL = "us.anthropic.claude-sonnet-5"
+DEFAULT_MODEL = "us.anthropic.claude-sonnet-5-5"
 
 MANTLE_HOST = "https://bedrock-mantle.{region}.api.aws"
 
@@ -106,7 +106,7 @@ def ChatBedrock(
         A system prompt to set the behavior of the assistant.
     model
         The model to use for the chat. Defaults to
-        `"us.anthropic.claude-sonnet-5"`.
+        `"us.anthropic.claude-sonnet-5-5"`.
     api
         Which Bedrock API to use. The default, `None`, picks the API from
         `model`.
