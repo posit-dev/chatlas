@@ -486,6 +486,21 @@ class OpenAIProvider(
             cached_tokens,
         )
 
+    def value_reasoning_tokens(self, completion):
+        usage = completion.usage
+        if usage is None:
+            return None
+        details = usage.output_tokens_details
+        if details is None:
+            return None
+        return details.reasoning_tokens
+
+    def value_reasoning_level(self, kwargs):
+        reasoning = kwargs.get("reasoning")
+        if not isinstance(reasoning, dict):
+            return None
+        return reasoning.get("effort")
+
     def value_cost(
         self,
         completion,

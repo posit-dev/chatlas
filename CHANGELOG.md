@@ -12,13 +12,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### New features
 
+* chatlas's OpenTelemetry integration now emits **metrics** as well as traces: request latency, token usage (including cache-read and reasoning tokens), tool execution time, and model/tool call counts, following the [GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-metrics/). Metrics use the same SDK setup as traces, so nothing changes if you don't have one configured. The `otel` extra now also installs the `opentelemetry-instrument` command, which sets up both without any code: `opentelemetry-instrument --traces_exporter console --metrics_exporter console python app.py`. (#470)
 * New `chat.get_model_object()` returns the chat's model name and settings (from `set_model_params()` and `kwargs_chat`) together, as a `chatlas.types.Model`. (#502)
 * Files uploaded with `chat.files` can now be reused later from their id alone: pass the result of `chat.files.get()` (or an item from `chat.files.list()`) straight to `.chat()`, e.g. `chat.chat("Summarize this.", chat.files.get("file_011CRabc..."))`. More generally, any object with a `to_content()` method is now accepted as chat input, so other packages can make their own objects usable in a chat. (#417)
 * `.chat_structured()` can now call registered tools before returning the data (previously, a tool call made extraction fail). If your provider doesn't support tools with structured output, pass `include_tools=False`.
 * MCP tool results now keep more of what the server sends: `structuredContent` is passed to the model instead of being dropped, and the result's `_meta` is available in `ContentToolResult.extra`, so servers can send client-only hints (e.g. shinychat display options) that the model never sees.
+* Providers that can determine their endpoint now expose it as `chat.provider.base_url`, handy for confirming that a proxy or gateway was picked up correctly. (#469)
 
 ### Improvements
 
+* OpenTelemetry chat spans now record more of what you need to debug a request: the server address, request parameters (temperature, max tokens, reasoning level, streaming, etc.), the finish reason, and cache-read/reasoning token counts; with content capture enabled, they also include the tool definitions sent. (#470)
 * `pip install "chatlas[snowflake]"` no longer installs torch, so it's much lighter and now works on Python 3.13+.
 * `ChatBedrockAnthropic(reasoning=)` now accepts an effort level such as `"high"`, as `ChatAnthropic()` does. Before, there was no way to enable thinking with its default model.
 * The MCP client now supports the latest MCP protocol revision (`2026-07-28`). (#456)
@@ -29,14 +32,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changes
 
+* `ChatAnthropic()` and other Claude providers now default `max_tokens` to 32,000 (previously 4,096), so long responses are less likely to be cut off. (#516)
 * `chat.provider.model` is deprecated; use `chat.model` instead. The model now belongs to the chat rather than its provider. If you've written your own `Provider` subclass, pass `model=chatlas.types.Model("...")` to `Chat()` instead of to your provider, and accept the `model` argument its methods now receive (e.g. `chat_perform()`). (#502)
 * `ChatOpenAI()` and `ChatOpenAICompletions()` now respect the `OPENAI_BASE_URL` environment variable, as the official OpenAI SDK does, so you can route requests through a proxy or gateway without passing `base_url` every time. If you already set `OPENAI_BASE_URL` for other tools, chatlas will now send requests (and your `OPENAI_API_KEY`) there too. (#505)
 * Structured-output requests to most OpenAI-compatible providers no longer include OpenAI's `strict` flag, which some backends reject. Requests to OpenAI, `ChatGroq()`, `ChatAzureOpenAICompletions()`, and `ChatPosit()` with `openai/` models are unchanged. If structured output becomes less reliable with your provider, pass `strict=True` to `ChatOpenAICompletions()`, `ChatOpenRouter()`, `ChatPortkey()`, or `ChatHuggingFace()`.
 * New default models: `claude-sonnet-5-5` for `ChatAnthropic()`, `ChatBedrockAnthropic()`, `ChatBedrock()`, `ChatPosit()`, and `ChatSnowflake()`; `gpt-6.1-terra` for `ChatOpenAI()`, `ChatOpenAICompletions()`, and `ChatOpenRouter()` (model-detection for reasoning models now also recognizes `gpt-6*`); `gemini-3.8-flash` for `ChatGoogle()` and `ChatVertex()`; `databricks-claude-sonnet-5` for `ChatDatabricks()`; and `deepseek-flash` for `ChatDeepSeek()`. (#500, #513)
 * `pip install "chatlas[eval]"` now requires Python 3.11 or later. (#493)
+* For OpenTelemetry users: `gen_ai.provider.name` now uses the semantic convention's well-known values (e.g. `gcp.gemini`, `gcp.vertex_ai`, `aws.bedrock`, `azure.ai.openai`, `mistral_ai`) instead of chatlas's own strings, and the `invoke_agent` span's kind is now `internal` (previously `client`) -- update dashboards or alerts that filter on the old values. chatlas also now requires `opentelemetry-api` 1.30 or later. (#470)
 
 ### Bug fixes
 
+* `ChatBedrock()` now honors GPT-5.6 inference profiles such as `global.openai.gpt-5.6-terra`, avoiding 404 errors in regions where only the profile is available. (#525)
+* `ChatBedrock()` now enables prompt caching by default for Claude inference profiles in India (`in.`) and AWS GovCloud (`us-gov.`). (#525)
 * Changing the model of a copied chat (e.g. `copy.deepcopy(chat)`) no longer changes the original chat's model too. (#502)
 * `ChatBedrockAnthropic()` and `ChatBedrock(api="messages")` now work with anthropic SDK 2.0, which had caused `400 Invalid API version` errors for Claude models older than 4.7. (#493)
 * `ChatBedrockAnthropic()` structured output (`data_model=`) no longer fails with a 400 on Claude Opus 5.5 and Sonnet 5.5.
@@ -47,7 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `.get_tokens()` now includes cache reads in totals and counts cache writes correctly for Claude and Bedrock. `ChatOpenAI()`, `ChatAzureOpenAI()`, and `ChatBedrock()` now include GPT-5.6+ cache-write premiums in cost estimates. (#517, #520, #521)
 * `token_usage()` costs now match `.get_cost()` for OpenAI's `flex` and `priority` service tiers. (#517)
 * `.get_cost(token_price=...)` now charges Claude cache writes at your input rate without a premium. (#517)
-* `ChatBedrock()` now enables prompt caching by default for Claude inference profiles in India (`in.`) and AWS GovCloud (`us-gov.`). (#520)
+* A cancelled (`StreamController.cancel()`) or interrupted (e.g. an abandoned stream, Ctrl-C) request or tool call no longer looks like a success in OpenTelemetry traces; it's now marked as an error with an `error.type`, as failed requests already were. (#470)
 * `ChatBedrock()` now works with models that some AWS regions serve only through the Responses or Messages API (e.g. Gemma 4 in `eu-central-1`). (#512)
 * Generator tools ("progressive results") now work with `.chat_async()` and `.stream_async()`.
 * MCP tools registered with a `namespace` can now be called. (#458)

@@ -16,6 +16,7 @@ from openai.types.chat import (
     ChatCompletionUserMessageParam,
 )
 from openai.types.chat.chat_completion_content_part_image_param import ImageURL
+from openai.types.completion_usage import CompletionUsage
 from pydantic import BaseModel
 
 from ._chat import Chat
@@ -357,13 +358,16 @@ class OpenAICompletionsProvider(
         return self._response_as_turn(completion, has_data_model)
 
     def value_tokens(self, completion):
-        usage = completion.usage
+        usage, x_groq_usage = self._usage_and_x_groq_usage(completion)
         if usage is None:
             # For some reason ChatGroq() includes tokens under completion.x_groq
             # Groq does not support caching, so we set cached_tokens to 0
-            if hasattr(completion, "x_groq"):
-                usage = completion.x_groq["usage"]  # type: ignore
-                return usage["prompt_tokens"], usage["completion_tokens"], 0
+            if x_groq_usage is not None:
+                return (
+                    x_groq_usage["prompt_tokens"],
+                    x_groq_usage["completion_tokens"],
+                    0,
+                )
             else:
                 return None
 
@@ -381,6 +385,34 @@ class OpenAICompletionsProvider(
             usage.completion_tokens,
             cached_tokens,
         )
+
+    def value_reasoning_tokens(self, completion):
+        usage, _ = self._usage_and_x_groq_usage(completion)
+        if usage is None:
+            return None
+        details = getattr(usage, "completion_tokens_details", None)
+        if details is None:
+            return None
+        return getattr(details, "reasoning_tokens", None)
+
+    def value_reasoning_level(self, kwargs):
+        effort = kwargs.get("reasoning_effort")
+        return effort if isinstance(effort, str) else None
+
+    @staticmethod
+    def _usage_and_x_groq_usage(
+        completion: Any,
+    ) -> tuple[Optional[CompletionUsage], Optional[dict]]:
+        # Telemetry also reads usage from the raw dict a streamed response
+        # accumulates into, before it's parsed into a `ChatCompletion`.
+        if isinstance(completion, dict):
+            usage_raw = completion.get("usage")
+            usage = CompletionUsage.model_validate(usage_raw) if usage_raw else None
+            x_groq = completion.get("x_groq")
+        else:
+            usage = completion.usage
+            x_groq = getattr(completion, "x_groq", None)
+        return usage, (x_groq.get("usage") if x_groq else None)
 
     def _turns_as_inputs(self, turns: list[Turn]) -> list["ChatCompletionMessageParam"]:
         res: list["ChatCompletionMessageParam"] = []

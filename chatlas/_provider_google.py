@@ -283,6 +283,15 @@ class GoogleProvider(
 
         self._client = genai.Client(**kwargs_full)
 
+        # The resolved endpoint (Gemini API or Vertex) lives in the client's
+        # private HTTP options; best-effort, for telemetry.
+        api_client = getattr(self._client, "_api_client", None)
+        http_options = getattr(api_client, "_http_options", None)
+        if isinstance(http_options, dict):
+            self._base_url = http_options.get("base_url")
+        else:
+            self._base_url = getattr(http_options, "base_url", None)
+
     def close(self) -> None:
         self._client.close()
 
@@ -568,17 +577,18 @@ class GoogleProvider(
         completion = cast("GenerateContentResponseDict", completion.model_dump())
         return self._as_turn(completion, has_data_model)
 
-    def value_tokens(self, completion):
+    def _usage_metadata(self, completion):
         if isinstance(completion, dict):
             # Currently value_turn() attached a dict completion
             from google.genai.types import GenerateContentResponseUsageMetadata
 
-            usage = GenerateContentResponseUsageMetadata.model_validate(
+            return GenerateContentResponseUsageMetadata.model_validate(
                 completion.get("usage_metadata", {})
             )
-        else:
-            usage = completion.usage_metadata
+        return completion.usage_metadata
 
+    def value_tokens(self, completion):
+        usage = self._usage_metadata(completion)
         if usage is None:
             return None
         cached = usage.cached_content_token_count or 0
@@ -591,6 +601,27 @@ class GoogleProvider(
             (usage.candidates_token_count or 0) + (usage.thoughts_token_count or 0),
             usage.cached_content_token_count or 0,
         )
+
+    def value_reasoning_tokens(self, completion):
+        usage = self._usage_metadata(completion)
+        if usage is None:
+            return None
+        return usage.thoughts_token_count
+
+    def value_reasoning_level(self, kwargs):
+        from google.genai.types import ThinkingConfig
+
+        config = kwargs.get("config")
+        if isinstance(config, dict):
+            thinking = config.get("thinking_config")
+        else:
+            thinking = getattr(config, "thinking_config", None)
+        if thinking is None:
+            return None
+        # Validating normalizes the level as the SDK does when sending it
+        # (e.g. "low" is sent as "LOW").
+        level = ThinkingConfig.model_validate(thinking).thinking_level
+        return level.value if level is not None else None
 
     def token_count(
         self,
