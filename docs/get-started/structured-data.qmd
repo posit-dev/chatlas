@@ -67,6 +67,43 @@ primary_shape='rectangle' primary_colour='blue'
 :::
 
 
+## Using tools
+
+If the chat has [tools](tools.qmd) registered, the model can call them before it returns the data.
+This is useful when some of the data isn't in the input and has to be looked up:
+
+```python
+def get_current_temperature(city: str) -> float:
+    """Get the current temperature (in Celsius) for a city."""
+    return 21.0
+
+class CityWeather(BaseModel):
+    city: str
+    temperature_celsius: float
+
+chat = ctl.ChatOpenAI()
+chat.register_tool(get_current_temperature)
+chat.chat_structured("What's the weather like in Paris?", data_model=CityWeather)
+```
+
+::: chatlas-response-container
+
+```python
+city='Paris' temperature_celsius=21.0
+```
+
+:::
+
+Some providers don't accept tools and structured output in the same request.
+If yours rejects the request, pass `tools=False` to leave the tools out of that call (they stay registered on the chat):
+
+```python
+chat.chat_structured("Paris is 21 degrees today.", data_model=CityWeather, tools=False)
+```
+
+Not every structured output mode can call tools.
+With `ChatAnthropic(structured_output_mode="tool")` (and older Claude models that use it automatically), and when `ChatBedrock()` uses the Converse API, the tools are sent, but the model has to answer with the data straight away.
+
 
 ## Add descriptions
 
