@@ -4,13 +4,24 @@ import base64
 import inspect
 import warnings
 from pprint import pformat
-from typing import TYPE_CHECKING, Any, Literal, Optional, Union, cast, get_args
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Literal,
+    Optional,
+    Protocol,
+    Union,
+    cast,
+    get_args,
+    runtime_checkable,
+)
 
 import orjson
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    SerializationInfo,
     SerializeAsAny,
     field_serializer,
     field_validator,
@@ -18,7 +29,7 @@ from pydantic import (
 )
 
 from ._typing_extensions import TypedDict, TypeIs
-from ._utils import html_escape, truncate_lines
+from ._utils import format_bytes, html_escape, truncate_lines
 
 if TYPE_CHECKING:
     from htmltools import Tagified
@@ -247,6 +258,8 @@ ContentTypeEnum = Literal[
 A discriminated union of all content types.
 """
 
+CONTENT_VALUE_SENTINEL = "__chatlas_content__"
+
 
 class Content(BaseModel):
     """
@@ -264,6 +277,26 @@ class Content(BaseModel):
 
     def _repr_markdown_(self):
         return self.__str__()
+
+
+@runtime_checkable
+class SupportsContent(Protocol):
+    """Structural type for objects that can be coerced to `Content`.
+
+    Any object implementing `to_content() -> Content` is accepted anywhere
+    user-facing APIs take content (`.chat()`, `.stream()`, `.extract_data()`,
+    etc.) -- no need to inherit from a chatlas class. `FileMetadata` (returned
+    by `chat.files.get()`/`.list()`) is the built-in example; third-party
+    packages can opt their own objects in the same way.
+
+    The coercion happens at the turn boundary: the returned `Content` is what
+    enters the chat's turns (and its serialization), never the original
+    object.
+    """
+
+    def to_content(self) -> Content:
+        """Return this object as a `Content` object."""
+        ...
 
 
 SourceTypeEnum = Literal["web"]
@@ -367,10 +400,14 @@ class ContentImageInline(ContentImage):
         The content type of the image.
     data
         The base64-encoded image data.
+    detail
+        A detail setting for the image. Can be `"auto"`, `"low"`, or `"high"`.
+        Only forwarded by OpenAI providers; ignored by others.
     """
 
     image_content_type: ImageContentTypes
     data: str
+    detail: Literal["auto", "low", "high"] = "auto"
 
     content_type: ContentTypeEnum = "image_inline"
 
@@ -514,6 +551,15 @@ class ContentToolResult(Content):
     # "private"
     request: Optional[ContentToolRequest] = None
     content_type: ContentTypeEnum = "tool_result"
+
+    @field_validator("value", mode="before")
+    @classmethod
+    def _validate_value(cls, v: Any) -> Any:
+        return restore_content_value(v)
+
+    @field_serializer("value")
+    def _serialize_value(self, v: Any, info: SerializationInfo) -> Any:
+        return serialize_content_value(v, mode=info.mode)
 
     @field_serializer("error")
     @classmethod
@@ -711,17 +757,8 @@ class ContentToolResult(Content):
         else:
             args = pre_code(str(args))
 
-        # Wrap the input parameters in an (open) details block.
-        if args:
-            params = details_block("<strong>Input parameters:</strong>", args)
-        else:
-            params = ""
-
-        # Also wrap the tool result in an (open) details block.
-        result = details_block(
-            "<strong>Result:</strong>",
-            pre_code(self._get_display_value()),
-        )
+        params = f"<strong>Input parameters:</strong>{args}" if args else ""
+        result = f"<strong>Result:</strong>{pre_code(self._get_display_value())}"
 
         # Put both the result and parameters into a container
         result_div = f'<div class="chatlas-tool-result-content">{result}{params}</div>'
@@ -764,6 +801,20 @@ class ContentJson(Content):
     def __str__(self):
         val = orjson.dumps(self.value, option=orjson.OPT_INDENT_2).decode("utf-8")
         return f"""```json\n{val}\n```"""
+
+
+def markdown_code_span(label: str) -> str:
+    label = label.replace("\r\n", "\\n").replace("\r", "\\n").replace("\n", "\\n")
+    longest_run = 0
+    current_run = 0
+    for character in label:
+        if character == "`":
+            current_run += 1
+            longest_run = max(longest_run, current_run)
+        else:
+            current_run = 0
+    fence = "`" * (longest_run + 1)
+    return f"{fence}{label}{fence}"
 
 
 class ContentPDF(Content):
@@ -810,8 +861,8 @@ class ContentPDF(Content):
         return v
 
     def __str__(self):
-        size = f"{len(self.data)} bytes" if self.data is not None else f"url={self.url}"
-        return f"<PDF document file={self.filename} {size}>"
+        detail = format_bytes(len(self.data)) if self.data is not None else self.url
+        return markdown_code_span(f"[PDF {self.filename} · {detail}]")
 
 
 class ContentDocument(Content):
@@ -878,7 +929,7 @@ class ContentDocument(Content):
         return v
 
     def __str__(self):
-        return f"<document file={self.filename} mime_type={self.mime_type}>"
+        return markdown_code_span(f"[document {self.filename} · {self.mime_type}]")
 
 
 class ContentAudio(Content):
@@ -955,7 +1006,7 @@ class ContentUploaded(Content):
     content_type: ContentTypeEnum = "uploaded"
 
     def __str__(self):
-        return f"<uploaded file id={self.id} mime_type={self.mime_type}>"
+        return markdown_code_span(f"[uploaded {self.id} · {self.mime_type}]")
 
 
 class ContentThinking(Content):
@@ -1073,7 +1124,7 @@ class ContentToolRequestSearch(Content):
     content_type: ContentTypeEnum = "web_search_request"
 
     def __str__(self):
-        return f"[web search request]: {self.query!r}"
+        return f"**web search request**: {self.query!r}"
 
 
 class ContentToolResponseSearch(Content):
@@ -1098,7 +1149,7 @@ class ContentToolResponseSearch(Content):
 
     def __str__(self):
         lines = "\n".join(f"* {s}" for s in self.sources)
-        return f"[web search results]:\n{lines}"
+        return f"**web search results**:\n{lines}"
 
 
 class ContentToolRequestFetch(Content):
@@ -1122,7 +1173,7 @@ class ContentToolRequestFetch(Content):
     content_type: ContentTypeEnum = "web_fetch_request"
 
     def __str__(self):
-        return f"[web fetch request]: {self.url}"
+        return f"**web fetch request**: {self.url}"
 
 
 class ContentToolResponseFetch(Content):
@@ -1153,7 +1204,7 @@ class ContentToolResponseFetch(Content):
     content_type: ContentTypeEnum = "web_fetch_results"
 
     def __str__(self):
-        return f"[web fetch result]: {self.url}"
+        return f"**web fetch result**: {self.url}"
 
 
 class ContentCitation(Content):
@@ -1179,11 +1230,21 @@ class ContentCitation(Content):
     def _rebuild_source(cls, v: Any) -> Any:
         return create_source(v) if isinstance(v, dict) else v
 
+    # The label is bold rather than bracketed on purpose: `[citation]: <url>` is a
+    # CommonMark link reference definition, so both the console and notebook
+    # renderers would consume the line and display nothing.
     def __str__(self) -> str:
         label = (
             str(self.source) if self.source is not None else (self.grounded_span or "")
         )
-        return f"[citation]: {label}"
+        return f"**citation**: {label}"
+
+
+# Input types accepted anywhere user-facing APIs take content (`.chat()` and
+# friends): a `Content` object, a plain string (wrapped in `ContentText`), or
+# any object implementing `to_content()` (e.g. `FileMetadata` from
+# `chat.files.get()`/`.list()`), which is coerced via that method.
+ContentInput = Union[Content, str, SupportsContent]
 
 
 ContentUnion = Union[
@@ -1316,6 +1377,38 @@ def create_content(data: dict[str, Any]) -> ContentUnion:
         return ContentCitation.model_validate(data)
     else:
         raise ValueError(f"Unknown content type: {ct}")
+
+
+def serialize_content_value(value: Any, *, mode: str) -> Any:
+    """Tag Content objects nested in an arbitrary tool result value."""
+    if isinstance(value, Content):
+        return {CONTENT_VALUE_SENTINEL: value.model_dump(mode=mode)}
+    if isinstance(value, list):
+        return [serialize_content_value(item, mode=mode) for item in value]
+    if isinstance(value, tuple):
+        return tuple(serialize_content_value(item, mode=mode) for item in value)
+    if isinstance(value, dict):
+        return {
+            key: serialize_content_value(item, mode=mode) for key, item in value.items()
+        }
+    return value
+
+
+def restore_content_value(value: Any) -> Any:
+    """Restore tagged Content objects nested in a serialized tool result value."""
+    if isinstance(value, list):
+        return [restore_content_value(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(restore_content_value(item) for item in value)
+    if isinstance(value, dict):
+        if set(value) == {CONTENT_VALUE_SENTINEL}:
+            content = value[CONTENT_VALUE_SENTINEL]
+            if isinstance(content, dict) and content.get("content_type") in get_args(
+                ContentTypeEnum
+            ):
+                return create_content(content)
+        return {key: restore_content_value(item) for key, item in value.items()}
+    return value
 
 
 TOOL_CSS = """

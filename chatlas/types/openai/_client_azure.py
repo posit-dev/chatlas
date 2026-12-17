@@ -4,7 +4,7 @@
 
 from typing import Awaitable, Callable, Mapping, Optional, TypedDict, Union
 
-import httpx
+import httpx2
 import openai
 import openai.auth._workload
 
@@ -15,17 +15,25 @@ class ChatAzureClientArgs(TypedDict, total=False):
     api_version: str | None
     api_key: Union[str, Callable[[], Awaitable[str]], None]
     admin_api_key: str | None
-    workload_identity: openai.auth._workload.WorkloadIdentity | None
+    workload_identity: (
+        openai.auth._workload.WorkloadIdentity
+        | openai.auth._workload.X509WorkloadIdentity
+        | None
+    )
     azure_ad_token: str | None
     organization: str | None
     project: str | None
     webhook_secret: str | None
     base_url: str | None
-    websocket_base_url: str | httpx.URL | None
+    websocket_base_url: str | httpx2.URL | None
     timeout: float | openai.Timeout | None | openai.NotGiven
     max_retries: int
+    on_retry: Optional[Callable[[openai.RetryEvent], Optional[Awaitable[None]]]]
+    on_call_finished: Optional[
+        Callable[[openai.CallFinishedEvent], Optional[Awaitable[None]]]
+    ]
     default_headers: Optional[Mapping[str, str]]
     default_query: Optional[Mapping[str, object]]
-    http_client: httpx.AsyncClient | None
+    http_client: httpx2.Client | httpx2.AsyncClient | None
     _strict_response_validation: bool
     _enforce_credentials: bool

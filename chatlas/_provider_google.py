@@ -197,7 +197,7 @@ def ChatGoogle(
     """
 
     if model is None:
-        model = log_model_default("gemini-3.5-flash")
+        model = log_model_default("gemini-3.7-flash")
 
     kwargs_chat: "SubmitInputArgs" = {}
     if reasoning is not None:
@@ -238,6 +238,10 @@ _GOOGLE_FINISH_REASON_MAP: dict[str, FinishReason] = {
     "BLOCKLIST": "content_filter",
     "PROHIBITED_CONTENT": "content_filter",
     "SPII": "content_filter",
+    "IMAGE_SAFETY": "content_filter",
+    "IMAGE_PROHIBITED_CONTENT": "content_filter",
+    "IMAGE_RECITATION": "content_filter",
+    "LANGUAGE": "content_filter",
 }
 
 
@@ -255,6 +259,8 @@ class GoogleProvider(
         "SubmitInputArgs",
     ]
 ):
+    supported_builtin_tools = (ToolWebSearch, ToolWebFetch)
+
     def __init__(
         self,
         *,
@@ -278,6 +284,13 @@ class GoogleProvider(
         }
 
         self._client = genai.Client(**kwargs_full)
+
+    def close(self) -> None:
+        self._client.close()
+
+    async def close_async(self) -> None:
+        self.close()
+        await self._client.aio.aclose()
 
     def list_models(self):
         models = self._client.models.list()
@@ -419,6 +432,7 @@ class GoogleProvider(
             has_custom_tool = False
             for tool in tools.values():
                 if isinstance(tool, ToolBuiltIn):
+                    self.check_builtin_tool_support(tool)
                     has_builtin_tool = True
                 else:
                     has_custom_tool = True
@@ -474,7 +488,7 @@ class GoogleProvider(
 
         return kwargs_full
 
-    def stream_content(self, chunk, completion) -> list[Content]:
+    def stream_content(self, chunk, completion, turns=()) -> list[Content]:
         candidates = getattr(chunk, "candidates", None)
         if not candidates:
             return []
@@ -492,19 +506,33 @@ class GoogleProvider(
                     else:
                         part_contents.append(ContentText.model_construct(text=text))
 
-        grounding_metadata = getattr(candidate, "grounding_metadata", None)
-        url_context_metadata = getattr(candidate, "url_context_metadata", None)
+        if not any(
+            getattr(candidate, "finish_reason", None) is not None
+            for candidate in candidates
+        ):
+            return part_contents
+        if completion is None:
+            return part_contents
 
-        grounding_contents: list[Content] = []
-        if grounding_metadata is not None:
-            gm_dict = grounding_metadata.model_dump()
-            grounding_contents.extend(google_search_contents(gm_dict))
-            grounding_contents.extend(google_grounding_citations(gm_dict))
-        if url_context_metadata is not None:
-            uc_dict = url_context_metadata.model_dump()
-            grounding_contents.extend(google_url_context_contents(uc_dict))
+        activity_contents: list[Content] = []
+        citation_contents: list[Content] = []
 
-        return part_contents + grounding_contents
+        # URL context can arrive before later answer text. Rebuild annotations
+        # from the merged completion so they cannot split a grounded span.
+        for merged_candidate in completion.get("candidates") or []:
+            grounding_metadata = merged_candidate.get("grounding_metadata")
+            if grounding_metadata:
+                citation_contents.extend(
+                    google_grounding_citations(grounding_metadata)
+                )
+                activity_contents.extend(google_search_contents(grounding_metadata))
+            url_context_metadata = merged_candidate.get("url_context_metadata")
+            if url_context_metadata:
+                activity_contents.extend(
+                    google_url_context_contents(url_context_metadata)
+                )
+
+        return part_contents + citation_contents + activity_contents
 
     def stream_merge_chunks(self, completion, chunk):
         chunkd = chunk.model_dump()
@@ -515,13 +543,13 @@ class GoogleProvider(
             merge_dicts(completion, chunkd),  # type: ignore
         )
 
-    def stream_turn(self, completion, has_data_model):
+    def stream_turn(self, completion, has_data_model, turns=()):
         return self._as_turn(
             completion,
             has_data_model,
         )
 
-    def value_turn(self, completion, has_data_model):
+    def value_turn(self, completion, has_data_model, turns=()):
         completion = cast("GenerateContentResponseDict", completion.model_dump())
         return self._as_turn(completion, has_data_model)
 
@@ -539,8 +567,12 @@ class GoogleProvider(
         if usage is None:
             return None
         cached = usage.cached_content_token_count or 0
+        # Content fetched by built-in tools (URL context, search, ...) is
+        # counted as input tokens, but reported separately from the prompt.
         return (
-            (usage.prompt_token_count or 0) - cached,
+            (usage.prompt_token_count or 0)
+            + (usage.tool_use_prompt_token_count or 0)
+            - cached,
             (usage.candidates_token_count or 0) + (usage.thoughts_token_count or 0),
             usage.cached_content_token_count or 0,
         )
@@ -611,6 +643,14 @@ class GoogleProvider(
 
         if isinstance(content, ContentText):
             return Part.from_text(text=content.text)
+        elif isinstance(content, ContentThinking):
+            # Replay the thought (with its signature, if any) so multi-turn
+            # conversations with thinking models don't 400 (#403).
+            return Part(
+                text=content.thinking,
+                thought=True,
+                thought_signature=(content.extra or {}).get("thought_signature"),  # type: ignore
+            )
         elif isinstance(content, ContentJson):
             text = orjson.dumps(content.value).decode("utf-8")
             return Part.from_text(text=text)
@@ -739,7 +779,13 @@ class GoogleProvider(
                 if has_data_model:
                     contents.append(ContentJson(value=orjson.loads(text)))
                 elif part.get("thought"):
-                    contents.append(ContentThinking(thinking=text))
+                    thinking_extra: dict[str, object] = {}
+                    thought_signature = part.get("thought_signature")
+                    if thought_signature is not None:
+                        thinking_extra["thought_signature"] = thought_signature
+                    contents.append(
+                        ContentThinking(thinking=text, extra=thinking_extra)
+                    )
                 else:
                     contents.append(ContentText(text=text))
             function_call = part.get("function_call")
@@ -808,6 +854,11 @@ class GoogleProvider(
         ]
         # search request/results precede the text; citations follow it.
         contents = search_contents + contents + citations + url_ctx_contents
+
+        if finish_reason == "success" and any(
+            isinstance(x, ContentToolRequest) for x in contents
+        ):
+            finish_reason = "tool_use"
 
         return AssistantTurn(
             contents,
@@ -1250,7 +1301,7 @@ def ChatVertex(
     kwargs["location"] = location
 
     if model is None:
-        model = log_model_default("gemini-3.5-flash")
+        model = log_model_default("gemini-3.7-flash")
 
     return Chat(
         provider=GoogleProvider(
@@ -1315,6 +1366,31 @@ def google_meta(obj: "GoogleFile") -> FileMetadata:
     )
 
 
+def google_check_meta(meta: FileMetadata) -> None:
+    # Raise if the file can't be referenced in a turn: Gemini only accepts an
+    # ACTIVE file's full URI, not a PROCESSING/FAILED file or a `files/...`
+    # resource name. Called by `FileMetadata.to_content()`.
+    obj = meta.extra
+    if obj is not None:
+        from google.genai.types import File as GoogleFile
+
+        if isinstance(obj, GoogleFile):
+            if obj.state is not None and obj.state.value == "FAILED":
+                detail = obj.error.message if obj.error else "no error detail given"
+                raise ValueError(f"File {obj.name!r} failed to process: {detail}")
+            if google_file_processing(obj):
+                raise ValueError(
+                    f"File {obj.name!r} is still PROCESSING -- Gemini only "
+                    "accepts an ACTIVE file as input. Wait for processing to "
+                    "finish, then re-fetch with `.files.get()`."
+                )
+    if not meta.id.startswith(("https://", "http://", "gs://")):
+        raise ValueError(
+            f"{meta.id!r} is a Files API resource name, not a file URI -- "
+            "Gemini can't reference it in a turn."
+        )
+
+
 def google_supports_mixed_tools(model: str) -> bool:
     """
     Whether `model` supports combining custom (function-calling) tools with
@@ -1322,7 +1398,7 @@ def google_supports_mixed_tools(model: str) -> bool:
     support this; older models reject the combination outright.
     """
     # `list_models()` surfaces IDs prefixed with "models/" (e.g.
-    # "models/gemini-3.5-flash"), so strip that before matching.
+    # "models/gemini-3.7-flash"), so strip that before matching.
     model = model.removeprefix("models/")
     return bool(re.match(r"^gemini-([3-9]|[0-9]{2,})", model))
 

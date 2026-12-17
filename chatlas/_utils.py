@@ -8,6 +8,7 @@ import re
 from typing import Any, AsyncIterable, Awaitable, Callable, Iterable, TypeVar, cast
 
 import httpx
+import httpx2
 
 from ._typing_extensions import ParamSpec, TypedDict, TypeGuard
 
@@ -27,9 +28,9 @@ def split_http_client_kwargs(
     async_kwargs = kwargs.copy()
 
     http_client = kwargs.get("http_client")
-    if isinstance(http_client, httpx.AsyncClient):
+    if isinstance(http_client, (httpx.AsyncClient, httpx2.AsyncClient)):
         sync_kwargs.pop("http_client")
-    elif isinstance(http_client, httpx.Client):
+    elif isinstance(http_client, (httpx.Client, httpx2.Client)):
         async_kwargs.pop("http_client")
 
     return sync_kwargs, async_kwargs
@@ -190,6 +191,32 @@ def truncate_lines(text: str, max_lines: int) -> str:
     n_dropped = len(lines) - max_lines
     plural = "" if n_dropped == 1 else "s"
     return "\n".join([*lines[:max_lines], f"# … {n_dropped} more line{plural}"])
+
+
+def format_bytes(n: int) -> str:
+    """
+    A byte count at human scale: `512 B`, `5.4 KB`, `219 KB`, `3.0 MB`.
+
+    Three significant figures below 10 units and none above, so the width stays
+    roughly constant in a label that sits next to other fields.
+    """
+    if n < 1024:
+        return f"{n} B"
+    size = float(n)
+    for unit in ("KB", "MB", "GB", "TB"):
+        size /= 1024.0
+        if size < 1024 or unit == "TB":
+            if size < 10:
+                rounded = round(size, 1)
+                return (
+                    f"{rounded:.0f} {unit}"
+                    if rounded >= 10
+                    else f"{rounded:.1f} {unit}"
+                )
+            rounded = round(size)
+            if rounded < 1024 or unit == "TB":
+                return f"{rounded:.0f} {unit}"
+    raise AssertionError("unreachable")
 
 
 def html_escape(text: str, attr: bool = True) -> str:

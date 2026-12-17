@@ -1,18 +1,26 @@
 from typing import Literal, cast
 
 import httpx
+import httpx2
 import pytest
 from anthropic.types import (
+    CitationCharLocation,
     CitationsDelta,
     CitationsWebSearchResultLocation,
+    DocumentBlock,
     Message,
+    MessageDeltaUsage,
     RawContentBlockDeltaEvent,
     RawContentBlockStartEvent,
     RawContentBlockStopEvent,
+    RawMessageDeltaEvent,
     RawMessageStartEvent,
+    ServerToolUsage,
     TextBlock,
     TextDelta,
     Usage,
+    WebFetchBlock,
+    WebFetchToolResultBlock,
 )
 from chatlas import (
     AssistantTurn,
@@ -29,16 +37,25 @@ from chatlas._content import (
     ContentPDF,
     ContentUploaded,
 )
-from chatlas._provider_anthropic import _ANTHROPIC_FINISH_REASON_MAP, AnthropicProvider
+from chatlas._provider_anthropic import (
+    _ANTHROPIC_FINISH_REASON_MAP,
+    AnthropicProvider,
+    anthropic_document_sources,
+    anthropic_fetch_result,
+    serving_model,
+    supports_structured_outputs,
+)
 from chatlas._provider_anthropic import (
     normalize_finish_reason as anthropic_normalize_finish_reason,
 )
 from chatlas.types import (
     ContentCitation,
     ContentText,
+    ContentToolRequest,
     ContentToolRequestSearch,
     ContentToolResponseFetch,
     ContentToolResponseSearch,
+    ContentToolResult,
 )
 from pydantic import BaseModel, Field
 
@@ -89,10 +106,29 @@ def test_normalize_finish_reason_handles_none():
     assert anthropic_normalize_finish_reason(None) is None
 
 
+@pytest.mark.parametrize(
+    ("model", "expected"),
+    [
+        ("claude-sonnet-4-5", True),
+        ("claude-opus-5", True),
+        ("claude-haiku-10", True),
+        ("claude-3-5-sonnet-20240620", False),
+        # Bedrock model IDs
+        ("anthropic.claude-sonnet-4-5-20250929-v1:0", True),
+        ("us.anthropic.claude-sonnet-5-5-v1:0", True),
+        ("global.anthropic.claude-opus-5-5-v1:0", True),
+        ("us-gov.anthropic.claude-sonnet-4-5-20250929-v1:0", True),
+        ("anthropic.claude-3-5-sonnet-20240620-v1:0", False),
+    ],
+)
+def test_supports_structured_outputs_for_supported_model_names(model, expected):
+    assert supports_structured_outputs(model) is expected
+
+
 def chat_func(system_prompt: str = "", **kwargs):
     return ChatAnthropic(
         system_prompt=system_prompt,
-        model="claude-haiku-4-5-20251001",
+        model="claude-haiku-5-5",
         **kwargs,
     )
 
@@ -105,7 +141,7 @@ def test_anthropic_simple_request():
     chat.chat("What is 1 + 1?")
     turn = chat.get_last_turn()
     assert turn is not None
-    assert turn.tokens == (26, 5, 0)
+    assert turn.tokens == (32, 3, 0)
     assert turn.finish_reason == "success"
 
 
@@ -156,7 +192,7 @@ async def test_anthropic_tool_variations_async():
 def test_anthropic_web_fetch():
     def chat_fun(**kwargs):
         return ChatAnthropic(
-            model="claude-haiku-4-5-20251001",
+            model="claude-haiku-5-5",
             kwargs={"default_headers": {"anthropic-beta": "web-fetch-2025-09-10"}},
             **kwargs,
         )
@@ -231,6 +267,559 @@ def test_anthropic_web_search_citations():
         assert c.grounded_span is not None
         assert c.grounded_span in answer  # answer-side span
         assert c.extra is not None  # raw payload retained
+
+
+def test_anthropic_web_fetch_citation_uses_document_index_for_source():
+    provider = AnthropicProvider(
+        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+    )
+    completion = Message(
+        id="msg",
+        type="message",
+        role="assistant",
+        model="claude-sonnet-4-5",
+        content=[
+            web_fetch_result("https://first.example", "First document"),
+            web_fetch_result("https://second.example", "Second document"),
+            TextBlock(
+                type="text",
+                text="Grounded answer",
+                citations=[
+                    CitationCharLocation(
+                        type="char_location",
+                        cited_text="second source evidence",
+                        document_index=1,
+                        document_title="Second document",
+                        start_char_index=0,
+                        end_char_index=22,
+                    )
+                ],
+            ),
+        ],
+        stop_reason="end_turn",
+        stop_sequence=None,
+        usage=Usage(input_tokens=1, output_tokens=1),
+    )
+
+    turn = provider._as_turn(completion)
+    citation = next(c for c in turn.contents if isinstance(c, ContentCitation))
+
+    assert citation.source is not None
+    assert citation.source.url == "https://second.example"
+    assert citation.source.title == "Second document"
+
+
+def test_anthropic_stream_usage_takes_cumulative_message_delta_counts():
+    # With server tools, message_delta carries the cumulative input and cache
+    # counts, which differ from message_start (values from the
+    # test_anthropic_web_search_streaming recording).
+    provider = AnthropicProvider(model="claude-haiku-4-5", api_key="dummy", kwargs=None)
+    start_usage = Usage(
+        input_tokens=2247,
+        cache_creation_input_tokens=0,
+        cache_read_input_tokens=0,
+        output_tokens=26,
+    )
+    start = RawMessageStartEvent(
+        type="message_start",
+        message=Message(
+            id="msg",
+            type="message",
+            role="assistant",
+            model="claude-haiku-4-5",
+            content=[],
+            stop_reason=None,
+            stop_sequence=None,
+            usage=start_usage,
+        ),
+    )
+    delta = RawMessageDeltaEvent.model_validate(
+        {
+            "type": "message_delta",
+            "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+            "usage": MessageDeltaUsage(
+                input_tokens=2254,
+                cache_creation_input_tokens=17269,
+                cache_read_input_tokens=0,
+                output_tokens=110,
+                server_tool_use=ServerToolUsage(
+                    web_search_requests=1, web_fetch_requests=0
+                ),
+            ).model_dump(),
+        }
+    )
+
+    completion = provider.stream_merge_chunks(None, start)
+    completion = provider.stream_merge_chunks(completion, delta)
+
+    assert completion.usage.input_tokens == 2254
+    assert completion.usage.cache_creation_input_tokens == 17269
+    assert completion.usage.cache_read_input_tokens == 0
+    assert completion.usage.output_tokens == 110
+    assert completion.usage.server_tool_use == ServerToolUsage(
+        web_search_requests=1, web_fetch_requests=0
+    )
+    assert provider.value_tokens(completion) == (2254 + int(17269 * 1.25), 110, 0)
+
+
+def test_anthropic_stream_usage_keeps_message_start_counts_omitted_by_delta():
+    provider = AnthropicProvider(model="claude-haiku-4-5", api_key="dummy", kwargs=None)
+    start = RawMessageStartEvent(
+        type="message_start",
+        message=Message(
+            id="msg",
+            type="message",
+            role="assistant",
+            model="claude-haiku-4-5",
+            content=[],
+            stop_reason=None,
+            stop_sequence=None,
+            usage=Usage(
+                input_tokens=3,
+                cache_creation_input_tokens=37,
+                cache_read_input_tokens=17269,
+                output_tokens=1,
+            ),
+        ),
+    )
+    delta = RawMessageDeltaEvent.model_validate(
+        {
+            "type": "message_delta",
+            "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+            "usage": {"output_tokens": 10},
+        }
+    )
+
+    completion = provider.stream_merge_chunks(None, start)
+    completion = provider.stream_merge_chunks(completion, delta)
+
+    assert provider.value_tokens(completion) == (3 + int(37 * 1.25), 10, 17269)
+
+
+def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():
+    provider = AnthropicProvider(
+        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+    )
+    completion = Message(
+        id="msg",
+        type="message",
+        role="assistant",
+        model="claude-sonnet-4-5",
+        content=[
+            web_fetch_result("https://first.example", "First document"),
+            web_fetch_result("https://second.example", "Second document"),
+            TextBlock(
+                type="text",
+                text="Grounded answer",
+                citations=[
+                    CitationCharLocation(
+                        type="char_location",
+                        cited_text="second source evidence",
+                        document_index=1,
+                        document_title="Second document",
+                        start_char_index=0,
+                        end_char_index=22,
+                    )
+                ],
+            ),
+        ],
+        stop_reason="end_turn",
+        stop_sequence=None,
+        usage=Usage(input_tokens=1, output_tokens=1),
+    )
+
+    contents = provider.stream_content(
+        RawContentBlockStopEvent(type="content_block_stop", index=2),
+        completion,
+    )
+    citation = next(c for c in contents if isinstance(c, ContentCitation))
+
+    assert citation.source is not None
+    assert citation.source.url == "https://second.example"
+    assert citation.source.title == "Second document"
+
+
+def test_anthropic_citation_with_url_keeps_its_own_source():
+    provider = AnthropicProvider(
+        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+    )
+    completion = Message(
+        id="msg",
+        type="message",
+        role="assistant",
+        model="claude-sonnet-4-5",
+        content=[
+            TextBlock(
+                type="text",
+                text="Grounded answer",
+                citations=[
+                    CitationsWebSearchResultLocation(
+                        type="web_search_result_location",
+                        cited_text="search evidence",
+                        encrypted_index="x",
+                        title="Search result",
+                        url="https://search.example",
+                    )
+                ],
+            )
+        ],
+        stop_reason="end_turn",
+        stop_sequence=None,
+        usage=Usage(input_tokens=1, output_tokens=1),
+    )
+
+    turn = provider._as_turn(completion)
+    citation = next(c for c in turn.contents if isinstance(c, ContentCitation))
+
+    assert citation.source is not None
+    assert citation.source.url == "https://search.example"
+    assert citation.source.title == "Search result"
+
+
+def test_anthropic_web_fetch_citation_with_invalid_document_index_has_no_source():
+    provider = AnthropicProvider(
+        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+    )
+    completion = Message(
+        id="msg",
+        type="message",
+        role="assistant",
+        model="claude-sonnet-4-5",
+        content=[
+            web_fetch_result("https://first.example", "First document"),
+            TextBlock(
+                type="text",
+                text="Grounded answer",
+                citations=[
+                    CitationCharLocation(
+                        type="char_location",
+                        cited_text="missing source evidence",
+                        document_index=1,
+                        document_title="Missing document",
+                        start_char_index=0,
+                        end_char_index=23,
+                    )
+                ],
+            ),
+        ],
+        stop_reason="end_turn",
+        stop_sequence=None,
+        usage=Usage(input_tokens=1, output_tokens=1),
+    )
+
+    turn = provider._as_turn(completion)
+    citation = next(c for c in turn.contents if isinstance(c, ContentCitation))
+
+    assert citation.source is None
+
+
+def test_anthropic_web_fetch_citation_resolves_across_turns():
+    provider = AnthropicProvider(
+        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+    )
+
+    turn_1_fetch = web_fetch_result("https://a.example", "First document")
+    prior_turns = [
+        UserTurn("Look at https://a.example"),
+        AssistantTurn(
+            [
+                anthropic_fetch_result(turn_1_fetch),
+            ],
+            finish_reason="stop",
+        ),
+    ]
+
+    completion = Message(
+        id="msg",
+        type="message",
+        role="assistant",
+        model="claude-sonnet-4-5",
+        content=[
+            web_fetch_result("https://b.example", "Second document"),
+            TextBlock(
+                type="text",
+                text="Comparing both pages",
+                citations=[
+                    CitationCharLocation(
+                        type="char_location",
+                        cited_text="claim about the first page",
+                        document_index=0,
+                        document_title="First document",
+                        start_char_index=0,
+                        end_char_index=27,
+                    ),
+                    CitationCharLocation(
+                        type="char_location",
+                        cited_text="claim about the second page",
+                        document_index=1,
+                        document_title="Second document",
+                        start_char_index=28,
+                        end_char_index=56,
+                    ),
+                ],
+            ),
+        ],
+        stop_reason="end_turn",
+        stop_sequence=None,
+        usage=Usage(input_tokens=1, output_tokens=1),
+    )
+
+    turn = provider._as_turn(completion, turns=prior_turns)
+    citations = [c for c in turn.contents if isinstance(c, ContentCitation)]
+
+    assert citations[0].source is not None
+    assert citations[0].source.url == "https://a.example"
+    assert citations[1].source is not None
+    assert citations[1].source.url == "https://b.example"
+
+
+def test_anthropic_web_fetch_citation_accounts_for_attached_document():
+    provider = AnthropicProvider(
+        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+    )
+
+    prior_turns = [
+        UserTurn(
+            [
+                ContentPDF(data=b"%PDF-1.4 fake", filename="report.pdf"),
+                "Compare this report with https://site.example",
+            ]
+        ),
+    ]
+
+    completion = Message(
+        id="msg",
+        type="message",
+        role="assistant",
+        model="claude-sonnet-4-5",
+        content=[
+            web_fetch_result("https://site.example", "Site page"),
+            TextBlock(
+                type="text",
+                text="The report and the site disagree",
+                citations=[
+                    CitationCharLocation(
+                        type="char_location",
+                        cited_text="claim from the PDF",
+                        document_index=0,
+                        document_title="report.pdf",
+                        start_char_index=0,
+                        end_char_index=19,
+                    ),
+                    CitationCharLocation(
+                        type="char_location",
+                        cited_text="claim from the site",
+                        document_index=1,
+                        document_title="Site page",
+                        start_char_index=20,
+                        end_char_index=40,
+                    ),
+                ],
+            ),
+        ],
+        stop_reason="end_turn",
+        stop_sequence=None,
+        usage=Usage(input_tokens=1, output_tokens=1),
+    )
+
+    turn = provider._as_turn(completion, turns=prior_turns)
+    citations = [c for c in turn.contents if isinstance(c, ContentCitation)]
+
+    # The PDF has no URL to attribute -- must stay unresolved, not
+    # borrow the fetched page's URL.
+    assert citations[0].source is None
+    # The fetch keeps its own, correctly-offset URL.
+    assert citations[1].source is not None
+    assert citations[1].source.url == "https://site.example"
+
+
+def test_anthropic_web_fetch_citation_uses_pdf_url_when_present():
+    provider = AnthropicProvider(
+        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+    )
+
+    prior_turns = [
+        UserTurn(
+            [
+                ContentPDF(
+                    url="https://docs.example/report.pdf", filename="report.pdf"
+                ),
+                "Summarize this report.",
+            ]
+        ),
+    ]
+
+    completion = Message(
+        id="msg",
+        type="message",
+        role="assistant",
+        model="claude-sonnet-4-5",
+        content=[
+            TextBlock(
+                type="text",
+                text="The report says X",
+                citations=[
+                    CitationCharLocation(
+                        type="char_location",
+                        cited_text="claim from the PDF",
+                        document_index=0,
+                        document_title="report.pdf",
+                        start_char_index=0,
+                        end_char_index=18,
+                    ),
+                ],
+            ),
+        ],
+        stop_reason="end_turn",
+        stop_sequence=None,
+        usage=Usage(input_tokens=1, output_tokens=1),
+    )
+
+    turn = provider._as_turn(completion, turns=prior_turns)
+    citation = next(c for c in turn.contents if isinstance(c, ContentCitation))
+
+    assert citation.source is not None
+    assert citation.source.url == "https://docs.example/report.pdf"
+
+
+def test_anthropic_web_fetch_citation_accounts_for_tool_result_documents():
+    provider = AnthropicProvider(
+        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+    )
+
+    request = ContentToolRequest(id="call-1", name="lookup", arguments={})
+    prior_turns = [
+        UserTurn("Compare the handbook with https://site.example"),
+        AssistantTurn([request], finish_reason="tool_use"),
+        UserTurn(
+            [
+                ContentToolResult(
+                    value=[
+                        {
+                            "type": "document",
+                            "source": {
+                                "type": "url",
+                                "url": "https://docs.example/handbook.pdf",
+                            },
+                        },
+                        # Search results are cited by `search_result_index`, so
+                        # they don't take a `document_index` slot.
+                        {
+                            "type": "search_result",
+                            "source": "https://kb.example/entry",
+                            "title": "KB entry",
+                            "content": [{"type": "text", "text": "Entry"}],
+                        },
+                        {
+                            "type": "document",
+                            "source": {
+                                "type": "text",
+                                "media_type": "text/plain",
+                                "data": "Internal notes",
+                            },
+                        },
+                    ],
+                    model_format="as_is",
+                    request=request,
+                ),
+            ]
+        ),
+    ]
+
+    completion = Message(
+        id="msg",
+        type="message",
+        role="assistant",
+        model="claude-sonnet-4-5",
+        content=[
+            web_fetch_result("https://site.example", "Site page"),
+            TextBlock(
+                type="text",
+                text="The handbook, the notes and the site disagree",
+                citations=[
+                    CitationCharLocation(
+                        type="char_location",
+                        cited_text="claim from the handbook",
+                        document_index=0,
+                        document_title=None,
+                        start_char_index=0,
+                        end_char_index=23,
+                    ),
+                    CitationCharLocation(
+                        type="char_location",
+                        cited_text="claim from the notes",
+                        document_index=1,
+                        document_title=None,
+                        start_char_index=24,
+                        end_char_index=44,
+                    ),
+                    CitationCharLocation(
+                        type="char_location",
+                        cited_text="claim from the site",
+                        document_index=2,
+                        document_title="Site page",
+                        start_char_index=45,
+                        end_char_index=64,
+                    ),
+                ],
+            ),
+        ],
+        stop_reason="end_turn",
+        stop_sequence=None,
+        usage=Usage(input_tokens=1, output_tokens=1),
+    )
+
+    turn = provider._as_turn(completion, turns=prior_turns)
+    citations = [c for c in turn.contents if isinstance(c, ContentCitation)]
+
+    assert citations[0].source is not None
+    assert citations[0].source.url == "https://docs.example/handbook.pdf"
+    # A text document has no URL to attribute.
+    assert citations[1].source is None
+    assert citations[2].source is not None
+    assert citations[2].source.url == "https://site.example"
+
+
+def test_anthropic_document_sources_does_not_serialize_tool_results():
+    # Resolving citations walks every prior tool result, but only one sent
+    # as-is can hold document blocks. Serializing other results (e.g. a
+    # DataFrame's `.to_json()`) would be wasted work on every citation.
+    class CountingValue:
+        to_json_calls = 0
+
+        def to_json(self) -> str:
+            self.to_json_calls += 1
+            return "[]"
+
+    request = ContentToolRequest(id="call-1", name="lookup", arguments={})
+    turns = [
+        UserTurn("hi"),
+        AssistantTurn([request], finish_reason="tool_use"),
+        UserTurn([ContentToolResult(value=CountingValue(), request=request)]),
+    ]
+
+    assert anthropic_document_sources(turns, []) == []
+    assert turns[2].contents[0].value.to_json_calls == 0
+
+
+def web_fetch_result(url: str, title: str) -> WebFetchToolResultBlock:
+    return WebFetchToolResultBlock(
+        type="web_fetch_tool_result",
+        tool_use_id=f"fetch-{url}",
+        content=WebFetchBlock(
+            type="web_fetch_result",
+            url=url,
+            content=DocumentBlock(
+                type="document",
+                title=title,
+                source={
+                    "type": "text",
+                    "media_type": "text/plain",
+                    "data": "",
+                },
+            ),
+        ),
+    )
 
 
 def test_anthropic_concurrent_streams_dont_share_state():
@@ -551,7 +1140,13 @@ def test_anthropic_image_tool(test_images_dir):
 
 
 def test_anthropic_custom_http_client():
-    ChatAnthropic(kwargs={"http_client": httpx.AsyncClient()})
+    ChatAnthropic(kwargs={"http_client": httpx2.AsyncClient()})
+
+
+def test_anthropic_legacy_httpx_client_rejected():
+    # anthropic>=1.0 only accepts httpx2 clients
+    with pytest.raises(TypeError, match="httpx2"):
+        ChatAnthropic(kwargs={"http_client": httpx.AsyncClient()})
 
 
 @pytest.mark.vcr
@@ -559,13 +1154,18 @@ def test_anthropic_list_models():
     assert_list_models(chat_func)
 
 
-def test_anthropic_removes_empty_assistant_turns():
-    """Test that empty assistant turns are dropped to avoid API errors."""
+def test_anthropic_empty_assistant_turn_placeholder():
+    """Empty assistant turns get a placeholder instead of being dropped (#416).
+
+    Dropping the turn could produce two consecutive user messages, violating
+    the API's user/assistant alternation requirement.
+    """
     chat = chat_func()
     chat.set_turns(
         [
             UserTurn("Don't say anything"),
             AssistantTurn([]),
+            UserTurn("What did I just say?"),
         ]
     )
 
@@ -573,10 +1173,11 @@ def test_anthropic_removes_empty_assistant_turns():
     provider = cast(AnthropicProvider, chat.provider)
     turns_json = provider._as_message_params(chat.get_turns())
 
-    # Should only have the user turn, not the empty assistant turn
-    assert len(turns_json) == 1
-    assert turns_json[0]["role"] == "user"
-    assert turns_json[0]["content"][0]["text"] == "Don't say anything"  # type: ignore
+    # The empty assistant turn is kept (with placeholder content), so
+    # user/assistant roles still alternate as the API requires
+    assert [m["role"] for m in turns_json] == ["user", "assistant", "user"]
+    assert turns_json[1]["content"] == [{"type": "text", "text": "[empty string]"}]
+    assert turns_json[2]["content"][0]["text"] == "What did I just say?"  # type: ignore
 
 
 @pytest.mark.vcr
@@ -668,7 +1269,9 @@ def test_anthropic_adaptive_effort_merges_with_structured_output():
 
 @pytest.mark.vcr
 def test_anthropic_token_count_complete_exceeds_new():
-    chat = ChatAnthropic(system_prompt="You are a terse assistant.")
+    chat = ChatAnthropic(
+        model="claude-sonnet-4-6", system_prompt="You are a terse assistant."
+    )
     chat.set_turns(
         [
             UserTurn("an earlier question with some length to it"),
@@ -688,7 +1291,7 @@ def truncated_structured_message() -> "Message":
         id="msg_1",
         type="message",
         role="assistant",
-        model="claude-haiku-4-5-20251001",
+        model="claude-haiku-5-5",
         stop_reason="max_tokens",
         stop_sequence=None,
         content=[TextBlock(type="text", text='{"comments": [{"body": "trunc')],
@@ -712,3 +1315,102 @@ def test_anthropic_truncated_plain_text_still_returns_a_turn():
 
     assert turn.text == '{"comments": [{"body": "trunc'
     assert turn.finish_reason == "max_tokens"
+
+
+def fallback_message(
+    *, requested_model: str = "claude-fable-5", served_model: str = "claude-opus-4-8"
+) -> "Message":
+    """A response where a server-side refusal fallback swapped the serving model.
+
+    https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
+    """
+    return Message.construct(
+        id="msg_1",
+        type="message",
+        role="assistant",
+        model=requested_model,
+        stop_reason="end_turn",
+        stop_sequence=None,
+        content=[
+            TextBlock.construct(
+                type="fallback",
+                from_={"model": requested_model},
+                to={"model": served_model},
+            ),
+            TextBlock(type="text", text="ok"),
+        ],
+        usage=Usage(input_tokens=1000, output_tokens=50),
+    )
+
+
+def test_anthropic_fallback_block_excluded_from_contents():
+    provider = cast(AnthropicProvider, chat_func().provider)
+
+    turn = provider._as_turn(fallback_message(), has_data_model=False)
+
+    assert turn.text == "ok"
+    assert len(turn.contents) == 1
+
+
+def test_serving_model_prefers_last_fallback_blocks_to_model():
+    assert serving_model(fallback_message()) == "claude-opus-4-8"
+
+    no_fallback = Message.construct(
+        id="msg_1",
+        type="message",
+        role="assistant",
+        model="claude-fable-5",
+        stop_reason="end_turn",
+        stop_sequence=None,
+        content=[TextBlock(type="text", text="hi")],
+        usage=Usage(input_tokens=10, output_tokens=5),
+    )
+    assert serving_model(no_fallback) == "claude-fable-5"
+
+
+def test_anthropic_value_cost_prices_fallback_at_serving_models_rate():
+    provider = AnthropicProvider(model="claude-fable-5")
+
+    completion = fallback_message()
+    tokens = provider.value_tokens(completion)
+    cost = provider.value_cost(completion, tokens)
+
+    # opus-4-8 rates ($5/$25 per 1M), not fable-5's ($10/$50).
+    assert cost == pytest.approx((1000 * 5 + 50 * 25) / 1e6)
+
+
+def test_anthropic_message_params_convert_unsigned_thinking_blocks():
+    from chatlas._content import ContentText, ContentThinking
+
+    provider = AnthropicProvider(model="claude-sonnet-4-5", api_key="dummy")
+
+    turns = [
+        UserTurn("hi"),
+        AssistantTurn([ContentThinking(thinking="hmm"), ContentText(text="hello")]),
+        UserTurn("again"),
+    ]
+    messages = provider._as_message_params(turns)
+    assert messages[1]["content"] == [
+        {"text": "<thinking>\nhmm\n</thinking>\n", "type": "text"},
+        {"text": "hello", "type": "text"},
+    ]
+
+    turns[1] = AssistantTurn(
+        [
+            ContentThinking(thinking="hmm", extra={"signature": "sig"}),
+            ContentText(text="hello"),
+        ]
+    )
+    messages = provider._as_message_params(turns)
+    assert messages[1]["content"][0] == {
+        "type": "thinking",
+        "thinking": "hmm",
+        "signature": "sig",
+    }
+
+    turns[1] = AssistantTurn([ContentThinking(thinking="hmm")])
+    messages = provider._as_message_params(turns)
+    assert len(messages) == 3
+    assert messages[1]["content"] == [
+        {"text": "<thinking>\nhmm\n</thinking>\n", "type": "text"}
+    ]

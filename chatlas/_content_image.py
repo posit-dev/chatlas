@@ -40,6 +40,7 @@ def content_image_url(
         regular URL.
     detail
         The detail setting for this image. Can be `"auto"`, `"low"`, or `"high"`.
+        Only forwarded by OpenAI providers; ignored by others.
 
     Returns
     -------
@@ -70,7 +71,9 @@ def content_image_url(
         content_type, base64_data = parse_data_url(url)
         if not is_image_content_type(content_type):
             raise ValueError(f"Unsupported image content type: {content_type}")
-        return ContentImageInline(image_content_type=content_type, data=base64_data)
+        return ContentImageInline(
+            image_content_type=content_type, data=base64_data, detail=detail
+        )
     else:
         return ContentImageRemote(url=url, detail=detail)
 
@@ -156,7 +159,7 @@ def content_image_file(
                 "Install it with `pip install pillow-heif`, or pass "
                 "`resize='none'` to send the original bytes without resizing."
             )
-        pillow_heif.register_heif_opener()
+        pillow_heif.register_heif_opener()  # pyright: ignore[reportPrivateImportUsage]
 
     if resize == "none":
         with open(path, "rb") as image_file:
@@ -171,6 +174,7 @@ def content_image_file(
             )
 
         img = Image.open(path)
+        img_format = img.format
 
         if isinstance(resize, MISSING_TYPE):
             warnings.warn(
@@ -207,7 +211,7 @@ def content_image_file(
                 raise ValueError(f"Invalid resize value: {resize}")
 
         buffer = io.BytesIO()
-        img.save(buffer, format=img.format)
+        img.save(buffer, format=img_format)
         base64_data = base64.b64encode(buffer.getvalue()).decode("utf-8")
 
     return ContentImageInline(image_content_type=content_type, data=base64_data)

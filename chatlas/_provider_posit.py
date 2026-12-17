@@ -9,8 +9,9 @@ import webbrowser
 from pathlib import Path
 from typing import Any, Callable, Literal, Optional
 
-import httpx
+import httpx2
 import requests
+from openai import AsyncOpenAI, OpenAI, OpenAIError
 from platformdirs import user_cache_dir
 
 from ._chat import Chat
@@ -180,7 +181,7 @@ def _posit_error_message(
     return None
 
 
-class PositAuth(httpx.Auth):
+class PositHttpx2Auth(httpx2.Auth):
     """
     Turns a bearer-token callable into `Authorization: Bearer` headers on
     every request, overriding any `x-api-key` header a client set by default.
@@ -189,23 +190,23 @@ class PositAuth(httpx.Auth):
     def __init__(self, credentials: Callable[[], str]):
         self._credentials = credentials
 
-    def _apply(self, request: httpx.Request, token: str) -> None:
+    def _apply(self, request: httpx2.Request, token: str) -> None:
         request.headers.pop("x-api-key", None)
         request.headers["Authorization"] = f"Bearer {token}"
 
-    def sync_auth_flow(self, request: httpx.Request):
+    def sync_auth_flow(self, request: httpx2.Request):
         token = self._credentials()
         self._apply(request, token)
         yield request
 
-    async def async_auth_flow(self, request: httpx.Request):
+    async def async_auth_flow(self, request: httpx2.Request):
         token = await asyncio.to_thread(self._credentials)
         self._apply(request, token)
         yield request
 
 
-def _make_posit_error_hook(error_cls: type[Exception]):
-    def hook(response: httpx.Response) -> None:
+def make_posit_error_hook(error_cls: type[Exception]):
+    def hook(response: httpx2.Response) -> None:
         if response.status_code < 400:
             return
         response.read()
@@ -216,8 +217,8 @@ def _make_posit_error_hook(error_cls: type[Exception]):
     return hook
 
 
-def _make_posit_error_hook_async(error_cls: type[Exception]):
-    async def hook(response: httpx.Response) -> None:
+def make_posit_error_hook_async(error_cls: type[Exception]):
+    async def hook(response: httpx2.Response) -> None:
         if response.status_code < 400:
             return
         await response.aread()
@@ -283,7 +284,7 @@ class PositAnthropicProvider(AnthropicProvider):
         self._gateway_base_url = base_url.rstrip("/")
         self._credentials = credentials
 
-        auth = PositAuth(credentials)
+        auth = PositHttpx2Auth(credentials)
         # The anthropic SDK appends "/v1/messages" to base_url itself, so
         # this must not also include "/v1" (unlike the OpenAI flavor below,
         # whose SDK already includes "/v1" in its default base_url).
@@ -292,20 +293,32 @@ class PositAnthropicProvider(AnthropicProvider):
         self._client = Anthropic(
             api_key="not-used",
             base_url=flavor_base_url,
-            http_client=httpx.Client(
+            http_client=httpx2.Client(
                 auth=auth,
-                event_hooks={"response": [_make_posit_error_hook(AnthropicError)]},
+                event_hooks={"response": [make_posit_error_hook(AnthropicError)]},
             ),
         )
         self._async_client = AsyncAnthropic(
             api_key="not-used",
             base_url=flavor_base_url,
-            http_client=httpx.AsyncClient(
+            http_client=httpx2.AsyncClient(
                 auth=auth,
                 event_hooks={
-                    "response": [_make_posit_error_hook_async(AnthropicError)]
+                    "response": [make_posit_error_hook_async(AnthropicError)]
                 },
             ),
+        )
+
+    def set_model(self, value: str) -> "PositAnthropicProvider | PositOpenAIProvider":
+        if value.startswith("claude"):
+            self._model = value
+            return self
+        return PositOpenAIProvider(
+            base_url=self._gateway_base_url,
+            model=value,
+            credentials=self._credentials,
+            cache=self._cache,
+            name=self.name,
         )
 
     def list_models(self) -> list[ModelInfo]:
@@ -319,34 +332,60 @@ class PositOpenAIProvider(OpenAICompletionsProvider):
         base_url: str,
         model: str,
         credentials: Callable[[], str],
+        cache: Literal["5m", "1h", "none"] = "5m",
         name: str = "Posit",
     ):
-        super().__init__(model=model, api_key="not-used", name=name)
-
-        from openai import AsyncOpenAI, OpenAI, OpenAIError
+        # The gateway serves models from several providers behind an
+        # OpenAI-compatible API; only OpenAI's own models can be counted on
+        # to enforce strict mode for structured outputs. (The gateway catalog
+        # doesn't guarantee the `openai/` naming yet, hence a heuristic.)
+        super().__init__(
+            model=model,
+            api_key="not-used",
+            name=name,
+            strict=model.startswith("openai/"),
+        )
 
         self._gateway_base_url = base_url.rstrip("/")
         self._credentials = credentials
+        # Inert on this flavor (caching is Claude-only); stored so the
+        # setting survives a round trip through `set_model()`.
+        self._cache: Literal["5m", "1h", "none"] = cache
 
-        auth = PositAuth(credentials)
+        auth = PositHttpx2Auth(credentials)
         flavor_base_url = f"{self._gateway_base_url}/openai/v1"
 
         self._client = OpenAI(
             api_key="not-used",
             base_url=flavor_base_url,
-            http_client=httpx.Client(
+            http_client=httpx2.Client(
                 auth=auth,
-                event_hooks={"response": [_make_posit_error_hook(OpenAIError)]},
+                event_hooks={"response": [make_posit_error_hook(OpenAIError)]},
             ),
         )
         self._async_client = AsyncOpenAI(
             api_key="not-used",
             base_url=flavor_base_url,
-            http_client=httpx.AsyncClient(
+            http_client=httpx2.AsyncClient(
                 auth=auth,
-                event_hooks={"response": [_make_posit_error_hook_async(OpenAIError)]},
+                event_hooks={
+                    "response": [make_posit_error_hook_async(OpenAIError)]
+                },
             ),
         )
+
+    def set_model(self, value: str) -> "PositAnthropicProvider | PositOpenAIProvider":
+        if value.startswith("claude"):
+            return PositAnthropicProvider(
+                base_url=self._gateway_base_url,
+                model=value,
+                credentials=self._credentials,
+                cache=self._cache,
+                name=self.name,
+            )
+        self._model = value
+        self._strict = value.startswith("openai/")
+        return self
 
     def list_models(self) -> list[ModelInfo]:
         return list_models_posit(self._gateway_base_url, self._credentials)
@@ -427,7 +466,7 @@ def ChatPosit(
         selected.
     """
     if model is None:
-        model = log_model_default("claude-sonnet-4-6")
+        model = log_model_default("claude-sonnet-5")
 
     token_provider = credentials or PositCredentials().get_token
 
@@ -444,6 +483,7 @@ def ChatPosit(
             base_url=base_url,
             model=model,
             credentials=token_provider,
+            cache=cache,
         )
 
     return Chat(provider=provider, system_prompt=system_prompt)

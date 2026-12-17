@@ -6,16 +6,22 @@
 from typing import Iterable, Literal, Mapping, Optional, Sequence, TypedDict, Union
 
 import anthropic
+import anthropic.types.assistant_message_param
+import anthropic.types.browser_toolset_20260801_param
 import anthropic.types.cache_control_ephemeral_param
 import anthropic.types.code_execution_tool_20250522_param
 import anthropic.types.code_execution_tool_20250825_param
 import anthropic.types.code_execution_tool_20260120_param
 import anthropic.types.code_execution_tool_20260521_param
+import anthropic.types.computer_toolset_20260801_param
+import anthropic.types.container_params
+import anthropic.types.diagnostics_param
 import anthropic.types.memory_tool_20250818_param
-import anthropic.types.message_param
 import anthropic.types.output_config_param
+import anthropic.types.system_message_param
 import anthropic.types.text_block_param
 import anthropic.types.thinking_config_adaptive_param
+import anthropic.types.thinking_config_between_tools_param
 import anthropic.types.thinking_config_disabled_param
 import anthropic.types.thinking_config_enabled_param
 import anthropic.types.tool_bash_20250124_param
@@ -29,6 +35,8 @@ import anthropic.types.tool_search_tool_regex_20251119_param
 import anthropic.types.tool_text_editor_20250124_param
 import anthropic.types.tool_text_editor_20250429_param
 import anthropic.types.tool_text_editor_20250728_param
+import anthropic.types.user_message_param
+import anthropic.types.wait_tool_20261101_param
 import anthropic.types.web_fetch_tool_20250910_param
 import anthropic.types.web_fetch_tool_20260209_param
 import anthropic.types.web_fetch_tool_20260309_param
@@ -40,26 +48,34 @@ import anthropic.types.web_search_tool_20260318_param
 
 class SubmitInputArgs(TypedDict, total=False):
     max_tokens: int
-    messages: Iterable[anthropic.types.message_param.MessageParam]
+    messages: Iterable[
+        Union[
+            anthropic.types.user_message_param.UserMessageParam,
+            anthropic.types.assistant_message_param.AssistantMessageParam,
+            anthropic.types.system_message_param.SystemMessageParam,
+        ]
+    ]
     model: Union[
         Literal[
+            "claude-fable-5-2",
+            "claude-mythos-5-2",
+            "claude-haiku-5-5",
+            "claude-sonnet-5-5",
+            "claude-fable-5-1",
+            "claude-opus-5-5",
+            "claude-mythos-5-1",
             "claude-sonnet-5",
             "claude-fable-5",
             "claude-mythos-5",
             "claude-opus-5",
             "claude-opus-4-8",
             "claude-opus-4-7",
-            "claude-mythos-preview",
             "claude-opus-4-6",
             "claude-sonnet-4-6",
             "claude-haiku-4-5",
             "claude-haiku-4-5-20251001",
             "claude-opus-4-5",
             "claude-opus-4-5-20251101",
-            "claude-sonnet-4-5",
-            "claude-sonnet-4-5-20250929",
-            "claude-opus-4-1",
-            "claude-opus-4-1-20250805",
         ],
         str,
     ]
@@ -68,21 +84,27 @@ class SubmitInputArgs(TypedDict, total=False):
         None,
         anthropic.Omit,
     ]
-    container: Union[str, None, anthropic.Omit]
+    container: Union[
+        anthropic.types.container_params.ContainerParams, str, None, anthropic.Omit
+    ]
+    diagnostics: Union[
+        anthropic.types.diagnostics_param.DiagnosticsParam, None, anthropic.Omit
+    ]
     inference_geo: Union[str, None, anthropic.Omit]
     output_config: (
         anthropic.types.output_config_param.OutputConfigParam | anthropic.Omit
     )
     service_tier: Union[Literal["auto", "standard_only"], anthropic.Omit]
+    speed: Union[Literal["standard", "fast"], None, anthropic.Omit]
     stop_sequences: Union[Sequence[str], anthropic.Omit]
     stream: Union[Literal[False], Literal[True], anthropic.Omit]
     system: Union[
         str, Iterable[anthropic.types.text_block_param.TextBlockParam], anthropic.Omit
     ]
-    temperature: float | anthropic.Omit
     thinking: Union[
         anthropic.types.thinking_config_enabled_param.ThinkingConfigEnabledParam,
         anthropic.types.thinking_config_disabled_param.ThinkingConfigDisabledParam,
+        anthropic.types.thinking_config_between_tools_param.ThinkingConfigBetweenToolsParam,
         anthropic.types.thinking_config_adaptive_param.ThinkingConfigAdaptiveParam,
         anthropic.Omit,
     ]
@@ -102,7 +124,9 @@ class SubmitInputArgs(TypedDict, total=False):
                 anthropic.types.code_execution_tool_20250825_param.CodeExecutionTool20250825Param,
                 anthropic.types.code_execution_tool_20260120_param.CodeExecutionTool20260120Param,
                 anthropic.types.code_execution_tool_20260521_param.CodeExecutionTool20260521Param,
+                anthropic.types.browser_toolset_20260801_param.BrowserToolset20260801Param,
                 anthropic.types.memory_tool_20250818_param.MemoryTool20250818Param,
+                anthropic.types.computer_toolset_20260801_param.ComputerToolset20260801Param,
                 anthropic.types.tool_text_editor_20250124_param.ToolTextEditor20250124Param,
                 anthropic.types.tool_text_editor_20250429_param.ToolTextEditor20250429Param,
                 anthropic.types.tool_text_editor_20250728_param.ToolTextEditor20250728Param,
@@ -115,13 +139,13 @@ class SubmitInputArgs(TypedDict, total=False):
                 anthropic.types.web_fetch_tool_20260318_param.WebFetchTool20260318Param,
                 anthropic.types.tool_search_tool_bm25_20251119_param.ToolSearchToolBm25_20251119Param,
                 anthropic.types.tool_search_tool_regex_20251119_param.ToolSearchToolRegex20251119Param,
+                anthropic.types.wait_tool_20261101_param.WaitTool20261101Param,
             ]
         ],
         anthropic.Omit,
     ]
-    top_k: int | anthropic.Omit
-    top_p: float | anthropic.Omit
     user_profile_id: str | anthropic.Omit
+    workspace_id: str | anthropic.Omit
     extra_headers: Optional[Mapping[str, Union[str, anthropic.Omit]]]
     extra_query: Optional[Mapping[str, object]]
     extra_body: object | None

@@ -19,6 +19,17 @@ def test_can_create_inline_image_from_data_url():
     assert isinstance(obj, ContentImageInline)
     assert obj.image_content_type == "image/png"
     assert obj.data == "abcd"
+    assert obj.detail == "auto"
+
+
+def test_data_url_preserves_detail():
+    obj = content_image_url("data:image/png;base64,abcd", detail="high")
+    assert isinstance(obj, ContentImageInline)
+    assert obj.detail == "high"
+
+    obj = content_image_url("data:image/png;base64,abcd", detail="low")
+    assert isinstance(obj, ContentImageInline)
+    assert obj.detail == "low"
 
 
 def test_errors_with_invalid_data_urls():
@@ -76,6 +87,19 @@ def test_image_resizing(tmp_path):
     assert content_image_file(str(img_path), resize="none") is not None
     assert content_image_file(str(img_path), resize="100x100") is not None
     assert content_image_file(str(img_path), resize="100x100>!") is not None
+
+
+def test_resize_can_ignore_aspect_ratio(tmp_path):
+    # Bigger than the box, so `!` actually resizes (the 60x30 image above is
+    # small enough that `>` skips the resize entirely).
+    path = tmp_path / "test.png"
+    Image.new("RGB", (600, 300), color="red").save(path)
+
+    obj = content_image_file(str(path), resize="200x200!")
+
+    img = Image.open(io.BytesIO(base64.b64decode(obj.data)))
+    assert img.size == (200, 200)
+    assert img.format == "PNG"
 
 
 def test_useful_errors_if_no_display():

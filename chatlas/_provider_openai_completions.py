@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import warnings
 from typing import TYPE_CHECKING, Any, Literal, Optional, cast
+from urllib.parse import urlparse
 
 import orjson
 from openai.types.chat import (
@@ -14,9 +15,11 @@ from openai.types.chat import (
     ChatCompletionToolMessageParam,
     ChatCompletionUserMessageParam,
 )
+from openai.types.chat.chat_completion_content_part_image_param import ImageURL
 from pydantic import BaseModel
 
 from ._chat import Chat
+from ._connect import connect_viewer_headers
 from ._content import (
     Content,
     ContentAudio,
@@ -37,7 +40,11 @@ from ._content_file import ensure_bytes
 from ._logging import log_model_default
 from ._merge import merge_dicts
 from ._provider import StandardModelParamNames, StandardModelParams
-from ._provider_openai_generic import BatchResult, OpenAIAbstractProvider
+from ._provider_openai_generic import (
+    BatchResult,
+    OpenAIAbstractProvider,
+    resolve_openai_base_url,
+)
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
 from ._turn import (
     AssistantTurn,
@@ -58,6 +65,7 @@ if TYPE_CHECKING:
         ChatCompletionContentPartParam,
     )
     from openai.types.chat_model import ChatModel
+    from openai.types.shared_params.response_format_json_schema import JSONSchema
 
     from .types.openai import ChatClientArgs, SubmitInputArgs
 
@@ -68,12 +76,13 @@ ChatCompletionDict = dict[str, Any]
 
 def ChatOpenAICompletions(
     *,
-    base_url: str = "https://api.openai.com/v1",
+    base_url: Optional[str] = None,
     system_prompt: Optional[str] = None,
     model: "Optional[ChatModel | str]" = None,
     api_key: Optional[str] = None,
     seed: int | None | MISSING_TYPE = MISSING,
     preserve_thinking: bool = False,
+    strict: Optional[bool] = None,
     kwargs: Optional["ChatClientArgs"] = None,
 ) -> Chat["SubmitInputArgs", ChatCompletion]:
     """
@@ -90,7 +99,8 @@ def ChatOpenAICompletions(
     Parameters
     ----------
     base_url
-        The base URL to the endpoint; the default uses OpenAI. Set this to
+        The base URL to the endpoint; the default is the `OPENAI_BASE_URL`
+        environment variable if set, and OpenAI's API otherwise. Set this to
         your server's URL for third-party backends (e.g.,
         ``"http://localhost:8000/v1"`` for a local vLLM server).
     system_prompt
@@ -109,12 +119,24 @@ def ChatOpenAICompletions(
         reasoning content is still captured in the turn but dropped from
         subsequent requests. Set to True if your provider requires or benefits
         from seeing prior reasoning in multi-turn conversations.
+    strict
+        Whether to use OpenAI's strict mode for structured outputs
+        (`response_format`). Strict mode guarantees the response adheres to
+        the supplied JSON schema, but it's an OpenAI implementation detail
+        that many OpenAI-compatible backends don't support. If `None` (the
+        default), strict mode is enabled when `base_url` points at OpenAI's
+        API and disabled otherwise.
     """
     if isinstance(seed, MISSING_TYPE):
         seed = 1014 if is_testing() else None
 
+    base_url, _ = resolve_openai_base_url(base_url, kwargs)
+
     if model is None:
-        model = log_model_default("gpt-5.4")
+        model = log_model_default("gpt-5.6-terra")
+
+    if strict is None:
+        strict = urlparse(base_url).hostname == "api.openai.com"
 
     return Chat(
         provider=OpenAICompletionsProvider(
@@ -123,6 +145,7 @@ def ChatOpenAICompletions(
             base_url=base_url,
             seed=seed,
             preserve_thinking=preserve_thinking,
+            strict=strict,
             kwargs=kwargs,
         ),
         system_prompt=system_prompt,
@@ -195,6 +218,12 @@ class OpenAICompletionsProvider(
         "SubmitInputArgs",
     ]
 ):
+    # The Chat Completions API has no server-side tools, so `supported_builtin_tools`
+    # stays empty here and for the OpenAI-compatible providers that subclass this.
+    unsupported_builtin_tool_hint = (
+        "The Chat Completions API has no concept of provider-run tools."
+    )
+
     def __init__(
         self,
         *,
@@ -204,6 +233,7 @@ class OpenAICompletionsProvider(
         name: str = "OpenAI",
         seed: int | None = None,
         preserve_thinking: bool = False,
+        strict: bool = False,
         kwargs: Optional["ChatClientArgs"] = None,
     ):
         super().__init__(
@@ -215,6 +245,7 @@ class OpenAICompletionsProvider(
         )
         self._seed = seed
         self._preserve_thinking = preserve_thinking
+        self._strict = strict
 
     def chat_perform(
         self,
@@ -251,6 +282,7 @@ class OpenAICompletionsProvider(
         tool_schemas = []
         for tool in tools.values():
             if isinstance(tool, ToolBuiltIn):
+                self.check_builtin_tool_support(tool)
                 tool_schemas.append(tool.definition)
             else:
                 tool_schemas.append(tool.schema)
@@ -272,14 +304,22 @@ class OpenAICompletionsProvider(
             params = basemodel_to_param_schema(data_model)
             params = cast(dict, params)
             params["additionalProperties"] = False
-            kwargs_full["response_format"] = {
-                "type": "json_schema",
-                "json_schema": {
+            json_schema = cast(
+                "JSONSchema",
+                {
                     "name": "structured_data",
                     "description": params.get("description", ""),
                     "schema": params,
-                    "strict": True,
                 },
+            )
+            # Strict mode (constrained decoding) is an OpenAI implementation
+            # detail, not part of JSON Schema; only opt in for backends that
+            # actually enforce it.
+            if self._strict:
+                json_schema["strict"] = True
+            kwargs_full["response_format"] = {
+                "type": "json_schema",
+                "json_schema": json_schema,
             }
             # Apparently OpenAI gets confused if you include
             # both response_format and tools
@@ -289,9 +329,15 @@ class OpenAICompletionsProvider(
         if stream and "stream_options" not in kwargs_full:
             kwargs_full["stream_options"] = {"include_usage": True}
 
+        viewer_headers = connect_viewer_headers(str(self._client.base_url))
+        if viewer_headers:
+            headers = dict(kwargs_full.get("extra_headers") or {})
+            headers.update(viewer_headers)
+            kwargs_full["extra_headers"] = headers
+
         return kwargs_full
 
-    def stream_content(self, chunk, completion) -> list[Content]:
+    def stream_content(self, chunk, completion, turns=()) -> list[Content]:
         if not chunk.choices:
             return []
         delta = chunk.choices[0].delta
@@ -301,7 +347,7 @@ class OpenAICompletionsProvider(
         reasoning = getattr(delta, "reasoning", None) or getattr(
             delta, "reasoning_content", None
         )
-        if reasoning is not None:
+        if reasoning:
             return [ContentThinkingDelta(thinking=reasoning)]
 
         text = delta.content
@@ -315,13 +361,13 @@ class OpenAICompletionsProvider(
             return chunkd
         return merge_dicts(completion, chunkd)
 
-    def stream_turn(self, completion, has_data_model):
+    def stream_turn(self, completion, has_data_model, turns=()):
         delta = completion["choices"][0].pop("delta")
         completion["choices"][0]["message"] = delta
         completion = ChatCompletion.construct(**completion)
         return self._response_as_turn(completion, has_data_model)
 
-    def value_turn(self, completion, has_data_model):
+    def value_turn(self, completion, has_data_model, turns=()):
         return self._response_as_turn(completion, has_data_model)
 
     def value_tokens(self, completion):
@@ -431,14 +477,13 @@ class OpenAICompletionsProvider(
                         check_image_content_type_supported(
                             "The Chat Completions API", x.image_content_type
                         )
-                        contents.append(
-                            {
-                                "type": "image_url",
-                                "image_url": {
-                                    "url": f"data:{x.image_content_type};base64,{x.data}"
-                                },
-                            }
+                        image_url = ImageURL(
+                            url=f"data:{x.image_content_type};base64,{x.data}"
                         )
+                        # "auto" is the API default; omit it from the request
+                        if x.detail != "auto":
+                            image_url["detail"] = x.detail
+                        contents.append({"type": "image_url", "image_url": image_url})
                     elif isinstance(x, ContentAudio):
                         contents.append(
                             {
@@ -479,11 +524,13 @@ class OpenAICompletionsProvider(
                             f"Don't know how to handle content type {type(x)} for role='user'."
                         )
 
+                # Tool messages must directly follow the assistant message that
+                # requested them, so they go ahead of any other user content.
+                res.extend(tool_results)
                 if contents:
                     res.append(
                         ChatCompletionUserMessageParam(content=contents, role="user")
                     )
-                res.extend(tool_results)
 
             else:
                 raise ValueError(f"Unknown role: {turn.role}")
@@ -616,7 +663,7 @@ def load_tool_request_args(args: str, name: str) -> dict[str, Any]:
     except orjson.JSONDecodeError:
         raise ValueError(
             f"The model's completion included a tool request ({name}) "
-            "with invalid JSON for input arguments: '{args}'"
+            f"with invalid JSON for input arguments: '{args}'. "
             "This can happen if the model hallucinates parameters not defined by "
             "your function schema. Try revising your tool description and system "
             "prompt to be more specific about the expected input arguments to this function."

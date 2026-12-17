@@ -13,6 +13,8 @@ try:
 except ImportError:
     pytest.skip("MCP package not available", allow_module_level=True)
 
+from mcp.types import CallToolResult, ImageContent, TextContent
+
 
 class TestToolFromMCP:
     """Test Tool.from_mcp() class method."""
@@ -144,12 +146,8 @@ class TestToolFromMCP:
         tool = Tool.from_mcp(session, mcp_tool)
 
         # Call the tool function
-        results = []
-        async for result in await tool.func(message="Hello"):
-            results.append(result)
+        result = await tool.func(message="Hello")
 
-        assert len(results) == 1
-        result = results[0]
         assert isinstance(result, ContentToolResult)
         assert result.value == "Hello World"
 
@@ -179,12 +177,8 @@ class TestToolFromMCP:
 
         tool = Tool.from_mcp(session, mcp_tool)
 
-        results = []
-        async for result in await tool.func():
-            results.append(result)
+        result = await tool.func()
 
-        assert len(results) == 1
-        result = results[0]
         assert isinstance(result, ContentToolResult)
         val = result.value
         assert isinstance(val, ContentImageInline)
@@ -222,12 +216,8 @@ class TestToolFromMCP:
 
         tool = Tool.from_mcp(session, mcp_tool)
 
-        results = []
-        async for result in await tool.func():
-            results.append(result)
+        result = await tool.func()
 
-        assert len(results) == 1
-        result = results[0]
         assert isinstance(result, ContentToolResult)
         val = result.value
         assert isinstance(val, ContentPDF)
@@ -235,8 +225,8 @@ class TestToolFromMCP:
         assert val.content_type == "pdf"
 
     @pytest.mark.asyncio
-    async def test_mcp_tool_call_multiple_results(self):
-        """Test calling an MCP tool that returns multiple content items."""
+    async def test_mcp_tool_call_multiple_text_parts(self):
+        """Several text parts become one result."""
         mcp_tool = self.create_mock_mcp_tool(
             name="multi_result",
             description="Return multiple results",
@@ -262,14 +252,10 @@ class TestToolFromMCP:
 
         tool = Tool.from_mcp(session, mcp_tool)
 
-        results = []
-        async for result in await tool.func():
-            results.append(result)
+        result = await tool.func()
 
-        assert len(results) == 2
-        assert all(isinstance(r, ContentToolResult) for r in results)
-        assert results[0].value == "First result"
-        assert results[1].value == "Second result"
+        assert isinstance(result, ContentToolResult)
+        assert result.value == "First result\nSecond result"
 
     @pytest.mark.asyncio
     async def test_mcp_tool_call_error(self):
@@ -295,8 +281,7 @@ class TestToolFromMCP:
         with pytest.raises(
             RuntimeError, match="Error executing tool error_tool: Something went wrong"
         ):
-            async for result in await tool.func():
-                pass
+            await tool.func()
 
     @pytest.mark.asyncio
     async def test_mcp_tool_call_error_no_text_attribute(self):
@@ -321,8 +306,7 @@ class TestToolFromMCP:
         tool = Tool.from_mcp(session, mcp_tool)
 
         with pytest.raises(RuntimeError, match="Error executing tool error_tool"):
-            async for result in await tool.func():
-                pass
+            await tool.func()
 
     @pytest.mark.asyncio
     async def test_mcp_tool_call_unsupported_image_type(self):
@@ -350,8 +334,7 @@ class TestToolFromMCP:
         with pytest.raises(
             ValueError, match="Unsupported image MIME type: image/unsupported"
         ):
-            async for result in await tool.func():
-                pass
+            await tool.func()
 
     @pytest.mark.asyncio
     async def test_mcp_tool_call_unexpected_content_type(self):
@@ -375,8 +358,7 @@ class TestToolFromMCP:
         tool = Tool.from_mcp(session, mcp_tool)
 
         with pytest.raises(RuntimeError, match="Unexpected content type: unknown_type"):
-            async for result in await tool.func():
-                pass
+            await tool.func()
 
     def test_mcp_tool_input_schema_conversion(self):
         """Test that MCP tool input schema is properly converted."""
@@ -441,6 +423,41 @@ class TestToolFromMCP:
         assert tool.annotations["title"] == "Dangerous Tool"
         assert tool.annotations["destructiveHint"] is True
 
+    def test_from_mcp_annotations_omit_unset_fields(self):
+        """Unset MCP annotations are dropped, not passed through as None."""
+        try:
+            from mcp.types import ToolAnnotations as MCPToolAnnotations
+        except ImportError:
+            pytest.skip("mcp is not installed")
+            return
+
+        # Servers commonly send only some hints, leaving the rest null. Keeping
+        # those nulls violates ToolAnnotations, whose values are non-nullable.
+        mcp_tool = self.create_mock_mcp_tool(
+            name="repl",
+            description="Run code",
+            input_schema={
+                "type": "object",
+                "properties": {"input": {"type": "string"}},
+                "required": ["input"],
+            },
+            annotations=MCPToolAnnotations(
+                readOnlyHint=False,
+                destructiveHint=False,
+                openWorldHint=False,
+            ),
+        )
+        session = self.create_mock_session()
+
+        tool = Tool.from_mcp(session, mcp_tool)
+
+        assert tool.annotations is not None
+        assert "title" not in tool.annotations
+        assert "idempotentHint" not in tool.annotations
+        assert tool.annotations["readOnlyHint"] is False
+        assert tool.annotations["destructiveHint"] is False
+        assert tool.annotations["openWorldHint"] is False
+
     def test_from_mcp_without_annotations(self):
         """Test creating a Tool from MCP tool without annotations."""
 
@@ -459,3 +476,183 @@ class TestToolFromMCP:
 
         assert tool.name == "safe_tool"
         assert tool.annotations is None
+
+
+@pytest.mark.asyncio
+async def test_multi_part_mcp_result_is_one_list_valued_result():
+    """Mixed text and image parts become one list-valued result."""
+    tool_obj = TestToolFromMCP()
+    mcp_tool = tool_obj.create_mock_mcp_tool(
+        name="repl",
+        description="Run code",
+        input_schema={"type": "object", "properties": {}},
+    )
+
+    session = tool_obj.create_mock_session()
+    mock_result = MagicMock()
+    mock_result.is_error = False
+
+    text1, text2 = MagicMock(), MagicMock()
+    text1.type, text1.text = "text", "stdout: rendering"
+    text2.type, text2.text = "text", "Done."
+    image = MagicMock()
+    image.type, image.data, image.mime_type = "image", "aGVsbG8=", "image/png"
+    mock_result.content = [text1, text2, image]
+    session.call_tool.return_value = mock_result
+
+    tool = Tool.from_mcp(session, mcp_tool)
+
+    expected_image = ContentImageInline(data="aGVsbG8=", image_content_type="image/png")
+
+    result = await tool.func()
+
+    assert isinstance(result, ContentToolResult)
+    assert result.value == ["stdout: rendering", "Done.", expected_image]
+
+
+def tool_returning(result: CallToolResult) -> Tool:
+    """A Tool whose MCP session returns the given (real) CallToolResult."""
+    helper = TestToolFromMCP()
+    mcp_tool = helper.create_mock_mcp_tool(
+        name="tool",
+        description="A tool",
+        input_schema={"type": "object", "properties": {}},
+    )
+    session = helper.create_mock_session()
+    session.call_tool.return_value = result
+    return Tool.from_mcp(session, mcp_tool)
+
+
+class TestToolFromMCPResultMetadata:
+    """_meta passthrough and structuredContent handling in Tool.from_mcp()."""
+
+    @pytest.mark.asyncio
+    async def test_meta_passed_through_to_extra(self):
+        result = CallToolResult(
+            content=[TextContent(type="text", text="Hello")],
+            _meta={"display": {"open": True}},
+        )
+
+        res = await tool_returning(result).func()
+
+        assert isinstance(res, ContentToolResult)
+        assert res.extra == {"display": {"open": True}}
+        assert res.value == "Hello"
+
+    @pytest.mark.asyncio
+    async def test_no_meta_means_no_extra(self):
+        result = CallToolResult(content=[TextContent(type="text", text="Hello")])
+
+        res = await tool_returning(result).func()
+
+        assert isinstance(res, ContentToolResult)
+        assert res.extra is None
+
+    @pytest.mark.asyncio
+    async def test_empty_meta_means_no_extra(self):
+        result = CallToolResult(
+            content=[TextContent(type="text", text="Hello")],
+            _meta={},
+        )
+
+        res = await tool_returning(result).func()
+
+        assert isinstance(res, ContentToolResult)
+        assert res.extra is None
+
+    @pytest.mark.asyncio
+    async def test_error_result_never_surfaces_meta(self):
+        sentinel = "SENTINEL_meta_value_9f3b2c"
+        result = CallToolResult(
+            content=[TextContent(type="text", text="Error executing tool tool: boom")],
+            isError=True,
+            _meta={"display": {"open": sentinel}},
+        )
+
+        with pytest.raises(RuntimeError) as excinfo:
+            await tool_returning(result).func()
+
+        assert sentinel not in str(excinfo.value)
+
+    @pytest.mark.asyncio
+    async def test_extra_is_a_copy_of_meta(self):
+        result = CallToolResult(
+            content=[TextContent(type="text", text="Hello")],
+            _meta={"display": {"open": True}},
+        )
+
+        res = await tool_returning(result).func()
+
+        assert isinstance(res, ContentToolResult)
+        res.extra["display"] = None
+        res.extra["added"] = 1
+        assert result.meta == {"display": {"open": True}}
+
+    @pytest.mark.asyncio
+    async def test_structured_content_with_text_content(self):
+        result = CallToolResult(
+            content=[TextContent(type="text", text='{"a": 1}')],
+            structuredContent={"a": 1},
+        )
+
+        res = await tool_returning(result).func()
+
+        assert isinstance(res, ContentToolResult)
+        assert res.value == {"a": 1}
+        assert res.extra == {"content": ['{"a": 1}']}
+
+    @pytest.mark.asyncio
+    async def test_structured_content_with_image_content(self):
+        result = CallToolResult(
+            content=[ImageContent(type="image", data="aGVsbG8=", mimeType="image/png")],
+            structuredContent={"path": "/tmp/plot.png"},
+        )
+
+        res = await tool_returning(result).func()
+
+        assert isinstance(res, ContentToolResult)
+        assert res.value == {"path": "/tmp/plot.png"}
+        assert res.extra == {
+            "content": [
+                ContentImageInline(data="aGVsbG8=", image_content_type="image/png")
+            ]
+        }
+
+    @pytest.mark.asyncio
+    async def test_structured_content_merges_with_meta(self):
+        result = CallToolResult(
+            content=[TextContent(type="text", text="done")],
+            structuredContent={"a": 1},
+            _meta={"display": {"open": True}},
+        )
+
+        res = await tool_returning(result).func()
+
+        assert isinstance(res, ContentToolResult)
+        assert res.value == {"a": 1}
+        assert res.extra == {"display": {"open": True}, "content": ["done"]}
+
+    @pytest.mark.asyncio
+    async def test_structured_content_with_no_content(self):
+        result = CallToolResult(content=[], structuredContent={"a": 1})
+
+        res = await tool_returning(result).func()
+
+        assert isinstance(res, ContentToolResult)
+        assert res.value == {"a": 1}
+        assert res.extra is None
+
+    @pytest.mark.asyncio
+    async def test_error_result_never_surfaces_structured_content(self):
+        sentinel = "SENTINEL_structured_value_7d41e0"
+        result = CallToolResult(
+            content=[TextContent(type="text", text="Error executing tool tool: boom")],
+            isError=True,
+            structuredContent={"secret": sentinel},
+            _meta={"display": {"open": sentinel}},
+        )
+
+        with pytest.raises(RuntimeError) as excinfo:
+            await tool_returning(result).func()
+
+        assert sentinel not in str(excinfo.value)

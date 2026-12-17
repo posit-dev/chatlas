@@ -7,6 +7,8 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
   "requests",
+  "httpx",
+  "httpx2",
   "platformdirs",
   "pydantic>=2.0",
   "jinja2",
@@ -57,6 +59,7 @@ test = [
     # vcrpy's aiohttp stub breaks on aiohttp 3.14+ (it references the removed
     # `aiohttp.streams.AsyncStreamReaderMixin`). Cap until vcrpy supports it.
     "aiohttp<3.14",
+    "boto3-stubs[bedrock-runtime]",
 ]
 dev = [
     "ruff>=0.6.5",
@@ -73,14 +76,13 @@ dev = [
     "pandas",
     "polars",
     "openai",
-    "anthropic[bedrock]>=0.109.1",
-    "google-genai>=1.14.0",
+    "anthropic[bedrock]>=1.0.0",
+    "google-genai>=2.0.0",
     "numpy>1.24.4",
     "tiktoken",
     "databricks-sdk",
-    "snowflake-ml-python>=1.8.4",
-    # torch (a dependency of snowflake-ml-python) is not yet compatible with Python >3.11
-    "torch;python_version<='3.11'",
+    "snowflake-core>=1.5.0",
+    "snowflake-snowpark-python",
     "tenacity",
     "opentelemetry-sdk>=1.0",
 ]
@@ -102,26 +104,39 @@ mcp = [
     "mcp>=2.0.0;python_version>='3.10'"
 ]
 eval = [
-    "inspect-ai;python_version>='3.10'"
+    # inspect-ai 0.3.283 adapted its Anthropic provider to anthropic SDK 2.0 and
+    # made it the required minimum (UKGovernmentBEIS/inspect_ai#6003); it also
+    # dropped Python 3.10, so the eval extra is 3.11+ only (CI's 3.10 job
+    # installs with --no-extra eval).
+    "inspect-ai>=0.3.283;python_version>='3.11'",
+    # inspect-ai declares agent-client-protocol>=0.12.0 with no upper bound,
+    # but its acp agent imports acp.helpers, which agent-client-protocol 1.0
+    # removed (UKGovernmentBEIS/inspect_ai#6417). Cap until an inspect-ai
+    # release supports agent-client-protocol 1.x.
+    "agent-client-protocol>=0.12.0,<1;python_version>='3.11'",
 ]
 # Provider extras ----
-anthropic = ["anthropic>=0.109.1"]
-bedrock-anthropic = ["anthropic[bedrock]>=0.109.1"]
+anthropic = ["anthropic>=1.0.0"]
+# botocore is a direct import (region/credential resolution); the `bedrock`
+# extra of anthropic adds the boto3 session its mantle SigV4 signer needs.
+bedrock = ["botocore", "anthropic[bedrock]>=1.0.0", "openai>=2.50.0"]
+bedrock-anthropic = ["anthropic[bedrock]>=1.0.0"]
 databricks = ["databricks-sdk"]
 # Intentionally empty since these providers used to require 
 # an additional openai install, but that's now included 
 github = []
-google = ["google-genai>=1.14.0"]
+google = ["google-genai>=2.0.0"]
 groq = []
 ollama = []
 openai = []
 azure-openai = []
 perplexity = []
-posit = ["anthropic>=0.109.1"]
-# Version requirement avoids an install issue with recent Python versions.
-# Remove it when snowflake-ml-python can be installed without a requirement.
-snowflake = ["snowflake-ml-python<=1.9.0"]
-vertex = ["google-genai>=1.14.0"]
+posit = ["anthropic>=1.0.0"]
+# The provider talks to the Cortex REST API via snowflake.core and manages
+# connections via snowflake.snowpark -- snowflake-ml-python is not needed
+# (and its torch dependency chain doesn't support recent Python versions).
+snowflake = ["snowflake-core>=1.5.0", "snowflake-snowpark-python"]
+vertex = ["google-genai>=2.0.0"]
 
 [dependency-groups]
 dev = [

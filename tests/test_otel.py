@@ -1,16 +1,25 @@
 from __future__ import annotations
 
 import json
-from typing import Any, cast
+from collections.abc import AsyncIterator, Iterator, Sequence
+from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
 pytest.importorskip("opentelemetry.sdk")
 
-from chatlas import ChatOpenAI, _otel
-from chatlas._content import ContentText, ContentToolRequest, ContentToolResult, ToolInfo
-from chatlas._turn import AssistantTurn
+from chatlas import ChatOpenAI, _chat, _otel
+from chatlas._content import (
+    Content,
+    ContentText,
+    ContentThinkingDelta,
+    ContentToolRequest,
+    ContentToolResult,
+    ToolInfo,
+)
 from chatlas._tools import ToolBuiltIn
+from chatlas._turn import AssistantTurn, Turn
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -269,6 +278,93 @@ def test_streaming_span_lifecycle(otel_setup: InMemorySpanExporter):
     assert chat_span.status.status_code.name == "UNSET", (
         f"Successful chat span should be UNSET, got {chat_span.status.status_code.name}"
     )
+    # Time to first token is recorded on the streamed chat span.
+    attrs = chat_span.attributes or {}
+    ttft = attrs.get("gen_ai.response.time_to_first_chunk")
+    assert isinstance(ttft, float) and ttft > 0, (
+        f"Expected gen_ai.response.time_to_first_chunk > 0, got {ttft!r}"
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize(
+    "first_content",
+    [ContentText(text="hi"), ContentThinkingDelta(thinking="hmm")],
+    ids=["text", "thinking"],
+)
+async def test_ttft_recorded_at_first_non_empty_token(
+    otel_setup: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
+    async_mode: bool,
+    first_content: ContentText | ContentThinkingDelta,
+) -> None:
+    chat = ChatOpenAI(model="gpt-4o-mini")
+    now = 0.0
+    clock = SimpleNamespace(monotonic=lambda: now)
+    monkeypatch.setattr(_chat, "time", clock)
+    monkeypatch.setattr(_otel, "time", clock)
+
+    def chunks() -> Iterator[object]:
+        nonlocal now
+        for timestamp in (2.0, 5.0, 9.0):
+            now = timestamp
+            yield object()
+
+    def streaming_perform(*args: object, **kwargs: object) -> Iterator[object]:
+        nonlocal now
+        now = 1.0
+        return chunks()
+
+    async def streaming_perform_async(
+        *args: object, **kwargs: object
+    ) -> AsyncIterator[object]:
+        nonlocal now
+        now = 1.0
+
+        async def gen() -> AsyncIterator[object]:
+            for chunk in chunks():
+                yield chunk
+
+        return gen()
+
+    content_chunks: list[list[Content]] = [
+        [ContentText.model_construct(text="")],
+        [first_content],
+        [ContentText(text="there")],
+    ]
+    stream_contents = iter(content_chunks)
+
+    def stream_content(
+        chunk: object, completion: object, turns: Sequence[Turn] = ()
+    ) -> list[Content]:
+        return next(stream_contents)
+
+    def stream_merge_chunks(result: object, chunk: object) -> object:
+        return chunk
+
+    def stream_turn(
+        completion: object, has_data_model: bool, turns: Sequence[Turn] = ()
+    ) -> AssistantTurn[object]:
+        return AssistantTurn("hi there")
+
+    monkeypatch.setattr(chat.provider, "chat_perform", streaming_perform)
+    monkeypatch.setattr(chat.provider, "chat_perform_async", streaming_perform_async)
+    monkeypatch.setattr(chat.provider, "stream_content", stream_content)
+    monkeypatch.setattr(chat.provider, "stream_merge_chunks", stream_merge_chunks)
+    monkeypatch.setattr(chat.provider, "stream_turn", stream_turn)
+
+    if async_mode:
+        async for _ in await chat.stream_async("Say hello."):
+            pass
+    else:
+        list(chat.stream("Say hello."))
+
+    spans = otel_setup.get_finished_spans()
+    chat_spans = [s for s in spans if s.name.startswith("chat ")]
+    assert len(chat_spans) == 1
+    attrs = chat_spans[0].attributes or {}
+    assert attrs.get("gen_ai.response.time_to_first_chunk") == 5.0
 
 
 def test_chat_error_recorded(otel_setup: InMemorySpanExporter):
@@ -333,6 +429,69 @@ def test_chat_error_recorded_streaming(otel_setup: InMemorySpanExporter):
     assert len(exc_events) == 1, (
         f"Expected exactly one exception event, got {len(exc_events)}"
     )
+
+
+def test_conversation_id_recorded_on_spans(otel_setup: InMemorySpanExporter):
+    # When a conversation id is set on the Chat, both the invoke_agent and chat
+    # spans should carry it as `gen_ai.conversation.id` (the provider call is
+    # forced to fail so the test runs without network; the spans are still
+    # created and finished with their start-time attributes).
+    chat = ChatOpenAI(model="gpt-4o-mini")
+    chat.conversation_id = "conv_123"
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("provider blew up")
+
+    chat.provider.chat_perform = boom  # type: ignore[method-assign]
+
+    with pytest.raises(RuntimeError, match="provider blew up"):
+        chat.chat("Say hello.")
+
+    spans = otel_setup.get_finished_spans()
+    agent_spans = [s for s in spans if s.name == "invoke_agent"]
+    chat_spans = [s for s in spans if s.name.startswith("chat ")]
+    assert len(agent_spans) == 1
+    assert len(chat_spans) == 1
+
+    for span in (*agent_spans, *chat_spans):
+        attrs = span.attributes or {}
+        assert attrs.get("gen_ai.conversation.id") == "conv_123", (
+            f"Expected gen_ai.conversation.id on span {span.name!r}"
+        )
+
+
+def test_conversation_id_absent_by_default(otel_setup: InMemorySpanExporter):
+    # Per the GenAI semantic conventions, no fallback identifier should be
+    # invented when the app hasn't provided one.
+    chat = ChatOpenAI(model="gpt-4o-mini")
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("provider blew up")
+
+    chat.provider.chat_perform = boom  # type: ignore[method-assign]
+
+    with pytest.raises(RuntimeError, match="provider blew up"):
+        chat.chat("Say hello.")
+
+    for span in otel_setup.get_finished_spans():
+        attrs = span.attributes or {}
+        assert "gen_ai.conversation.id" not in attrs, (
+            f"Unexpected gen_ai.conversation.id on span {span.name!r}"
+        )
+
+
+def test_conversation_id_property():
+    chat = ChatOpenAI(model="gpt-4o-mini")
+    assert chat.conversation_id is None
+
+    chat.conversation_id = "conv_123"
+    assert chat.conversation_id == "conv_123"
+
+    chat.conversation_id = None
+    assert chat.conversation_id is None
+
+    with pytest.raises(TypeError, match="conversation_id"):
+        chat.conversation_id = 123  # type: ignore[assignment]
 
 
 def test_noop_without_provider():
@@ -415,12 +574,14 @@ def test_stream_iteration_provider_span_nests_under_chat_span(
         return gen()
 
     chat.provider.chat_perform = streaming_perform  # type: ignore[method-assign]
-    chat.provider.stream_content = lambda chunk, completion: [ContentText(text="hi")]  # type: ignore[method-assign]
+    chat.provider.stream_content = lambda chunk, completion, turns=(): [
+        ContentText(text="hi")
+    ]  # type: ignore[method-assign]
     chat.provider.stream_merge_chunks = (  # type: ignore[method-assign]
         lambda result, chunk: chunk
     )
     chat.provider.stream_turn = (  # type: ignore[method-assign]
-        lambda completion, has_data_model: AssistantTurn("hi")
+        lambda completion, has_data_model, turns=(): AssistantTurn("hi")
     )
 
     list(chat.stream("Say hello."))
@@ -448,12 +609,14 @@ async def test_async_stream_iteration_provider_span_nests_under_chat_span(
         return gen()
 
     chat.provider.chat_perform_async = streaming_perform_async  # type: ignore[method-assign]
-    chat.provider.stream_content = lambda chunk, completion: [ContentText(text="hi")]  # type: ignore[method-assign]
+    chat.provider.stream_content = lambda chunk, completion, turns=(): [
+        ContentText(text="hi")
+    ]  # type: ignore[method-assign]
     chat.provider.stream_merge_chunks = (  # type: ignore[method-assign]
         lambda result, chunk: chunk
     )
     chat.provider.stream_turn = (  # type: ignore[method-assign]
-        lambda completion, has_data_model: AssistantTurn("hi")
+        lambda completion, has_data_model, turns=(): AssistantTurn("hi")
     )
 
     chunks = []
@@ -466,6 +629,12 @@ async def test_async_stream_iteration_provider_span_nests_under_chat_span(
     assert chat_span.context is not None
     assert _parent_span_id(iter_span) == chat_span.context.span_id, (
         "provider span created while iterating the async stream should nest under the chat span"
+    )
+    # Time to first token is recorded on the async streamed chat span.
+    attrs = chat_span.attributes or {}
+    ttft = attrs.get("gen_ai.response.time_to_first_chunk")
+    assert isinstance(ttft, float) and ttft > 0, (
+        f"Expected gen_ai.response.time_to_first_chunk > 0, got {ttft!r}"
     )
 
 

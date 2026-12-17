@@ -1,15 +1,17 @@
 import base64
 import warnings
+from typing import cast
 
 import httpx
 import pytest
-from chatlas import ChatOpenAI, tool_web_search
+from chatlas import AssistantTurn, ChatOpenAI, UserTurn, tool_web_search
 from chatlas._content import (
     ContentAudio,
     ContentDocument,
     ContentImageInline,
     ContentPDF,
     ContentUploaded,
+    WebSource,
 )
 from chatlas._provider_openai import OpenAIProvider, as_input_param
 from chatlas._provider_openai import (
@@ -18,8 +20,12 @@ from chatlas._provider_openai import (
 from chatlas.types import ContentCitation, ContentText, ContentToolRequestSearch
 from openai.types.responses import (
     Response,
+    ResponseOutputTextAnnotationAddedEvent,
     ResponseOutputMessage,
     ResponseOutputText,
+)
+from openai.types.responses.response_output_text_annotation_added_event import (
+    AnnotationURLCitation,
 )
 
 from .conftest import (
@@ -78,6 +84,35 @@ def test_normalize_finish_reason_passes_through_unknown_status():
 
 def test_normalize_finish_reason_handles_none():
     assert openai_normalize_finish_reason(None) is None
+
+
+def test_stream_content_handles_url_citation_model():
+    provider = OpenAIProvider(api_key="test", model="gpt-4.1")
+    annotation = AnnotationURLCitation(
+        type="url_citation",
+        url="https://example.com",
+        title="Example",
+        start_index=0,
+        end_index=1,
+    )
+    chunk = ResponseOutputTextAnnotationAddedEvent(
+        type="response.output_text.annotation.added",
+        annotation=annotation,
+        annotation_index=0,
+        content_index=0,
+        item_id="msg_123",
+        output_index=0,
+        sequence_number=1,
+    )
+
+    contents = provider.stream_content(chunk, completion=None)
+
+    assert len(contents) == 1
+    citation = contents[0]
+    assert isinstance(citation, ContentCitation)
+    assert isinstance(citation.source, WebSource)
+    assert citation.source.url == "https://example.com"
+    assert citation.extra == annotation.model_dump()
 
 
 def test_openai_uploaded_serializes_to_input_file():
@@ -147,6 +182,16 @@ def test_openai_document_with_data_uses_file_data():
     )
 
 
+@pytest.mark.parametrize("detail", ["low", "high", "auto"])
+def test_openai_inline_image_forwards_detail(detail):
+    c = ContentImageInline(image_content_type="image/png", data="abcd", detail=detail)
+    param = as_input_param(c, role="user")
+    part = param["content"][0]
+    assert part["type"] == "input_image"
+    assert part["image_url"] == "data:image/png;base64,abcd"
+    assert part["detail"] == detail
+
+
 def test_openai_rejects_heic_images():
     c = ContentImageInline(image_content_type="image/heic", data="abcd")
     with pytest.raises(ValueError, match="image/heic"):
@@ -165,9 +210,58 @@ def test_openai_audio_input_not_supported():
         as_input_param(c, role="user")
 
 
+def test_all_message_input_items_carry_type_message():
+    # `type` is optional in the Responses schema and OpenAI infers it, but
+    # some OpenAI-compatible servers (e.g. llama.cpp) only infer it for
+    # system/developer/user items and reject assistant items without it,
+    # which is terminal for any multi-turn conversation. Setting it
+    # explicitly is a no-op against OpenAI (ellmer#1153).
+    chat = ChatOpenAI()
+    turns = [
+        UserTurn(
+            [
+                ContentText(text="hi"),
+                ContentPDF(filename="a.pdf", url="https://example.com/a.pdf"),
+            ]
+        ),
+        AssistantTurn("hello"),
+        UserTurn("again"),
+    ]
+    inputs = chat.provider._turns_as_inputs(turns)
+
+    messages = [item for item in inputs if item.get("role") is not None]
+    assert len(messages) == 4
+    assert all(item["type"] == "message" for item in messages)
+
+
+def test_replayed_assistant_messages_carry_no_id():
+    # chatlas used to synthesize a placeholder id for every replayed assistant
+    # message purely to satisfy ResponseOutputMessageParam's Required fields.
+    # The API doesn't need one, and backends that reject duplicate item ids
+    # (e.g. bedrock-mantle) 400 as soon as a conversation has two assistant
+    # turns. Omitting it is what ellmer does too.
+    chat = ChatOpenAI()
+    turns = [
+        UserTurn("hi"),
+        AssistantTurn("first"),
+        UserTurn("again"),
+        AssistantTurn("second"),
+    ]
+    inputs = chat.provider._turns_as_inputs(turns)
+
+    assistant_msgs = [
+        item
+        for item in inputs
+        if item.get("type") == "message" and item.get("role") == "assistant"
+    ]
+    assert len(assistant_msgs) == 2
+    assert all("id" not in item for item in assistant_msgs)
+
+
 @pytest.mark.vcr
 def test_openai_simple_request():
     chat = ChatOpenAI(
+        model="gpt-5.4",
         system_prompt="Be as terse as possible; no punctuation",
     )
     chat.chat("What is 1 + 1?")
@@ -183,6 +277,7 @@ def test_openai_simple_request():
 @pytest.mark.asyncio
 async def test_openai_simple_streaming_request():
     chat = ChatOpenAI(
+        model="gpt-5.4",
         system_prompt="Be as terse as possible; no punctuation",
     )
     res = []
@@ -195,14 +290,18 @@ async def test_openai_simple_streaming_request():
 
 @pytest.mark.vcr
 def test_openai_respects_turns_interface():
-    chat_fun = ChatOpenAI
+    def chat_fun(**kwargs):
+        return ChatOpenAI(model="gpt-5.4", **kwargs)
+
     assert_turns_system(chat_fun)
     assert_turns_existing(chat_fun)
 
 
 @pytest.mark.vcr
 def test_openai_tool_variations():
-    chat_fun = ChatOpenAI
+    def chat_fun(**kwargs):
+        return ChatOpenAI(model="gpt-5.4", **kwargs)
+
     assert_tools_simple(chat_fun)
     assert_tools_simple_stream_content(chat_fun)
     assert_tools_parallel(chat_fun)
@@ -212,12 +311,18 @@ def test_openai_tool_variations():
 @pytest.mark.vcr
 @pytest.mark.asyncio
 async def test_openai_tool_variations_async():
-    await assert_tools_async(ChatOpenAI)
+    def chat_fun(**kwargs):
+        return ChatOpenAI(model="gpt-5.4", **kwargs)
+
+    await assert_tools_async(chat_fun)
 
 
 @pytest.mark.vcr
 def test_data_extraction():
-    assert_data_extraction(ChatOpenAI)
+    def chat_fun(**kwargs):
+        return ChatOpenAI(model="gpt-5.4", **kwargs)
+
+    assert_data_extraction(chat_fun)
 
 
 @pytest.mark.vcr
@@ -241,17 +346,17 @@ def test_openai_web_search():
     assert cites, "expected ContentCitation items in turn contents"
     assert all(c.source and c.source.url for c in cites)
 
-    # grounded_span should be sliced from the answer text on each turn
-    found_grounded_span = False
     for turn in chat.get_turns():
         answer = "".join(c.text for c in turn.contents if isinstance(c, ContentText))
         for c in turn.contents:
             if not isinstance(c, ContentCitation):
                 continue
-            assert c.grounded_span is not None
-            assert c.grounded_span in answer
-            found_grounded_span = True
-    assert found_grounded_span, "expected at least one citation with grounded_span"
+            assert c.extra is not None
+            marker = answer[c.extra["start_index"] : c.extra["end_index"]]
+            assert marker.startswith("([")
+            assert c.source is not None
+            assert f"]({c.source.url})" in marker
+            assert c.grounded_span is None
 
 
 @pytest.mark.vcr
@@ -267,6 +372,8 @@ def test_openai_web_search_streaming():
     citations = [x for x in items if isinstance(x, ContentCitation)]
     assert citations
     assert all(c.source and c.source.url for c in citations)
+    assert all(c.grounded_span is None for c in citations)
+    assert all(c.extra is not None for c in citations)
     # interleaved: at least one citation arrives before the last item in the stream
     cite_idx = [i for i, x in enumerate(items) if isinstance(x, ContentCitation)]
     assert cite_idx and min(cite_idx) < len(items) - 1
@@ -275,7 +382,9 @@ def test_openai_web_search_streaming():
 
 @pytest.mark.vcr
 def test_openai_images():
-    chat_fun = ChatOpenAI
+    def chat_fun(**kwargs):
+        return ChatOpenAI(model="gpt-5.4", **kwargs)
+
     assert_images_inline(chat_fun)
     assert_images_remote(chat_fun)
 
@@ -283,7 +392,7 @@ def test_openai_images():
 @pytest.mark.vcr
 @pytest.mark.asyncio
 async def test_openai_logprobs():
-    chat = ChatOpenAI()
+    chat = ChatOpenAI(model="gpt-5.4")
     chat.set_model_params(log_probs=True)
 
     pieces = []
@@ -304,22 +413,34 @@ async def test_openai_logprobs():
 
 @pytest.mark.vcr
 def test_openai_pdf():
-    assert_pdf_local(ChatOpenAI)
+    def chat_fun(**kwargs):
+        return ChatOpenAI(model="gpt-5.4", **kwargs)
+
+    assert_pdf_local(chat_fun)
 
 
 @pytest.mark.vcr
 def test_openai_pdf_url():
-    assert_pdf_remote(ChatOpenAI)
+    def chat_fun(**kwargs):
+        return ChatOpenAI(model="gpt-5.4", **kwargs)
+
+    assert_pdf_remote(chat_fun)
 
 
 @pytest.mark.vcr
 def test_openai_document():
-    assert_document_local(ChatOpenAI)
+    def chat_fun(**kwargs):
+        return ChatOpenAI(model="gpt-5.4", **kwargs)
+
+    assert_document_local(chat_fun)
 
 
 @pytest.mark.vcr
 def test_openai_document_docx():
-    assert_document_local_docx(ChatOpenAI)
+    def chat_fun(**kwargs):
+        return ChatOpenAI(model="gpt-5.4", **kwargs)
+
+    assert_document_local_docx(chat_fun)
 
 
 @pytest.mark.vcr
@@ -328,7 +449,7 @@ def test_openai_token_count_uses_endpoint_and_counts_tools():
         "Get weather for a city."
         return "sunny"
 
-    chat = ChatOpenAI()
+    chat = ChatOpenAI(model="gpt-5.4")
     without_tool = chat.token_count("What is the weather?")
 
     chat.register_tool(get_weather)
@@ -356,7 +477,7 @@ def test_openai_service_tier():
 def test_openai_service_tier_affects_pricing():
     from chatlas._tokens import get_token_cost
 
-    chat = ChatOpenAI(service_tier="priority")
+    chat = ChatOpenAI(model="gpt-5.4", service_tier="priority")
     chat.chat("What is 1+1?")
 
     turn = chat.get_last_turn()
@@ -516,6 +637,61 @@ def test_openai_custom_base_url_warning():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         check_base_url("https://api.openai.com/v1")
+
+
+def test_openai_base_url_defaults_to_env_var(monkeypatch):
+    from chatlas._provider_openai_generic import resolve_openai_base_url
+
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://gateway.example.com/v1")
+    assert resolve_openai_base_url(None, None) == (
+        "https://gateway.example.com/v1",
+        False,
+    )
+
+    # A base_url from the environment doesn't trigger the Responses API warning
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        chat = ChatOpenAI(api_key="fake", model="gpt-5.4")
+    provider = cast(OpenAIProvider, chat.provider)
+    assert str(provider._client.base_url) == "https://gateway.example.com/v1/"
+
+    # An explicit base_url wins, and is still checked
+    with pytest.warns(UserWarning, match="ChatOpenAICompletions"):
+        chat = ChatOpenAI(
+            api_key="fake", model="gpt-5.4", base_url="https://explicit.example.com/v1"
+        )
+    provider = cast(OpenAIProvider, chat.provider)
+    assert str(provider._client.base_url) == "https://explicit.example.com/v1/"
+
+    monkeypatch.delenv("OPENAI_BASE_URL")
+    assert resolve_openai_base_url(None, None) == ("https://api.openai.com/v1", False)
+
+    monkeypatch.setenv("OPENAI_BASE_URL", "")
+    assert resolve_openai_base_url(None, None) == ("https://api.openai.com/v1", False)
+
+
+def test_openai_base_url_from_env_var_is_not_logged(monkeypatch, caplog):
+    from chatlas._provider_openai_generic import resolve_openai_base_url
+
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://user:secret@gateway.example.com/v1")
+    with caplog.at_level("INFO", logger="chatlas"):
+        resolve_openai_base_url(None, None)
+
+    assert "OPENAI_BASE_URL" in caplog.text
+    assert "secret" not in caplog.text
+
+
+def test_openai_kwargs_base_url_outranks_env_var(monkeypatch):
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://gateway.example.com/v1")
+
+    with pytest.warns(UserWarning, match="ChatOpenAICompletions"):
+        chat = ChatOpenAI(
+            api_key="fake",
+            model="gpt-5.4",
+            kwargs={"base_url": "https://kwargs.example.com/v1"},
+        )
+    provider = cast(OpenAIProvider, chat.provider)
+    assert str(provider._client.base_url) == "https://kwargs.example.com/v1/"
 
 
 def truncated_structured_response() -> "Response":

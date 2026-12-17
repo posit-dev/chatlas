@@ -6,17 +6,19 @@ import os
 import warnings
 from typing import Any, Generic, Literal, Optional, Sequence, TypeVar, cast
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ._content import (
     Content,
+    ContentInput,
     ContentText,
     ContentToolRequest,
     ContentToolResult,
     ContentUnion,
+    SupportsContent,
     create_content,
 )
-from ._content_expand import expand_tool_result
+from ._content_expand import expand_tool_result, merge_tool_results, tool_results_first
 
 __all__ = ("Turn", "UserTurn", "SystemTurn", "AssistantTurn")
 
@@ -89,7 +91,7 @@ class Turn(BaseModel):
 
     def __init__(
         self,
-        contents: str | Sequence[Content | str],
+        contents: str | Sequence[ContentInput],
         **kwargs,
     ):
         if isinstance(contents, str):
@@ -103,8 +105,19 @@ class Turn(BaseModel):
                 contents2.append(ContentText(text=x))
             elif isinstance(x, dict):
                 contents2.append(create_content(x))
+            elif isinstance(x, SupportsContent):
+                content = x.to_content()
+                if not isinstance(content, Content):
+                    raise TypeError(
+                        f"{type(x).__name__}.to_content() must return a Content "
+                        f"object, not {type(content).__name__}."
+                    )
+                contents2.append(content)
             else:
-                raise ValueError("All contents must be Content objects or str.")
+                raise ValueError(
+                    "All contents must be Content objects, str, or objects "
+                    "implementing .to_content()."
+                )
 
         super().__init__(
             contents=contents2,
@@ -261,22 +274,28 @@ class UserTurn(Turn):
     # Make contents a positional argument for convenience
     def __init__(
         self,
-        contents: str | Sequence[Content | str],
+        contents: str | Sequence[ContentInput],
         **kwargs,
     ):
         super().__init__(contents, **kwargs)
 
-    @model_validator(mode="after")
-    def expand_tool_contents(self):
-        contents: list[ContentUnion] = []
-        for x in self.contents:
-            if isinstance(x, ContentToolResult):
-                contents.extend(expand_tool_result(x))
-            else:
-                contents.append(x)
 
-        self.contents = contents
-        return self
+def normalize_turn_for_provider(turn: Turn) -> Turn:
+    if not isinstance(turn, UserTurn):
+        return turn
+
+    contents: list[ContentUnion] = []
+    for content in merge_tool_results(turn.contents):
+        if isinstance(content, ContentToolResult):
+            contents.extend(expand_tool_result(content))
+        else:
+            contents.append(content)
+
+    return turn.model_copy(update={"contents": tool_results_first(contents)})
+
+
+def normalize_turns_for_provider(turns: Sequence[Turn]) -> list[Turn]:
+    return [normalize_turn_for_provider(turn) for turn in turns]
 
 
 class SystemTurn(Turn):
@@ -298,7 +317,7 @@ class SystemTurn(Turn):
     # Make contents a positional argument for convenience
     def __init__(
         self,
-        contents: str | Sequence[Content | str],
+        contents: str | Sequence[ContentInput],
         **kwargs,
     ):
         super().__init__(contents, **kwargs)
@@ -361,7 +380,7 @@ class AssistantTurn(Turn, Generic[CompletionT]):
 
     def __init__(
         self,
-        contents: str | Sequence[Content | str],
+        contents: str | Sequence[ContentInput],
         *,
         tokens: Optional[tuple[int, int, int] | list[int]] = None,
         finish_reason: Optional[FinishReason | str] = None,
@@ -389,7 +408,7 @@ class AssistantTurn(Turn, Generic[CompletionT]):
 
 
 def user_turn(
-    *args: Content | str,
+    *args: ContentInput,
     prior_turns: Optional[list[Turn]] = None,
 ) -> UserTurn:
     if len(args) == 0:
