@@ -754,11 +754,20 @@ class BedrockConverseProvider(
         # https://docs.claude.com/en/docs/build-with-claude/prompt-caching
         model_id = CROSS_REGION_PREFIX.sub("", model.name)
         if completion is not None and model_id.startswith("anthropic."):
-            cache_write = completion["usage"].get("cacheWriteInputTokens", 0)
-            premium = 1.0 if self._cache == "1h" else 0.25
+            usage = completion["usage"]
+            # Explicit cache points can mix lifetimes in a single request.
+            if details := usage.get("cacheDetails"):
+                premium = sum(
+                    entry["inputTokens"] * (1.0 if entry["ttl"] == "1h" else 0.25)
+                    for entry in details
+                )
+            else:
+                premium = usage.get("cacheWriteInputTokens", 0) * (
+                    1.0 if self._cache == "1h" else 0.25
+                )
             input_tokens, output_tokens, cached_tokens = tokens
             tokens = (
-                input_tokens + int(cache_write * premium),
+                input_tokens + int(premium),
                 output_tokens,
                 cached_tokens,
             )
