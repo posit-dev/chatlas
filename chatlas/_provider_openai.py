@@ -883,10 +883,12 @@ def check_base_url(base_url: str) -> None:
         )
 
 
-def is_reasoning_model(model: str) -> bool:
+def is_reasoning_model(model_name: str) -> bool:
     # https://platform.openai.com/docs/models/compare
     return (
-        model.startswith("o") or model.startswith("gpt-5") or model.startswith("gpt-6")
+        model_name.startswith("o")
+        or model_name.startswith("gpt-5")
+        or model_name.startswith("gpt-6")
     )
 
 

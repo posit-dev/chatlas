@@ -474,10 +474,10 @@ MODEL_APIS = load_model_apis()
 
 
 def bedrock_api_for_model(
-    model: Optional[str], region: Optional[str] = None
+    model_name: Optional[str], region: Optional[str] = None
 ) -> BedrockAPI:
     """
-    Which Bedrock API serves `model` in `region`.
+    Which Bedrock API serves `model_name` in `region`.
 
     The table only lists models Converse *can't* serve, so anything unlisted
     falls through to Converse. That keeps a data refresh from silently moving a
@@ -490,9 +490,9 @@ def bedrock_api_for_model(
     no bare entry at all). `region` is checked first so those are found before
     falling back to the bare id.
     """
-    if not model:
+    if not model_name:
         return "converse"
-    bare = CROSS_REGION_PREFIX.sub("", model)
+    bare = CROSS_REGION_PREFIX.sub("", model_name)
     if region is not None:
         qualified = MODEL_APIS.get(f"{region}/{bare}")
         if qualified is not None:
@@ -500,9 +500,9 @@ def bedrock_api_for_model(
     return MODEL_APIS.get(bare, "converse")
 
 
-def bedrock_strip_region_prefix(model: str) -> str:
+def bedrock_strip_region_prefix(model_name: str) -> str:
     """
-    Strip a cross-region inference prefix (e.g. `"us."`) from `model`.
+    Strip a cross-region inference prefix (e.g. `"us."`) from `model_name`.
 
     Converse needs the prefix on the model id it's sent, since that's how it
     picks the inference profile. Mantle's Anthropic and OpenAI-compatible
@@ -510,7 +510,7 @@ def bedrock_strip_region_prefix(model: str) -> str:
     must be stripped from the model id used in requests to `"messages"` and
     `"responses"`.
     """
-    return CROSS_REGION_PREFIX.sub("", model)
+    return CROSS_REGION_PREFIX.sub("", model_name)
 
 
 def aws_endpoint_url(var: str, default: str) -> str:

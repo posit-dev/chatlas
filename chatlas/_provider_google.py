@@ -1402,16 +1402,16 @@ def google_check_meta(meta: FileMetadata) -> None:
         )
 
 
-def google_supports_mixed_tools(model: str) -> bool:
+def google_supports_mixed_tools(model_name: str) -> bool:
     """
-    Whether `model` supports combining custom (function-calling) tools with
+    Whether `model_name` supports combining custom (function-calling) tools with
     built-in (server-side) tools in the same request. Only Gemini 3+ models
     support this; older models reject the combination outright.
     """
     # `list_models()` surfaces IDs prefixed with "models/" (e.g.
     # "models/gemini-3.8-flash"), so strip that before matching.
-    model = model.removeprefix("models/")
-    return bool(re.match(r"^gemini-([3-9]|[0-9]{2,})", model))
+    model_name = model_name.removeprefix("models/")
+    return bool(re.match(r"^gemini-([3-9]|[0-9]{2,})", model_name))
 
 
 def _strip_additional_properties(params: dict[str, Any]) -> dict[str, Any]:

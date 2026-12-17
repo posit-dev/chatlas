@@ -115,7 +115,7 @@ else:
     RawMessageStreamEvent = object
 
 
-def supports_structured_outputs(model: str) -> bool:
+def supports_structured_outputs(model_name: str) -> bool:
     """
     Check if the model supports the structured outputs API.
 
@@ -124,7 +124,7 @@ def supports_structured_outputs(model: str) -> bool:
     The pattern isn't anchored to the start, so Bedrock IDs (`anthropic.claude-...`,
     or with a cross-region prefix such as `us.anthropic.claude-...`) match too.
     """
-    return bool(re.search(r"claude-[a-z]+-(4-[5-9]|[5-9]|[1-9]\d)(-|$)", model))
+    return bool(re.search(r"claude-[a-z]+-(4-[5-9]|[5-9]|[1-9]\d)(-|$)", model_name))
 
 
 StructuredOutputMode = Literal["auto", "native", "tool"]
