@@ -1,5 +1,6 @@
 from typing import Literal, cast
 
+import anthropic
 import httpx
 import httpx2
 import pytest
@@ -148,7 +149,7 @@ def mock_transport(timeouts: list[dict[str, float | None]]) -> httpx2.MockTransp
     return httpx2.MockTransport(respond)
 
 
-def test_nonstreaming_request_at_the_default_max_tokens_gets_a_long_read_timeout():
+def test_nonstreaming_request_at_the_default_max_tokens_keeps_the_sdks_timeout():
     timeouts: list[dict[str, float | None]] = []
     provider = AnthropicProvider(
         model="claude-haiku-5-5",
@@ -156,12 +157,12 @@ def test_nonstreaming_request_at_the_default_max_tokens_gets_a_long_read_timeout
         kwargs={"http_client": httpx2.Client(transport=mock_transport(timeouts))},
     )
     provider.chat_perform(stream=False, turns=[UserTurn("hi")], tools={})
-    assert timeouts[0]["read"] == 900
+    assert timeouts[0]["read"] == 600
     assert timeouts[0]["connect"] == 5.0
 
 
 @pytest.mark.asyncio
-async def test_async_nonstreaming_request_gets_a_long_read_timeout():
+async def test_async_nonstreaming_request_keeps_the_sdks_timeout():
     timeouts: list[dict[str, float | None]] = []
     provider = AnthropicProvider(
         model="claude-haiku-5-5",
@@ -169,19 +170,27 @@ async def test_async_nonstreaming_request_gets_a_long_read_timeout():
         kwargs={"http_client": httpx2.AsyncClient(transport=mock_transport(timeouts))},
     )
     await provider.chat_perform_async(stream=False, turns=[UserTurn("hi")], tools={})
-    assert timeouts[0]["read"] == 900
+    assert timeouts[0]["read"] == 600
     assert timeouts[0]["connect"] == 5.0
 
 
-def test_streaming_request_keeps_the_sdks_timeout():
+def test_streaming_request_keeps_the_sdks_idle_timeout():
     timeouts: list[dict[str, float | None]] = []
+    transport = mock_transport(timeouts)
     provider = AnthropicProvider(
         model="claude-haiku-5-5",
         api_key="fake",
-        kwargs={"http_client": httpx2.Client(transport=mock_transport(timeouts))},
+        kwargs={"http_client": httpx2.Client(transport=transport)},
     )
     provider.chat_perform(stream=True, turns=[UserTurn("hi")], tools={})
-    assert timeouts[0]["read"] != 900
+
+    sdk_client = anthropic.Anthropic(
+        api_key="fake", http_client=httpx2.Client(transport=transport)
+    )
+    sdk_client.messages.create(
+        model="claude-haiku-5-5", max_tokens=32000, messages=[], stream=True
+    )
+    assert timeouts[0] == timeouts[1]
 
 
 @pytest.mark.parametrize("timeout", [30, None])
