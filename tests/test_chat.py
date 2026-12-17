@@ -1,3 +1,4 @@
+import copy
 import re
 import tempfile
 import warnings
@@ -1100,3 +1101,32 @@ def test_app_explicit_history_true_overrides_the_auto_disable(monkeypatch):
         chat, monkeypatch, history=True
     )
     assert not any("the answer is 4080085" in msg for msg in sent_messages)
+
+
+def test_get_model_object():
+    chat = ChatOpenAI(model="gpt-x")
+    assert chat.get_model_object().name == "gpt-x"
+    chat.model = "gpt-y"
+    assert chat.get_model_object().name == "gpt-y"
+
+
+def test_set_model_params_lands_on_model():
+    chat = ChatOpenAI(model="gpt-x")
+    chat.set_model_params(temperature=0.5)
+    assert chat.get_model_object().params == {"temperature": 0.5}
+
+
+def test_kwargs_chat_backed_by_model():
+    chat = ChatOpenAI(model="gpt-x", service_tier="flex")
+    assert chat.get_model_object().extra_args == {"service_tier": "flex"}
+    chat.kwargs_chat = {"temperature": 0.2}
+    assert chat.get_model_object().extra_args == {"temperature": 0.2}
+
+
+def test_fork_has_independent_model():
+    chat = ChatOpenAI(model="gpt-x")
+    fork = copy.deepcopy(chat)
+    fork.model = "gpt-y"
+    assert chat.model == "gpt-x"
+    assert fork.model == "gpt-y"
+    assert chat.get_model_object() is not fork.get_model_object()

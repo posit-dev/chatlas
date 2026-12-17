@@ -16,7 +16,7 @@ def test_set_model_params_basic():
     chat.set_model_params(temperature=0.5, max_tokens=100, top_p=0.9)
 
     # Verify parameters are stored internally
-    params = getattr(chat, "_standard_model_params", {})
+    params = chat.get_model_object().params
     assert params["temperature"] == 0.5
     assert params["max_tokens"] == 100
     assert params["top_p"] == 0.9
@@ -33,7 +33,7 @@ def test_set_model_params_missing_values():
         max_tokens=200,
     )
 
-    params = getattr(chat, "_standard_model_params", {})
+    params = chat.get_model_object().params
     assert params["temperature"] == 0.7
     assert params["max_tokens"] == 200
     assert "top_p" not in params  # Should not be there
@@ -45,7 +45,7 @@ def test_set_model_params_none_reset():
 
     # First set some parameters
     chat.set_model_params(temperature=0.8, top_p=0.95)
-    params = getattr(chat, "_standard_model_params", {})
+    params = chat.get_model_object().params
     assert "temperature" in params
     assert "top_p" in params
 
@@ -81,7 +81,7 @@ def test_set_model_params_all_parameters():
         "stop_sequences": ["END", "STOP"],
     }
 
-    assert chat._standard_model_params == expected
+    assert chat.get_model_object().params == expected
 
 
 def test_set_model_params_unsupported_parameter():
@@ -99,7 +99,7 @@ def test_set_model_params_anthropic_supports_top_k():
 
     # Anthropic supports top_k, should not raise
     chat.set_model_params(top_k=50, temperature=0.7)
-    params = getattr(chat, "_standard_model_params", {})
+    params = chat.get_model_object().params
     assert params["top_k"] == 50
     assert params["temperature"] == 0.7
 
@@ -222,7 +222,7 @@ def test_model_params_integration_with_provider():
     chat.set_model_params(temperature=0.3, max_tokens=50, top_p=0.8)
 
     # Test that provider.translate_model_params converts them correctly
-    provider_args = chat.provider.translate_model_params(chat._standard_model_params)
+    provider_args = chat.provider.translate_model_params(chat.get_model_object().params)
 
     assert provider_args["temperature"] == 0.3
     assert provider_args["max_tokens"] == 50
@@ -237,7 +237,7 @@ def test_model_params_preserved_across_calls():
     chat.set_model_params(temperature=0.7, max_tokens=150)
 
     # Verify parameters are stored
-    params = getattr(chat, "_standard_model_params", {})
+    params = chat.get_model_object().params
     assert params["temperature"] == 0.7
     assert params["max_tokens"] == 150
 
@@ -257,7 +257,7 @@ def test_set_model_params_updates_existing():
 
     # Initial parameters
     chat.set_model_params(temperature=0.5, max_tokens=100)
-    params = getattr(chat, "_standard_model_params", {})
+    params = chat.get_model_object().params
     assert params["temperature"] == 0.5
     assert params["max_tokens"] == 100
 
@@ -310,7 +310,7 @@ def test_set_model_params_empty_call():
     chat.set_model_params()
 
     # Should not change anything
-    assert chat._standard_model_params == {}
+    assert chat.get_model_object().params == {}
 
 
 def test_set_model_params_type_validation():
@@ -342,7 +342,7 @@ def test_set_model_params_incremental_updates():
 
     # Build up parameters incrementally
     chat.set_model_params(temperature=0.5)
-    params = getattr(chat, "_standard_model_params", {})
+    params = chat.get_model_object().params
     assert len(params) == 1
 
     chat.set_model_params(max_tokens=100)
@@ -360,7 +360,7 @@ def test_set_model_params_reset_specific_param():
 
     # Set multiple parameters
     chat.set_model_params(temperature=0.7, max_tokens=150, top_p=0.95, seed=42)
-    params = getattr(chat, "_standard_model_params", {})
+    params = chat.get_model_object().params
     assert len(params) == 4
 
     # Reset only temperature
@@ -399,7 +399,7 @@ def test_set_model_params_with_stop_sequences():
 
     # Test with various stop sequence formats
     chat.set_model_params(stop_sequences=["END", "STOP", "FINISH"])
-    params = getattr(chat, "_standard_model_params", {})
+    params = chat.get_model_object().params
     assert params["stop_sequences"] == ["END", "STOP", "FINISH"]
 
     # Test with empty list
@@ -505,7 +505,7 @@ def test_cross_provider_compatibility():
     for name, chat in providers:
         # Set common parameters that should work for all
         chat.set_model_params(temperature=0.7, max_tokens=100)
-        params = getattr(chat, "_standard_model_params", {})
+        params = chat.get_model_object().params
         assert params["temperature"] == 0.7
         assert params["max_tokens"] == 100
 
@@ -525,7 +525,7 @@ def test_anthropic_model_params_integration():
         match="return a 400 error when they are set to a non-default value",
     ):
         provider_args = chat.provider.translate_model_params(
-            chat._standard_model_params
+            chat.get_model_object().params
         )
 
     # anthropic>=1.0 dropped sampling parameters; forwarded via extra_body
@@ -540,7 +540,7 @@ def test_parameter_validation_edge_cases():
 
     # Test with zero values
     chat.set_model_params(temperature=0, top_p=0, max_tokens=0, seed=0)
-    params = getattr(chat, "_standard_model_params", {})
+    params = chat.get_model_object().params
     assert params["temperature"] == 0
     assert params["top_p"] == 0
     assert params["max_tokens"] == 0

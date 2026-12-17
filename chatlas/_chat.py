@@ -24,6 +24,7 @@ from typing import (
     Sequence,
     TypeVar,
     Union,
+    cast,
     overload,
 )
 
@@ -62,6 +63,7 @@ from ._display import (
 )
 from ._logging import log_tool_error
 from ._mcp_manager import MCPSessionManager
+from ._model import Model
 from ._otel import (
     activate_span,
     end_span,
@@ -175,6 +177,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         provider: Provider,
         system_prompt: Optional[str] = None,
         kwargs_chat: Optional[SubmitInputArgsT] = None,
+        *,
+        model: Optional[Model] = None,
     ):
         """
         Create a new chat object.
@@ -190,12 +194,19 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             These arguments persist across all chat interactions and will be
             merged with any kwargs passed to individual methods like `chat()` or
             `stream()`. They also take precedence over any parameters set via
-            `set_model_params()`.
+            `set_model_params()`. Stored on the chat's [](`~chatlas.Model`) as
+            `extra_args`.
+        model
+            The [](`~chatlas.Model`) to use.
         """
+        if model is None:
+            model = Model(name=provider.model)
+        if kwargs_chat:
+            model.extra_args.update(kwargs_chat)
+        self._model = model
         self.provider = provider
         self._turns: list[Turn] = []
         self.system_prompt = system_prompt
-        self.kwargs_chat: SubmitInputArgsT = kwargs_chat or {}
         self._conversation_id: Optional[str] = None
 
         self._tools: dict[str, Tool | ToolBuiltIn] = {}
@@ -204,9 +215,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         self._current_display: Optional[MarkdownDisplay] = None
         self.set_echo_options()
         self._mcp_manager = MCPSessionManager()
-
-        # Chat input parameters from `set_model_params()`
-        self._standard_model_params: StandardModelParams = {}
 
     def close(self) -> None:
         """
@@ -536,15 +544,38 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         str
             The model currently used by the chat.
         """
-        return self.provider.model
+        return self._model.name
 
     @model.setter
     def model(self, value: str):
+        self._model.name = value
         old_provider = self.provider
         new_provider = old_provider.set_model(value)
         if new_provider is not old_provider:
             old_provider.close()
         self.provider = new_provider
+
+    def get_model_object(self) -> Model:
+        """
+        Get the chat's [](`~chatlas.Model`).
+
+        This is for expert use: most of the time, [](`~chatlas.Chat.model`),
+        [](`~chatlas.Chat.set_model_params`), and `kwargs_chat` are all you
+        need. The returned object is the chat's own, so changes to it affect
+        subsequent requests.
+        """
+        return self._model
+
+    @property
+    def kwargs_chat(self) -> SubmitInputArgsT:
+        """
+        Additional arguments sent with every request (see `Chat(kwargs_chat=)`).
+        """
+        return cast("SubmitInputArgsT", self._model.extra_args)
+
+    @kwargs_chat.setter
+    def kwargs_chat(self, value: SubmitInputArgsT):
+        self._model.extra_args = dict(value)
 
     @property
     def conversation_id(self) -> str | None:
@@ -718,12 +749,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
             # Try to compute cost from pricing database
             if tokens is not None:
-                cost = get_token_cost(self.provider.name, self.provider.model, tokens)
+                cost = get_token_cost(self.provider.name, self._model.name, tokens)
                 if cost is not None:
                     return cost
                 raise KeyError(
                     f"We could not locate pricing information for model "
-                    f"'{self.provider.model}' from provider '{self.provider.name}'. "
+                    f"'{self._model.name}' from provider '{self.provider.name}'. "
                     "If you know the pricing for this model, specify it in `token_price`."
                 )
 
@@ -1123,7 +1154,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
         (imodel, isolver, _) = try_import_inspect()
 
-        model = self.provider.model
+        model = self._model.name
 
         @isolver.solver(f"chatlas_{self.provider.name}_{model}")
         def _solver():
@@ -1906,11 +1937,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             discard.append("stop_sequences")
 
         for key in discard:
-            if key in self._standard_model_params:
-                del self._standard_model_params[key]
+            if key in self._model.params:
+                del self._model.params[key]
 
         # Update the standard model parameters
-        self._standard_model_params.update(params)
+        self._model.params.update(params)
 
     async def register_mcp_tools_http_stream_async(
         self,
@@ -2722,7 +2753,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
         input_messages = []
         for x in input_turns:
-            input_messages.extend(x.to_inspect_messages(self.provider.model))
+            input_messages.extend(x.to_inspect_messages(self._model.name))
 
         from inspect_ai.dataset import Sample
 
@@ -3260,11 +3291,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
     ) -> SubmitInputArgsT:
         # Start collecting additional keyword args (from model parameters)
         all_kwargs = self.provider.translate_model_params(
-            params=self._standard_model_params,
+            params=self._model.params,
         )
 
         # Add any additional kwargs provided by the user
-        if self.kwargs_chat:
+        if self._model.extra_args:
             all_kwargs.update(self.kwargs_chat)
 
         if kwargs:
@@ -3557,7 +3588,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         costs = [t.cost for t in complete_assistant_turns if t.cost is not None]
         total_cost = sum(costs) if costs else None
 
-        res = f"<Chat {self.provider.name}/{self.provider.model} turns={len(turns)}"
+        res = f"<Chat {self.provider.name}/{self._model.name} turns={len(turns)}"
         token_info = format_tokens(tokens, total_cost)
         if token_info:
             res += f" {token_info}"
