@@ -850,8 +850,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    max_active<span class="op">=</span><span class="dv">10</span>,</span>
 <span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    rpm<span class="op">=</span><span class="dv">500</span>,</span>
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    on_error<span class="op">=</span><span class="st">'return'</span>,</span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    kwargs<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    include_tools<span class="op">=</span><span class="va">True</span>,</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    kwargs<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Submit multiple chat prompts in parallel and extract structured data.</p>
 <p>This function processes multiple prompts concurrently and extracts structured data from each response according to the specified Pydantic model type.</p>
 <section id="parameters" class="level2 doc-section doc-section-parameters">
@@ -903,6 +904,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><code>'return'</code></td>
 </tr>
 <tr class="odd">
+<td>include_tools</td>
+<td><a href="https://docs.python.org/3/builtins/functions.html#bool">bool</a></td>
+<td>Whether the model can call the chat’s registered tools. Set to <code>False</code> if the provider doesn’t support tools with structured output.</td>
+<td><code>True</code></td>
+</tr>
+<tr class="even">
 <td>kwargs</td>
 <td><a href="https://docs.python.org/3/library/typing.html#typing.Optional">Optional</a>[<a href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]]</td>
 <td>Additional keyword arguments to pass to the chat method.</td>

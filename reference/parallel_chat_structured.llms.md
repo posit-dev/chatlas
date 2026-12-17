@@ -9,6 +9,7 @@ parallel_chat_structured(
     max_active=10,
     rpm=500,
     on_error='return',
+    include_tools=True,
     kwargs=None,
 )
 ```
@@ -27,6 +28,7 @@ This function processes multiple prompts concurrently and extracts structured da
 | max_active | [int](https://docs.python.org/3/builtins/functions.html#int) | The maximum number of simultaneous requests to send. | `10` |
 | rpm | [int](https://docs.python.org/3/builtins/functions.html#int) | Maximum number of requests per minute. Default is 500. | `500` |
 | on_error | [Literal](https://docs.python.org/3/library/typing.html#typing.Literal)\['return', 'continue', 'stop'\] | What to do when a request fails. One of: \* `"return"` (the default): stop processing new requests, wait for in-flight requests to finish, then return. \* `"continue"`: keep going, performing every request. \* `"stop"`: stop processing and throw an error. | `'return'` |
+| include_tools | [bool](https://docs.python.org/3/builtins/functions.html#bool) | Whether the model can call the chat’s registered tools. Set to `False` if the provider doesn’t support tools with structured output. | `True` |
 | kwargs | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[dict](https://docs.python.org/3/builtins/stdtypes.html#dict)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [Any](https://docs.python.org/3/library/typing.html#typing.Any)\]\] | Additional keyword arguments to pass to the chat method. | `None` |
 
 ## Returns

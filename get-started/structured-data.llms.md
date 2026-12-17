@@ -50,6 +50,36 @@ chat.chat_structured(
 primary_shape='rectangle' primary_colour='blue'
 ```
 
+## Using tools
+
+If the chat has [tools](../get-started/tools.llms.md) registered, the model can call them before it returns the data. This is useful when some of the data isn’t in the input and has to be looked up:
+
+``` python
+def get_current_temperature(city: str) -> float:
+    """Get the current temperature (in Celsius) for a city."""
+    return 21.0
+
+class CityWeather(BaseModel):
+    city: str
+    temperature_celsius: float
+
+chat = ctl.ChatOpenAI()
+chat.register_tool(get_current_temperature)
+chat.chat_structured("What's the weather like in Paris?", data_model=CityWeather)
+```
+
+``` python
+city='Paris' temperature_celsius=21.0
+```
+
+Some providers don’t accept tools and structured output in the same request. If yours rejects the request, pass `include_tools=False` to leave the tools out of that call (they stay registered on the chat):
+
+``` python
+chat.chat_structured("Paris is 21 degrees today.", data_model=CityWeather, include_tools=False)
+```
+
+Not every structured output mode can call tools. With `ChatAnthropic(structured_output_mode="tool")` (and older Claude models that use it automatically), and when `ChatBedrock()` uses the Converse API, the tools are sent, but the model has to answer with the data straight away.
+
 ## Add descriptions
 
 In addition to the model definition with field names and types, you may also want to provide the LLM with an additional context about what each field/model represents. In this case, include a `Field(description="...")` for each field, and a docstring for each model. This is a good place to ask nicely for other attributes you’ll like the value to have (e.g. minimum or maximum values, date formats, …). There’s no guarantee that these requests will be honoured, but the LLM will usually make a best effort to do so.

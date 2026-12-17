@@ -85,6 +85,7 @@ Chat.app(
     bg_thread=None,
     echo=None,
     content='all',
+    history=None,
     kwargs=None,
 )
 ```
@@ -103,6 +104,7 @@ Enter a web-based chat app to interact with the LLM.
 | bg_thread | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[bool](https://docs.python.org/3/builtins/functions.html#bool)\] | Whether to run the app in a background thread. If `None`, the app will run in a background thread if the current environment is a notebook. | `None` |
 | echo | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[`EchoOptions`\] | One of the following (defaults to `"none"` when `stream=True` and `"text"` when `stream=False`): - `"text"`: Echo just the text content of the response. - `"output"`: Echo text and tool call content. - `"all"`: Echo both the assistant and user turn. - `"none"`: Do not echo any content. | `None` |
 | content | [Literal](https://docs.python.org/3/library/typing.html#typing.Literal)\['text', 'all'\] | Whether to display text content or all content (i.e., tool calls). | `'all'` |
+| history | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[bool](https://docs.python.org/3/builtins/functions.html#bool)\] | Whether to enable shinychat’s conversation-history feature (a drawer for browsing and resuming past conversations, persisted to disk). Defaults to `None`, which enables it only when the chat has no turns yet. shinychat can’t fold turns the chat already had before the app started (e.g., from earlier `.chat()` calls) into that persisted history, so they’d inform the model but never appear in the UI. When the chat already has turns, the default instead disables history for the session and replays those turns into the UI as soon as the app starts. Pass `True` or `False` explicitly to override this – e.g. `True` to keep the history drawer even though earlier turns won’t be shown. | `None` |
 | kwargs | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[SubmitInputArgsT](https://posit-dev.github.io/chatlas/reference/types.SubmitInputArgsT.html#chatlas.types.SubmitInputArgsT)\] | Additional keyword arguments to pass to the method used for requesting the response. | `None` |
 
 ### chat
@@ -154,7 +156,14 @@ Generate a response from the chat asynchronously.
 ### chat_structured
 
 ``` python
-Chat.chat_structured(*args, data_model, echo='none', stream=False, kwargs=None)
+Chat.chat_structured(
+    *args,
+    data_model,
+    echo='none',
+    stream=False,
+    include_tools=True,
+    kwargs=None,
+)
 ```
 
 Extract structured data.
@@ -167,6 +176,7 @@ Extract structured data.
 | data_model | [type](https://docs.python.org/3/builtins/functions.html#type)\[`BaseModelT`\] | A Pydantic model describing the structure of the data to extract. | *required* |
 | echo | `EchoOptions` | One of the following (default is “none”): - `"text"`: Echo just the text content of the response. - `"output"`: Echo text and tool call content. - `"all"`: Echo both the assistant and user turn. - `"none"`: Do not echo any content. | `'none'` |
 | stream | [bool](https://docs.python.org/3/builtins/functions.html#bool) | Whether to stream the response (i.e., have the response appear in chunks). | `False` |
+| include_tools | [bool](https://docs.python.org/3/builtins/functions.html#bool) | Whether the model can call the chat’s registered tools. Set to `False` if the provider doesn’t support tools with structured output. | `True` |
 | kwargs | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[SubmitInputArgsT](https://posit-dev.github.io/chatlas/reference/types.SubmitInputArgsT.html#chatlas.types.SubmitInputArgsT)\] | Additional keyword arguments to pass to the method used for requesting the response. | `None` |
 
 #### Returns
@@ -183,6 +193,7 @@ Chat.chat_structured_async(
     data_model,
     echo='none',
     stream=False,
+    include_tools=True,
     kwargs=None,
 )
 ```
@@ -197,6 +208,7 @@ Extract structured data from the given input asynchronously.
 | data_model | [type](https://docs.python.org/3/builtins/functions.html#type)\[`BaseModelT`\] | A Pydantic model describing the structure of the data to extract. | *required* |
 | echo | `EchoOptions` | One of the following (default is “none”): - `"text"`: Echo just the text content of the response. - `"output"`: Echo text and tool call content. - `"all"`: Echo both the assistant and user turn. - `"none"`: Do not echo any content. | `'none'` |
 | stream | [bool](https://docs.python.org/3/builtins/functions.html#bool) | Whether to stream the response (i.e., have the response appear in chunks). Defaults to `True` if `echo` is not “none”. | `False` |
+| include_tools | [bool](https://docs.python.org/3/builtins/functions.html#bool) | Whether the model can call the chat’s registered tools. Set to `False` if the provider doesn’t support tools with structured output. | `True` |
 | kwargs | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[SubmitInputArgsT](https://posit-dev.github.io/chatlas/reference/types.SubmitInputArgsT.html#chatlas.types.SubmitInputArgsT)\] | Additional keyword arguments to pass to the method used for requesting the response. | `None` |
 
 #### Returns
