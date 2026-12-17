@@ -14,6 +14,7 @@ from chatlas._content import (
     ContentUploaded,
     WebSource,
 )
+from chatlas._model import Model
 from chatlas._provider_openai import OpenAIProvider, as_input_param
 from chatlas._provider_openai import (
     normalize_finish_reason as openai_normalize_finish_reason,
@@ -816,7 +817,7 @@ def usage_completion(**details) -> Response:
 
 
 def test_openai_cache_writes_count_as_input_tokens():
-    provider = OpenAIProvider(model="gpt-5.6", api_key="dummy")
+    provider = OpenAIProvider(api_key="dummy")
     completion = usage_completion(
         cache_write_tokens=7000,
         cache_write_tokens_details={"ttl_30m_tokens": 7000, "ttl_12h_tokens": 0},
@@ -829,7 +830,7 @@ def test_openai_cache_writes_count_as_input_tokens():
     [(7000, 0), (0, 7000), (3000, 4000)],
 )
 def test_openai_cache_writes_cost_extra(ttl_30m: int, ttl_12h: int):
-    provider = OpenAIProvider(model="gpt-5.6", api_key="dummy")
+    provider = OpenAIProvider(api_key="dummy")
     completion = usage_completion(
         cache_write_tokens=ttl_30m + ttl_12h,
         cache_write_tokens_details={
@@ -842,22 +843,26 @@ def test_openai_cache_writes_cost_extra(ttl_30m: int, ttl_12h: int):
     premium = int(0.25 * ttl_30m + 1.5 * ttl_12h)
     expected = get_token_cost("OpenAI", "gpt-5.6", (8000 + premium, 100, 4000))
     assert expected is not None
-    assert provider.value_cost(completion) == pytest.approx(expected)
+    assert provider.value_cost(
+        completion, model=Model(name="gpt-5.6")
+    ) == pytest.approx(expected)
 
 
 def test_openai_cache_writes_without_lifetimes_cost_nothing_extra():
     # Models that don't bill cache writes report them without the lifetime breakdown.
-    provider = OpenAIProvider(model="gpt-5.6", api_key="dummy")
+    provider = OpenAIProvider(api_key="dummy")
     completion = usage_completion(cache_write_tokens=7000)
 
     expected = get_token_cost("OpenAI", "gpt-5.6", (8000, 100, 4000))
-    assert provider.value_cost(completion) == pytest.approx(expected)
+    assert provider.value_cost(
+        completion, model=Model(name="gpt-5.6")
+    ) == pytest.approx(expected)
 
 
 def test_openai_cache_write_cost_with_untyped_lifetimes():
     # `openai` < 3.45 doesn't type `cache_write_tokens_details`, so it arrives
     # as a plain dict. Simulate that by skipping validation.
-    provider = OpenAIProvider(model="gpt-5.6", api_key="dummy")
+    provider = OpenAIProvider(api_key="dummy")
     completion = usage_completion()
     assert completion.usage is not None
     completion.usage.input_tokens_details = InputTokensDetails.construct(
@@ -867,4 +872,6 @@ def test_openai_cache_write_cost_with_untyped_lifetimes():
     )
 
     expected = get_token_cost("OpenAI", "gpt-5.6", (8000 + int(0.25 * 7000), 100, 4000))
-    assert provider.value_cost(completion) == pytest.approx(expected)
+    assert provider.value_cost(
+        completion, model=Model(name="gpt-5.6")
+    ) == pytest.approx(expected)
