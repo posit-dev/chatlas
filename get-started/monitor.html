@@ -403,6 +403,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#configuration-module-pattern" id="toc-configuration-module-pattern" class="nav-link" data-scroll-target="#configuration-module-pattern">Configuration Module Pattern</a></li>
   <li><a href="#environment-based-configuration" id="toc-environment-based-configuration" class="nav-link" data-scroll-target="#environment-based-configuration">Environment-based configuration</a></li>
   <li><a href="#whats-captured" id="toc-whats-captured" class="nav-link" data-scroll-target="#whats-captured">What’s Captured</a></li>
+  <li><a href="#metrics" id="toc-metrics" class="nav-link" data-scroll-target="#metrics">Metrics</a></li>
   <li><a href="#content-capture" id="toc-content-capture" class="nav-link" data-scroll-target="#content-capture">Content Capture</a></li>
   </ul></li>
   <li><a href="#lower-level-instrumentation" id="toc-lower-level-instrumentation" class="nav-link" data-scroll-target="#lower-level-instrumentation">Lower-Level Instrumentation</a>
@@ -456,51 +457,46 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 ├── execute_tool get_weather      # each tool invocation
 ├── chat gpt-4o                   # follow-up model call
 └── ...</code></pre>
-<p>These spans are always emitted, but they go nowhere until you configure a backend to receive them. That’s because chatlas depends only on the lightweight <code>opentelemetry-api</code> package, which defines spans without recording them. To actually capture and export traces, you install the OpenTelemetry <strong>SDK</strong> and point it at a destination — which is exactly what the next section does.</p>
+<p>These spans, along with <a href="#metrics">metrics</a>, are always emitted, but they go nowhere until you configure a backend to receive them. That’s because chatlas depends only on the lightweight <code>opentelemetry-api</code> package, which defines telemetry without recording it. To actually capture and export it, you install the OpenTelemetry <strong>SDK</strong> and point it at a destination — which is exactly what the next section does.</p>
 </section>
 <section id="quick-start-console-output" class="level3">
 <h3 class="anchored" data-anchor-id="quick-start-console-output">Quick Start: Console Output</h3>
-<p>The simplest way to see chatlas spans is to print them to the console. Install the OTel SDK via the <code>otel</code> extra:</p>
+<p>The simplest way to see chatlas telemetry is to print it to the console. Install the OTel SDK and its <code>opentelemetry-instrument</code> command via the <code>otel</code> extra:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">"chatlas[otel]"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Then configure a console exporter before creating any chats:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> opentelemetry <span class="im">import</span> trace</span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> opentelemetry.sdk.trace <span class="im">import</span> TracerProvider</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> opentelemetry.sdk.trace.export <span class="im">import</span> ConsoleSpanExporter, SimpleSpanProcessor</span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>provider <span class="op">=</span> TracerProvider()</span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter()))</span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>trace.set_tracer_provider(provider)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>That’s it — chatlas will automatically emit spans for every <code>chat()</code>, <code>stream()</code>, and tool invocation.</p>
+<p>Then run your app (say, <code>app.py</code>) with <code>opentelemetry-instrument</code>, which configures the SDK before your code starts:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">opentelemetry-instrument</span> <span class="dt">\</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">--traces_exporter</span> console <span class="dt">\</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">--metrics_exporter</span> console <span class="dt">\</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">--logs_exporter</span> none <span class="dt">\</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>  python app.py</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>That’s it — no setup code in your app. Chatlas will automatically emit spans for every <code>chat()</code>, <code>stream()</code>, and tool invocation, and metrics are printed periodically and at shutdown.</p>
 </section>
 <section id="a-worked-example" class="level3">
 <h3 class="anchored" data-anchor-id="a-worked-example">A worked example</h3>
-<p>Here’s a small travel assistant with a <code>get_weather</code> tool. The tool opens its own span (<code>fetch_forecast</code>) to represent the work it does, and we instrument <a href="https://github.com/encode/httpx"><code>httpx</code></a> — the HTTP library the provider SDKs use — so the underlying API request shows up too:</p>
+<p>Here’s a small travel assistant with a <code>get_weather</code> tool. The tool opens its own span (<code>fetch_forecast</code>) to represent the work it does, and we instrument <a href="https://github.com/encode/httpx"><code>httpx</code></a> — the HTTP library the provider SDKs use — so the underlying API request shows up too. <code>opentelemetry-instrument</code> turns on any installed instrumentor, so that only takes an install:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install opentelemetry-instrumentation-httpx</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Save the code below as <code>app.py</code> and run it with the command above:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> time</span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> opentelemetry <span class="im">import</span> trace</span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> opentelemetry.instrumentation.httpx <span class="im">import</span> HTTPXClientInstrumentor</span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> chatlas <span class="im">import</span> ChatOpenAI</span>
-<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Optional: nests the underlying HTTP call under each `chat` span</span></span>
-<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>HTTPXClientInstrumentor().instrument()</span>
-<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>tracer <span class="op">=</span> trace.get_tracer(<span class="st">"travel_assistant"</span>)</span>
-<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> get_weather(city: <span class="bu">str</span>) <span class="op">-&gt;</span> <span class="bu">str</span>:</span>
-<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>    <span class="co">"Get the current weather forecast for a city."</span></span>
-<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>    <span class="cf">with</span> tracer.start_as_current_span(<span class="st">"fetch_forecast"</span>):</span>
-<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>        time.sleep(<span class="fl">0.3</span>)  <span class="co"># stand-in for a real forecast lookup</span></span>
-<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="ss">f"</span><span class="sc">{</span>city<span class="sc">}</span><span class="ss">: 14°C, light rain, breezy this weekend."</span></span>
-<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>chat <span class="op">=</span> ChatOpenAI(</span>
-<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>    model<span class="op">=</span><span class="st">"gpt-4o"</span>,</span>
-<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>    system_prompt<span class="op">=</span>(</span>
-<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>        <span class="st">"You are a concise travel assistant. "</span></span>
-<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>        <span class="st">"Always call get_weather before advising what to pack."</span></span>
-<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>    ),</span>
-<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a>chat.register_tool(get_weather)</span>
-<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a>chat.chat(<span class="st">"I'm headed to Tokyo this weekend — what should I pack?"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> chatlas <span class="im">import</span> ChatOpenAI</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>tracer <span class="op">=</span> trace.get_tracer(<span class="st">"travel_assistant"</span>)</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> get_weather(city: <span class="bu">str</span>) <span class="op">-&gt;</span> <span class="bu">str</span>:</span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>    <span class="co">"Get the current weather forecast for a city."</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">with</span> tracer.start_as_current_span(<span class="st">"fetch_forecast"</span>):</span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>        time.sleep(<span class="fl">0.3</span>)  <span class="co"># stand-in for a real forecast lookup</span></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="ss">f"</span><span class="sc">{</span>city<span class="sc">}</span><span class="ss">: 14°C, light rain, breezy this weekend."</span></span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>chat <span class="op">=</span> ChatOpenAI(</span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>    model<span class="op">=</span><span class="st">"gpt-4o"</span>,</span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>    system_prompt<span class="op">=</span>(</span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>        <span class="st">"You are a concise travel assistant. "</span></span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>        <span class="st">"Always call get_weather before advising what to pack."</span></span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>    ),</span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>chat.register_tool(get_weather)</span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>chat.chat(<span class="st">"I'm headed to Tokyo this weekend — what should I pack?"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Sent to a backend with a timeline view, the resulting trace looks like this:</p>
 <!-- otel-trace.svg is generated from a live run of this example by scripts/gen_otel_trace_svg.py -->
 <div class="quarto-figure quarto-figure-center">
@@ -509,7 +505,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <figcaption>A trace waterfall showing the <code>invoke_agent</code> span over the full request, two <code>chat gpt-4o</code> spans for the model calls, an <code>execute_tool get_weather</code> span, and the nested <code>POST</code> and <code>fetch_forecast</code> spans underneath them.</figcaption>
 </figure>
 </div>
-<p>Read top to bottom, this is the whole agent loop in one connected trace: the model decides to call the tool, the tool runs (with its own <code>fetch_forecast</code> work nested inside <code>execute_tool</code>), and a follow-up model call produces the answer. The two <code>POST</code> rows are the real HTTP requests, nested under their <code>chat</code> spans because chatlas keeps each span active while the provider call is in flight. Drop the <code>HTTPXClientInstrumentor</code> line and you’d still get the <code>invoke_agent</code>, <code>chat</code>, and <code>execute_tool</code> spans — just without the HTTP detail.</p>
+<p>Read top to bottom, this is the whole agent loop in one connected trace: the model decides to call the tool, the tool runs (with its own <code>fetch_forecast</code> work nested inside <code>execute_tool</code>), and a follow-up model call produces the answer. The two <code>POST</code> rows are the real HTTP requests, nested under their <code>chat</code> spans because chatlas keeps each span active while the provider call is in flight. Without the <code>httpx</code> instrumentor you’d still get the <code>invoke_agent</code>, <code>chat</code>, and <code>execute_tool</code> spans — just without the HTTP detail.</p>
 <p>By default the trace captures this <em>structure</em> but not the <em>message text</em> — the prompts and responses are omitted unless you opt in (see <a href="#content-capture">Content Capture</a>). Instrumenting <code>httpx</code> is the simplest way to add lower-level HTTP detail; <a href="#lower-level-instrumentation">Lower-level instrumentation</a> covers the full range of options.</p>
 </section>
 <section id="production-logfire" class="level3">
@@ -520,7 +516,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> logfire</span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>logfire.configure()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Other OpenTelemetry-compatible backends (Datadog, Honeycomb, Jaeger, etc.) work too — just configure the appropriate exporter via the standard <code>opentelemetry-sdk</code> and <code>opentelemetry-exporter-*</code> packages.</p>
+<p>This sets up both traces and metrics, so there’s nothing else to configure.</p>
+<p>Other OpenTelemetry-compatible backends (Datadog, Honeycomb, Jaeger, etc.) work too — see <a href="#environment-based-configuration">Environment-based configuration</a> below.</p>
 </section>
 <section id="configuration-module-pattern" class="level3">
 <h3 class="anchored" data-anchor-id="configuration-module-pattern">Configuration Module Pattern</h3>
@@ -535,22 +532,40 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="environment-based-configuration" class="level3">
 <h3 class="anchored" data-anchor-id="environment-based-configuration">Environment-based configuration</h3>
-<p>The OpenTelemetry SDK can read its exporter settings from <a href="https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/">standard environment variables</a>, so you can point chatlas’s traces at a backend without changing code — and without hard-coding the endpoint or its credentials in your app:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="va">OTEL_EXPORTER_OTLP_ENDPOINT</span><span class="op">=</span><span class="st">"https://logfire-eu.pydantic.dev"</span></span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="va">OTEL_EXPORTER_OTLP_HEADERS</span><span class="op">=</span><span class="st">"Authorization=&lt;your-write-token&gt;"</span></span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="va">OTEL_SERVICE_NAME</span><span class="op">=</span><span class="st">"my-chatlas-app"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>These are read when the SDK is configured from the environment — for example, the zero-code <code>opentelemetry-instrument</code> approach <a href="#lower-level-instrumentation">described below</a> — so the same app can run locally and in production with only its environment changed. Most hosting platforms let you set these per deployment; on <a href="https://posit.co/products/enterprise/connect/">Posit Connect</a>, for instance, you set them as <a href="https://docs.posit.co/connect/user/content-settings/#setting-env-vars">content environment variables</a>.</p>
+<p><code>opentelemetry-instrument</code> can read its exporter settings from <a href="https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/">standard environment variables</a>, so you can point chatlas’s telemetry at a backend without changing code — and without hard-coding the endpoint or its credentials in your app. For example, to send traces and metrics to an OTLP-compatible collector or backend:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">"opentelemetry-distro[otlp]"</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">OTEL_TRACES_EXPORTER</span><span class="op">=</span>otlp</span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">OTEL_METRICS_EXPORTER</span><span class="op">=</span>otlp</span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">OTEL_LOGS_EXPORTER</span><span class="op">=</span>none</span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">OTEL_EXPORTER_OTLP_PROTOCOL</span><span class="op">=</span>http/protobuf</span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">OTEL_EXPORTER_OTLP_ENDPOINT</span><span class="op">=</span><span class="st">"http://localhost:4318"</span></span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">OTEL_SERVICE_NAME</span><span class="op">=</span><span class="st">"my-chatlas-app"</span></span>
+<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a><span class="ex">opentelemetry-instrument</span> python app.py</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Replace the endpoint with your backend’s address, and set <code>OTEL_EXPORTER_OTLP_HEADERS</code> if it requires authentication. These variables only take effect when the app runs under <code>opentelemetry-instrument</code>; a plain <code>python app.py</code> ignores them.</p>
+<p>The same app can then run locally and in production with only its environment changed. Most hosting platforms let you set these per deployment; on <a href="https://posit.co/products/enterprise/connect/">Posit Connect</a>, for instance, you set them as <a href="https://docs.posit.co/connect/user/content-settings/#setting-env-vars">content environment variables</a>.</p>
 <p>Some platforms also emit their own OpenTelemetry data. Posit Connect (2026.02.0+) traces the <em>platform</em> — request latency, job queues, content execution and deployment — which administrators can export to the same backend. That’s separate from the spans your app emits (Connect doesn’t collect your application’s traces for you), but sending both to one tool puts your chatlas traces alongside the platform activity around them. See Connect’s <a href="https://docs.posit.co/connect/admin/opentelemetry/">OpenTelemetry guide</a>.</p>
 </section>
 <section id="whats-captured" class="level3">
 <h3 class="anchored" data-anchor-id="whats-captured">What’s Captured</h3>
 <p>Chatlas follows the <a href="https://opentelemetry.io/docs/specs/semconv/gen-ai/">OpenTelemetry GenAI semantic conventions</a>, so attribute names (<code>gen_ai.*</code>) are consistent with other GenAI-instrumented libraries and are understood by OTel-aware backends out of the box. The lists below are representative rather than exhaustive — see the spec for the full set.</p>
-<p>The <strong>agent span</strong> (<code>invoke_agent</code>) brackets the whole chat loop and records the provider and requested model (<code>gen_ai.provider.name</code>, <code>gen_ai.request.model</code>).</p>
+<p>The <strong>agent span</strong> (<code>invoke_agent</code>) brackets the whole chat loop and records:</p>
+<ul>
+<li>Provider and requested model (<code>gen_ai.provider.name</code>, <code>gen_ai.request.model</code>)</li>
+<li>How the invocation went: end-to-end duration, inference call and tool call counts (<code>gen_ai.invoke_agent.duration</code>, <code>gen_ai.invoke_agent.inference_calls</code>, <code>gen_ai.invoke_agent.tool_calls</code>), and total token usage (<code>gen_ai.usage.input_tokens</code>, <code>gen_ai.usage.output_tokens</code>)</li>
+<li>An error status and <code>error.type</code> if the invocation failed, was cancelled, or was interrupted</li>
+</ul>
 <p>Each <strong>chat span</strong> (one per model API call) records:</p>
 <ul>
 <li>Provider and requested model (<code>gen_ai.provider.name</code>, <code>gen_ai.request.model</code>)</li>
-<li>Token usage (<code>gen_ai.usage.input_tokens</code>, <code>gen_ai.usage.output_tokens</code>)</li>
-<li>Response model and ID (<code>gen_ai.response.model</code>, <code>gen_ai.response.id</code>)</li>
+<li>Server address and port (<code>server.address</code>, <code>server.port</code>)</li>
+<li>Request parameters that were actually sent (<code>gen_ai.request.max_tokens</code>, <code>gen_ai.request.temperature</code>, <code>gen_ai.request.reasoning.level</code>, etc.), plus <code>gen_ai.request.stream</code> for streamed requests and <code>gen_ai.output.type</code> when structured output is requested</li>
+<li>Token usage (<code>gen_ai.usage.input_tokens</code>, <code>gen_ai.usage.output_tokens</code>), including cache-read and reasoning tokens when the provider reports them (<code>gen_ai.usage.cache_read.input_tokens</code>, <code>gen_ai.usage.reasoning.output_tokens</code>)</li>
+<li>Response model and ID (<code>gen_ai.response.model</code>, <code>gen_ai.response.id</code>), plus the finish reason (<code>gen_ai.response.finish_reasons</code>)</li>
+<li>For streamed responses, time to first non-empty text or thinking token (<code>gen_ai.response.time_to_first_chunk</code>)</li>
+<li>Tool definitions sent with the request (<code>gen_ai.tool.definitions</code>, when content capture is enabled)</li>
+<li>An error status and <code>error.type</code> for failed (<code>RuntimeError</code>, etc.), <code>cancelled</code>, and <code>interrupted</code> requests. Successful requests leave the status unset, as the OpenTelemetry spec asks of instrumentation libraries.</li>
 <li>Optionally, the message content itself (system prompt, input messages, output messages) — see <a href="#content-capture">Content Capture</a> below</li>
 </ul>
 <p>Each <strong>tool span</strong> (<code>execute_tool</code>, one per tool invocation) records:</p>
@@ -559,10 +574,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>Errors, if the tool raises (<code>error.type</code>, plus the exception is recorded on the span)</li>
 </ul>
 </section>
+<section id="metrics" class="level3">
+<h3 class="anchored" data-anchor-id="metrics">Metrics</h3>
+<p>Chatlas emits metrics defined by the <a href="https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-metrics/">GenAI semantic conventions</a>. The OpenTelemetry SDK aggregates these measurements and exports them to your backend.</p>
+<p>All of the setups above export metrics alongside traces. Metrics are exported periodically (every 60 seconds by default) and at shutdown; to export more often, set <code>OTEL_METRIC_EXPORT_INTERVAL</code> (in milliseconds) before starting the app:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">OTEL_METRIC_EXPORT_INTERVAL</span><span class="op">=</span>5000</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>For each model API call:</p>
+<ul>
+<li><code>gen_ai.client.inference.duration</code> (histogram) — end-to-end request duration, tagged with <code>error.type</code> for failed, <code>cancelled</code>, or <code>interrupted</code> requests</li>
+<li><code>gen_ai.client.inference.operation.input_tokens</code> / <code>gen_ai.client.inference.operation.output_tokens</code> (histograms) — token usage per call</li>
+<li><code>gen_ai.client.inference.usage.input_tokens</code> / <code>gen_ai.client.inference.usage.output_tokens</code> / <code>gen_ai.client.inference.usage.cache_read.input_tokens</code> / <code>gen_ai.client.inference.usage.reasoning.output_tokens</code> (counters) — cumulative token usage, broken down by <code>gen_ai.token.modality</code> (currently always <code>unknown</code>, since providers only report totals)</li>
+<li>For streamed responses, <code>gen_ai.client.inference.time_to_first_chunk</code> and <code>gen_ai.client.inference.time_per_output_chunk</code> (histograms)</li>
+</ul>
+<p>For each tool invocation, <code>gen_ai.execute_tool.duration</code> (histogram), tagged with <code>error.type</code> when the tool fails or is interrupted.</p>
+<p>For each agent-loop invocation (one <code>chat()</code>/<code>stream()</code> call), <code>gen_ai.invoke_agent.duration</code>, <code>gen_ai.invoke_agent.inference_calls</code>, and <code>gen_ai.invoke_agent.tool_calls</code> (histograms).</p>
+<p>Model and agent metrics carry <code>gen_ai.provider.name</code>, <code>gen_ai.request.model</code>, <code>server.address</code>, and <code>server.port</code>, so you can group measurements by model or endpoint. Tool metrics carry <code>gen_ai.tool.name</code> and <code>gen_ai.tool.type</code>.</p>
+</section>
 <section id="content-capture" class="level3">
 <h3 class="anchored" data-anchor-id="content-capture">Content Capture</h3>
 <p>Message content is <strong>not</strong> captured by default (it may contain sensitive data). To enable:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT</span><span class="op">=</span>true</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT</span><span class="op">=</span>true</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
 <section id="lower-level-instrumentation" class="level2">
@@ -584,14 +615,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="openllmetry" class="level3">
 <h3 class="anchored" data-anchor-id="openllmetry">OpenLLMetry</h3>
 <p>The most convenient way to get GenAI-aware spans across many providers at once is <a href="https://github.com/traceloop/openllmetry">openllmetry</a>, which can be as easy as adding the following code to your app:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install traceloop-sdk</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> traceloop.sdk <span class="im">import</span> Traceloop</span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>Traceloop.init(</span>
-<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>  app_name<span class="op">=</span><span class="st">"my app name"</span>,</span>
-<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>  disable_batch<span class="op">=</span><span class="va">True</span>,</span>
-<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a>  telemetry_enabled<span class="op">=</span><span class="va">False</span></span>
-<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install traceloop-sdk</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> traceloop.sdk <span class="im">import</span> Traceloop</span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>Traceloop.init(</span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a>  app_name<span class="op">=</span><span class="st">"my app name"</span>,</span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a>  disable_batch<span class="op">=</span><span class="va">True</span>,</span>
+<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a>  telemetry_enabled<span class="op">=</span><span class="va">False</span></span>
+<span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>From here, a quick and easy way to get started visualizing your app’s telemetry data is to sign up for a (free) <a href="https://traceloop.com/">Traceloop</a> account. Openllmetry does, however, <a href="https://www.traceloop.com/docs/openllmetry/integrations/introduction">integrate with many other observability platforms</a>. If you want to avoid the Traceloop Python SDK, you can also use these OTel instrumentation libraries from the openllmetry project more directly (e.g., <a href="https://github.com/traceloop/openllmetry/tree/main/packages/opentelemetry-instrumentation-openai">openai</a> and <a href="https://github.com/traceloop/openllmetry/tree/main/packages/opentelemetry-instrumentation-anthropic">anthropic</a>).</p>
 </section>
 <section id="official-opentelemetry-libraries" class="level3">
@@ -614,10 +645,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div id="callout-1" class="callout-1-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
 <p>To be sure a particular provider uses the <code>openai</code> SDK, make sure the class of the <code>.provider</code> attribute is <code>OpenAIProvider</code>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> chatlas <span class="im">import</span> ChatOpenAI</span>
-<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>chat <span class="op">=</span> ChatOpenAI()</span>
-<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>chat.provider</span>
-<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a><span class="co"># &lt;chatlas._openai.OpenAIProvider object at 0x103d2fdd0&gt;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> chatlas <span class="im">import</span> ChatOpenAI</span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>chat <span class="op">=</span> ChatOpenAI()</span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>chat.provider</span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a><span class="co"># &lt;chatlas._openai.OpenAIProvider object at 0x103d2fdd0&gt;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 </div>
 </div>
@@ -626,9 +657,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <summary>
 <code>main.py</code>
 </summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> chatlas <span class="im">import</span> ChatOpenAI</span>
-<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>chat <span class="op">=</span> ChatOpenAI()</span>
-<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>chat.chat(<span class="st">"Hello world!"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> chatlas <span class="im">import</span> ChatOpenAI</span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>chat <span class="op">=</span> ChatOpenAI()</span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>chat.chat(<span class="st">"Hello world!"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <p>You may also want to tweak the environment variables in <code>.env</code> to target the relevant OTel collector and service name.</p>
 </section>
@@ -636,10 +667,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="anthropic">Anthropic</h3>
 <p>Both the <code>ChatAnthropic()</code> and <code>ChatBedrockAnthropic()</code> providers use the <a href="https://pypi.org/project/anthropic/">anthropic</a> Python SDK under the hood. As a result, you can use the <a href="https://github.com/traceloop/openllmetry/tree/main/packages/opentelemetry-instrumentation-anthropic">opentelemetry-instrumentation-anthropic</a> package to add OTel instrumentation your app.</p>
 <p>To do this, you’ll need to install the package:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install opentelemetry-instrumentation-anthropic</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Then, add the following instrumentation code to your app:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> opentelemetry.instrumentation.anthropic <span class="im">import</span> AnthropicInstrumentor</span>
-<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a>AnthropicInstrumentor().instrument()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install opentelemetry-instrumentation-anthropic</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Then run your app with <code>opentelemetry-instrument</code>, as in the <a href="#quick-start-console-output">Quick Start</a>, which turns the instrumentor on automatically.</p>
 </section>
 <section id="google" class="level3">
 <h3 class="anchored" data-anchor-id="google">Google</h3>

@@ -355,15 +355,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <section id="new-features" class="level3">
 <h3 class="anchored" data-anchor-id="new-features">New features</h3>
 <ul>
+<li>chatlas’s OpenTelemetry integration now emits <strong>metrics</strong> as well as traces: request latency, token usage (including cache-read and reasoning tokens), tool execution time, and model/tool call counts, following the <a href="https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-metrics/">GenAI semantic conventions</a>. Metrics use the same SDK setup as traces, so nothing changes if you don’t have one configured. The <code>otel</code> extra now also installs the <code>opentelemetry-instrument</code> command, which sets up both without any code: <code>opentelemetry-instrument --traces_exporter console --metrics_exporter console python app.py</code>. (#470)</li>
 <li>New <code>chat.get_model_object()</code> returns the chat’s model name and settings (from <code>set_model_params()</code> and <code>kwargs_chat</code>) together, as a <code>chatlas.types.Model</code>. (#502)</li>
 <li>Files uploaded with <code>chat.files</code> can now be reused later from their id alone: pass the result of <code>chat.files.get()</code> (or an item from <code>chat.files.list()</code>) straight to <code>.chat()</code>, e.g.&nbsp;<code>chat.chat("Summarize this.", chat.files.get("file_011CRabc..."))</code>. More generally, any object with a <code>to_content()</code> method is now accepted as chat input, so other packages can make their own objects usable in a chat. (#417)</li>
 <li><code>.chat_structured()</code> can now call registered tools before returning the data (previously, a tool call made extraction fail). If your provider doesn’t support tools with structured output, pass <code>include_tools=False</code>.</li>
 <li>MCP tool results now keep more of what the server sends: <code>structuredContent</code> is passed to the model instead of being dropped, and the result’s <code>_meta</code> is available in <code>ContentToolResult.extra</code>, so servers can send client-only hints (e.g.&nbsp;shinychat display options) that the model never sees.</li>
+<li>Providers that can determine their endpoint now expose it as <code>chat.provider.base_url</code>, handy for confirming that a proxy or gateway was picked up correctly. (#469)</li>
 </ul>
 </section>
 <section id="improvements" class="level3">
 <h3 class="anchored" data-anchor-id="improvements">Improvements</h3>
 <ul>
+<li>OpenTelemetry chat spans now record more of what you need to debug a request: the server address, request parameters (temperature, max tokens, reasoning level, streaming, etc.), the finish reason, and cache-read/reasoning token counts; with content capture enabled, they also include the tool definitions sent. (#470)</li>
 <li><code>pip install "chatlas[snowflake]"</code> no longer installs torch, so it’s much lighter and now works on Python 3.13+.</li>
 <li><code>ChatBedrockAnthropic(reasoning=)</code> now accepts an effort level such as <code>"high"</code>, as <code>ChatAnthropic()</code> does. Before, there was no way to enable thinking with its default model.</li>
 <li>The MCP client now supports the latest MCP protocol revision (<code>2026-07-28</code>). (#456)</li>
@@ -382,6 +385,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <li>Structured-output requests to most OpenAI-compatible providers no longer include OpenAI’s <code>strict</code> flag, which some backends reject. Requests to OpenAI, <code>ChatGroq()</code>, <code>ChatAzureOpenAICompletions()</code>, and <code>ChatPosit()</code> with <code>openai/</code> models are unchanged. If structured output becomes less reliable with your provider, pass <code>strict=True</code> to <code>ChatOpenAICompletions()</code>, <code>ChatOpenRouter()</code>, <code>ChatPortkey()</code>, or <code>ChatHuggingFace()</code>.</li>
 <li>New default models: <code>claude-sonnet-5-5</code> for <code>ChatAnthropic()</code>, <code>ChatBedrockAnthropic()</code>, <code>ChatBedrock()</code>, <code>ChatPosit()</code>, and <code>ChatSnowflake()</code>; <code>gpt-6.1-terra</code> for <code>ChatOpenAI()</code>, <code>ChatOpenAICompletions()</code>, and <code>ChatOpenRouter()</code> (model-detection for reasoning models now also recognizes <code>gpt-6*</code>); <code>gemini-3.8-flash</code> for <code>ChatGoogle()</code> and <code>ChatVertex()</code>; <code>databricks-claude-sonnet-5</code> for <code>ChatDatabricks()</code>; and <code>deepseek-flash</code> for <code>ChatDeepSeek()</code>. (#500, #513)</li>
 <li><code>pip install "chatlas[eval]"</code> now requires Python 3.11 or later. (#493)</li>
+<li>For OpenTelemetry users: <code>gen_ai.provider.name</code> now uses the semantic convention’s well-known values (e.g.&nbsp;<code>gcp.gemini</code>, <code>gcp.vertex_ai</code>, <code>aws.bedrock</code>, <code>azure.ai.openai</code>, <code>mistral_ai</code>) instead of chatlas’s own strings, and the <code>invoke_agent</code> span’s kind is now <code>internal</code> (previously <code>client</code>) – update dashboards or alerts that filter on the old values. chatlas also now requires <code>opentelemetry-api</code> 1.30 or later. (#470)</li>
 </ul>
 </section>
 <section id="bug-fixes" class="level3">
@@ -394,6 +398,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <li><code>chat.app()</code> no longer fails on startup with shinychat 0.8.0 or later when the chat already has turns, and those earlier turns now appear in the app. To show them, <code>.app()</code> turns off shinychat’s own conversation history; pass <code>history=True</code> to keep it instead. (#512)</li>
 <li>Resuming a chat that ended with an unanswered tool request no longer fails on providers built on Chat Completions (<code>ChatOpenAICompletions()</code>, <code>ChatOpenRouter()</code>, <code>ChatGroq()</code>, etc.). (#476)</li>
 <li>Token usage and cost are no longer under-reported for <code>ChatGoogle()</code>/<code>ChatVertex()</code> with built-in tools such as URL context and search, or for streamed <code>ChatAnthropic()</code>/<code>ChatBedrockAnthropic()</code> turns that use server tools such as web search. (#485, #466)</li>
+<li>A cancelled (<code>StreamController.cancel()</code>) or interrupted (e.g.&nbsp;an abandoned stream, Ctrl-C) request or tool call no longer looks like a success in OpenTelemetry traces; it’s now marked as an error with an <code>error.type</code>, as failed requests already were. (#470)</li>
 <li><code>ChatBedrock()</code> now works with models that some AWS regions serve only through the Responses or Messages API (e.g.&nbsp;Gemma 4 in <code>eu-central-1</code>). (#512)</li>
 <li>Generator tools (“progressive results”) now work with <code>.chat_async()</code> and <code>.stream_async()</code>.</li>
 <li>MCP tools registered with a <code>namespace</code> can now be called. (#458)</li>

@@ -212,6 +212,8 @@ chatlas.Turn py:class 1 reference/Turn.html#chatlas.Turn -
 chatlas._turn.Turn py:class 1 reference/Turn.html#chatlas.Turn chatlas.Turn
 chatlas.token_usage py:function 1 reference/token_usage.html#chatlas.token_usage -
 chatlas._tokens.token_usage py:function 1 reference/token_usage.html#chatlas.token_usage chatlas.token_usage
+chatlas.Provider.base_url py:attribute 1 reference/Provider.html#chatlas.Provider.base_url -
+chatlas._provider.Provider.base_url py:attribute 1 reference/Provider.html#chatlas.Provider.base_url chatlas.Provider.base_url
 chatlas.Provider.batch_poll py:function 1 reference/Provider.html#chatlas.Provider.batch_poll -
 chatlas._provider.Provider.batch_poll py:function 1 reference/Provider.html#chatlas.Provider.batch_poll chatlas.Provider.batch_poll
 chatlas.Provider.batch_result_turn py:function 1 reference/Provider.html#chatlas.Provider.batch_result_turn -
@@ -240,12 +242,18 @@ chatlas.Provider.set_model py:function 1 reference/Provider.html#chatlas.Provide
 chatlas._provider.Provider.set_model py:function 1 reference/Provider.html#chatlas.Provider.set_model chatlas.Provider.set_model
 chatlas.Provider.stream_content py:function 1 reference/Provider.html#chatlas.Provider.stream_content -
 chatlas._provider.Provider.stream_content py:function 1 reference/Provider.html#chatlas.Provider.stream_content chatlas.Provider.stream_content
+chatlas.Provider.structured_output_tool py:function 1 reference/Provider.html#chatlas.Provider.structured_output_tool -
+chatlas._provider.Provider.structured_output_tool py:function 1 reference/Provider.html#chatlas.Provider.structured_output_tool chatlas.Provider.structured_output_tool
 chatlas.Provider.supported_builtin_tools py:attribute 1 reference/Provider.html#chatlas.Provider.supported_builtin_tools -
 chatlas._provider.Provider.supported_builtin_tools py:attribute 1 reference/Provider.html#chatlas.Provider.supported_builtin_tools chatlas.Provider.supported_builtin_tools
 chatlas.Provider.unsupported_builtin_tool_hint py:attribute 1 reference/Provider.html#chatlas.Provider.unsupported_builtin_tool_hint -
 chatlas._provider.Provider.unsupported_builtin_tool_hint py:attribute 1 reference/Provider.html#chatlas.Provider.unsupported_builtin_tool_hint chatlas.Provider.unsupported_builtin_tool_hint
 chatlas.Provider.value_cost py:function 1 reference/Provider.html#chatlas.Provider.value_cost -
 chatlas._provider.Provider.value_cost py:function 1 reference/Provider.html#chatlas.Provider.value_cost chatlas.Provider.value_cost
+chatlas.Provider.value_reasoning_level py:function 1 reference/Provider.html#chatlas.Provider.value_reasoning_level -
+chatlas._provider.Provider.value_reasoning_level py:function 1 reference/Provider.html#chatlas.Provider.value_reasoning_level chatlas.Provider.value_reasoning_level
+chatlas.Provider.value_reasoning_tokens py:function 1 reference/Provider.html#chatlas.Provider.value_reasoning_tokens -
+chatlas._provider.Provider.value_reasoning_tokens py:function 1 reference/Provider.html#chatlas.Provider.value_reasoning_tokens chatlas.Provider.value_reasoning_tokens
 chatlas.Provider py:class 1 reference/Provider.html#chatlas.Provider -
 chatlas._provider.Provider py:class 1 reference/Provider.html#chatlas.Provider chatlas.Provider
 chatlas.types.Model py:class 1 reference/types.Model.html#chatlas.types.Model -

@@ -847,7 +847,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#chatlas.Provider.list_models" id="toc-chatlas.Provider.list_models" class="nav-link" data-scroll-target="#chatlas.Provider.list_models">list_models</a></li>
   <li><a href="#chatlas.Provider.set_model" id="toc-chatlas.Provider.set_model" class="nav-link" data-scroll-target="#chatlas.Provider.set_model">set_model</a></li>
   <li><a href="#chatlas.Provider.stream_content" id="toc-chatlas.Provider.stream_content" class="nav-link" data-scroll-target="#chatlas.Provider.stream_content">stream_content</a></li>
+  <li><a href="#chatlas.Provider.structured_output_tool" id="toc-chatlas.Provider.structured_output_tool" class="nav-link" data-scroll-target="#chatlas.Provider.structured_output_tool">structured_output_tool</a></li>
   <li><a href="#chatlas.Provider.value_cost" id="toc-chatlas.Provider.value_cost" class="nav-link" data-scroll-target="#chatlas.Provider.value_cost">value_cost</a></li>
+  <li><a href="#chatlas.Provider.value_reasoning_level" id="toc-chatlas.Provider.value_reasoning_level" class="nav-link" data-scroll-target="#chatlas.Provider.value_reasoning_level">value_reasoning_level</a></li>
+  <li><a href="#chatlas.Provider.value_reasoning_tokens" id="toc-chatlas.Provider.value_reasoning_tokens" class="nav-link" data-scroll-target="#chatlas.Provider.value_reasoning_tokens">value_reasoning_tokens</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -861,7 +864,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="chatlas.Provider" class="level1">
 <h1>Provider</h1>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>Provider(name, model<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>Provider(name, model<span class="op">=</span><span class="va">None</span>, base_url<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A model provider interface for a <a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat"><code>Chat</code></a>.</p>
 <p>This abstract class defines the interface a model provider must implement in order to be used with a <a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat"><code>Chat</code></a> instance. The provider is responsible for performing the actual chat completion, and for handling the streaming of the completion results.</p>
 <p>Note that this class is exposed for developers who wish to implement their own provider. In general, you should not need to interact with this class directly.</p>
@@ -876,18 +879,22 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
+<td><a href="#chatlas.Provider.base_url">base_url</a></td>
+<td>The base URL the provider sends requests to, if known.</td>
+</tr>
+<tr class="even">
 <td><a href="#chatlas.Provider.model">model</a></td>
 <td>Deprecated: use <a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.model"><code>model</code></a> instead.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#chatlas.Provider.name">name</a></td>
 <td>Get the name of the provider</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#chatlas.Provider.supported_builtin_tools">supported_builtin_tools</a></td>
 <td>The provider-agnostic built-in tool classes (e.g.&nbsp;<code>ToolWebSearch</code>) that this</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#chatlas.Provider.unsupported_builtin_tool_hint">unsupported_builtin_tool_hint</a></td>
 <td>Provider-specific context added to the error raised by</td>
 </tr>
@@ -953,8 +960,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>Content to yield for <code>chunk</code>.</td>
 </tr>
 <tr class="odd">
+<td><a href="#chatlas.Provider.structured_output_tool">structured_output_tool</a></td>
+<td>The private tool added to the request to implement <code>data_model</code>, for</td>
+</tr>
+<tr class="even">
 <td><a href="#chatlas.Provider.value_cost">value_cost</a></td>
 <td>Compute the cost for a completion.</td>
+</tr>
+<tr class="odd">
+<td><a href="#chatlas.Provider.value_reasoning_level">value_reasoning_level</a></td>
+<td>The reasoning effort level that the request arguments <code>kwargs</code> send,</td>
+</tr>
+<tr class="even">
+<td><a href="#chatlas.Provider.value_reasoning_tokens">value_reasoning_tokens</a></td>
+<td>Number of reasoning tokens in the completion, or None if the provider</td>
 </tr>
 </tbody>
 </table>
@@ -1054,9 +1073,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><code>completion</code> is the result of merging every chunk up to and including <code>chunk</code> (i.e.&nbsp;<code>stream_merge_chunks</code> runs first). Providers needing cross-chunk state read it from there rather than storing it on <code>self</code>: a single provider instance is shared across forked chats (<code>Chat.__deepcopy__</code> keeps <code>provider</code> by reference), so several streams can be in flight at once.</p>
 <p><code>turns</code> is the full request history (prior turns plus the newest user turn) that produced this stream, for providers that need to resolve content referencing something outside <code>completion</code> itself (e.g. Anthropic’s <code>document_index</code> citations, which can reference a document from an earlier turn). Defaults to <code>()</code> for callers that don’t have it.</p>
 </section>
+<section id="chatlas.Provider.structured_output_tool" class="level3">
+<h3 class="anchored" data-anchor-id="chatlas.Provider.structured_output_tool">structured_output_tool</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>Provider.structured_output_tool(data_model, model_name)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The private tool added to the request to implement <code>data_model</code>, for providers that implement structured output via tool calling.</p>
+</section>
 <section id="chatlas.Provider.value_cost" class="level3">
 <h3 class="anchored" data-anchor-id="chatlas.Provider.value_cost">value_cost</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>Provider.value_cost(completion, tokens<span class="op">=</span><span class="va">None</span>, <span class="op">*</span>, model)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a>Provider.value_cost(completion, tokens<span class="op">=</span><span class="va">None</span>, <span class="op">*</span>, model)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Compute the cost for a completion.</p>
 <section id="parameters" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters">Parameters</h4>
@@ -1109,9 +1133,19 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 </tbody>
 </table>
-
-
 </section>
+</section>
+<section id="chatlas.Provider.value_reasoning_level" class="level3">
+<h3 class="anchored" data-anchor-id="chatlas.Provider.value_reasoning_level">value_reasoning_level</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>Provider.value_reasoning_level(kwargs)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The reasoning effort level that the request arguments <code>kwargs</code> send, exactly as sent (e.g.&nbsp;“low”, “high”), or None if they send no level (a token budget isn’t a level).</p>
+</section>
+<section id="chatlas.Provider.value_reasoning_tokens" class="level3">
+<h3 class="anchored" data-anchor-id="chatlas.Provider.value_reasoning_tokens">value_reasoning_tokens</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a>Provider.value_reasoning_tokens(completion)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Number of reasoning tokens in the completion, or None if the provider does not report them separately.</p>
+
+
 </section>
 </section>
 </section>

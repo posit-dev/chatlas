@@ -1,7 +1,7 @@
 # Provider
 
 ``` python
-Provider(name, model=None)
+Provider(name, model=None, base_url=None)
 ```
 
 A model provider interface for a [`Chat`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat).
@@ -14,6 +14,7 @@ Note that this class is exposed for developers who wish to implement their own p
 
 | Name | Description |
 |----|----|
+| [base_url](#chatlas.Provider.base_url) | The base URL the provider sends requests to, if known. |
 | [model](#chatlas.Provider.model) | Deprecated: use [`model`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.model) instead. |
 | [name](#chatlas.Provider.name) | Get the name of the provider |
 | [supported_builtin_tools](#chatlas.Provider.supported_builtin_tools) | The provider-agnostic built-in tool classes (e.g. `ToolWebSearch`) that this |
@@ -35,7 +36,10 @@ Note that this class is exposed for developers who wish to implement their own p
 | [list_models](#chatlas.Provider.list_models) | List all available models for the provider. |
 | [set_model](#chatlas.Provider.set_model) | Get the provider to use after the chat’s model changes to `value`. |
 | [stream_content](#chatlas.Provider.stream_content) | Content to yield for `chunk`. |
+| [structured_output_tool](#chatlas.Provider.structured_output_tool) | The private tool added to the request to implement `data_model`, for |
 | [value_cost](#chatlas.Provider.value_cost) | Compute the cost for a completion. |
+| [value_reasoning_level](#chatlas.Provider.value_reasoning_level) | The reasoning effort level that the request arguments `kwargs` send, |
+| [value_reasoning_tokens](#chatlas.Provider.value_reasoning_tokens) | Number of reasoning tokens in the completion, or None if the provider |
 
 ### batch_poll
 
@@ -173,6 +177,14 @@ Content to yield for `chunk`.
 
 `turns` is the full request history (prior turns plus the newest user turn) that produced this stream, for providers that need to resolve content referencing something outside `completion` itself (e.g. Anthropic’s `document_index` citations, which can reference a document from an earlier turn). Defaults to `()` for callers that don’t have it.
 
+### structured_output_tool
+
+``` python
+Provider.structured_output_tool(data_model, model_name)
+```
+
+The private tool added to the request to implement `data_model`, for providers that implement structured output via tool calling.
+
 ### value_cost
 
 ``` python
@@ -194,3 +206,19 @@ Compute the cost for a completion.
 | Name | Type | Description |
 |----|----|----|
 |  | [float](https://docs.python.org/3/builtins/functions.html#float) \| None | The cost in USD, or None if cost cannot be computed. |
+
+### value_reasoning_level
+
+``` python
+Provider.value_reasoning_level(kwargs)
+```
+
+The reasoning effort level that the request arguments `kwargs` send, exactly as sent (e.g. “low”, “high”), or None if they send no level (a token budget isn’t a level).
+
+### value_reasoning_tokens
+
+``` python
+Provider.value_reasoning_tokens(completion)
+```
+
+Number of reasoning tokens in the completion, or None if the provider does not report them separately.
