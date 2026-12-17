@@ -2,15 +2,15 @@ interactions:
 - request:
     body: ''
     headers:
-      Accept:
+      accept:
       - application/json
-      Accept-Encoding:
+      accept-encoding:
       - gzip, deflate, zstd
-      Connection:
+      connection:
       - keep-alive
-      Host:
+      host:
       - api.deepseek.com
-      X-Stainless-Async:
+      x-stainless-async:
       - 'false'
       x-stainless-read-timeout:
       - '600'
@@ -18,36 +18,45 @@ interactions:
     uri: https://api.deepseek.com/models
   response:
     body:
-      string: '{"object":"list","data":[{"id":"deepseek-v4-flash","object":"model","owned_by":"deepseek"},{"id":"deepseek-v4-pro","object":"model","owned_by":"deepseek"}]}'
+      string: !!binary |
+        KLUv/QBITQsA1ttOI0BrnAN9GNSXDUmoiSbWWqiRFYu73xlck+MQZBIvxakoigsCRwBFAEMABQYE
+        B4iARL3BzG1jtUPbsaKAJACIBoShyvBUE66uTrqnPxaLqWvw05sydtIbmG1BGKrwqbKrs32UUM9O
+        9vSG267eijos+FFvmG2e3uD2hDps+qBtMe2H34PgI/V+eFn0SdEQPymuTDr79HZoP6EOdXtbMnZW
+        Q8/tU0EiMIAwoA6dMrhXQ68hXo50ngK9jGVj7qc/Hm64DeL26trJHrT6Ofy85WjDB3ykDpVJCNVZ
+        yj5+mnb5aBf5Uln78im+Yba5etMHbasblIuyJ8Ud6TwFURFjbI4Rxi1LbfwsIPw8BPGQYozxvLi9
+        ujrupyMSgeTq7dB+pK4My8UjdQjVPdkgkXp2smx1VjvdpjzF+EdzjDjeDQBADyC9nqOglwqNvSgJ
+        90qFthdBrq3ygM82l+MRsSGtpyM4DKoIQMJqDw==
     headers:
-      Connection:
-      - keep-alive
-      Content-Length:
-      - '156'
-      Content-Type:
-      - application/json
-      Date:
-      - Wed, 06 May 2026 23:20:10 GMT
-      Server:
-      - elb
-      Strict-Transport-Security:
-      - max-age=31536000; includeSubDomains; preload
-      Via:
-      - 1.1 59d8e2230b07f6d21e105d564b87cc6c.cloudfront.net (CloudFront)
-      X-Amz-Cf-Id:
-      - kvNMGPNoxRu0-JnpPnf6mBiJ7QU1rXkorvtdIg95oN1NGREqV2R0Bw==
-      X-Amz-Cf-Pop:
-      - MSP50-P3
-      X-Cache:
-      - Miss from cloudfront
-      X-Content-Type-Options:
-      - nosniff
       access-control-allow-credentials:
       - 'true'
+      connection:
+      - keep-alive
+      content-encoding:
+      - zstd
+      content-type:
+      - application/json
+      date:
+      - Wed, 16 Dec 2026 01:25:18 GMT
+      server:
+      - elb
+      strict-transport-security:
+      - max-age=31536000; includeSubDomains; preload
+      transfer-encoding:
+      - chunked
       vary:
-      - origin, access-control-request-method, access-control-request-headers
+      - accept-encoding,origin, access-control-request-method, access-control-request-headers
+      via:
+      - 1.1 3a7e1665cb8e9e680955b2afcab1751a.cloudfront.net (CloudFront)
+      x-amz-cf-id:
+      - xp2iWhF8-_u2b_2KAfPavdjj_trH814yq-ntyXnU-ZorwAplimUfBA==
+      x-amz-cf-pop:
+      - MSP50-P1
+      x-cache:
+      - Miss from cloudfront
+      x-content-type-options:
+      - nosniff
       x-ds-trace-id:
-      - ca44e5c998d05d2e72061b2b65c80da0
+      - 015e4c1957144d9fc27392fecb682766
     status:
       code: 200
       message: OK

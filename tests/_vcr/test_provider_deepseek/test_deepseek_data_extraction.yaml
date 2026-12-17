@@ -1,0 +1,429 @@
+interactions:
+- request:
+    body: '{"model": "deepseek-v4-flash", "stream": false, "messages": [{"content":
+      [{"type": "text", "text": "\n# Apples are tasty\n\nBy Hadley Wickham\nApples
+      are delicious and tasty and I like to eat them.\nExcept for red delicious, that
+      is. They are NOT delicious.\n"}], "role": "user"}], "response_format": {"type":
+      "json_schema", "json_schema": {"name": "structured_data", "description": "Summary
+      of the article", "schema": {"description": "Summary of the article", "properties":
+      {"title": {"type": "string"}, "author": {"type": "string"}}, "required": ["title",
+      "author"], "type": "object", "additionalProperties": false}}}, "seed": 1014}'
+    headers:
+      accept:
+      - application/json
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '596'
+      content-type:
+      - application/json
+      host:
+      - api.deepseek.com
+      x-stainless-async:
+      - 'false'
+      x-stainless-read-timeout:
+      - '600'
+    method: POST
+    uri: https://api.deepseek.com/chat/completions
+  response:
+    body:
+      string: !!binary |
+        KLUv/QBIPCMAWk0sDSoArbY5TFqGTbRgu17U7jfZpgKAmAI8vKX2bLBHRx6fh+8TVCjJ////hxXJ
+        AMIAwQD89fTrVOuof/q1q0WA8Xm0bPJGXIYO+3Ex+OnX7vtSVFBee5B1Yy5ZyeQou1CN4tG6pQYy
+        MZkiZA1ppiVT1Kz9jXpe9zwCMjGZ1nXrTBnJZL/tB1Uu2U+bG7Mmk+tgzAwml6LM6+TiYFLCrtcy
+        owGTvKpBpnJJxuoahYtdfnZXMul2QScXB8ejweEReYgsMLm2daPKJR9sve5xoGq0MpVMttoHFjCX
+        VJGFtapRjoaIKqyHxkHh8QBpUFgLDBAFFcBhHY7ISiZXy4wboVHOumxyCOda87X7Hrm9aO4NDXhj
+        2WmTwOmDrdta+mWfqL84aPBW+8ACXmJCEnEo2QU59ZrEhCTi/RTj0bLJSy9lakwmJL5Rub2V9Ze1
+        8RE272eVBAIvNZxl/dY97O9Fcz/w9fRRs/bX0zMEm2pu13s04KV3AJnO9OPA+HzZ5BA7oa1diTfW
+        xgZB2PglQtaQfl23Pm/ruA+Mz5coquNA/AdbPy0q3nXWDeMSE5KIq7NM8VudCJsvP/jwxnOkfGeb
+        o5TXYjOjzjLFTqFW+mWTN5bb1rzh+8L6cyvrxi13Y6JuEKVZOPpuSnEI+L7wctuaN/Q0BDEOJQre
+        WO/B1g8rex84RENPQ/BrW+0jYU95zUKdZUpybufGJi+9VFl22pzJlOlLplb7wAJ+ccBkyvSl8qWS
+        ifJabM50JtM+UWfK+JlMmb5kYv0GPorqOJAk05lMmTLORO7ZeNiU1zCgc7A57G9ctvSRa9Vi8yeS
+        BQgOQQZnWp0IC1zBOVJ+HzizrzW7/gKVjDw8lDaoMixEFsRBLUQg6wFxOCiGtQwNkEckmezX4hOX
+        8lpT4WxzxLlUII8F5uY4GqtYplRVAkQeFcdaplRlBpPsmvauiiXCAHHasHNheHjkAnksMMlvL2BX
+        9OPA+EC5OKjkA5uTyQdZN1Ywbq81uTgHPSbZAsaHAl0ulWxITEgiHrkH7/S1Am+c2x0Ym2WTNzS2
+        hD183wjx29WcRngz5Hwp3mjoaQhye+3RXnzZ5I2o4bu2Lu112tfTL0Oq1uLLbWseQYk31uLLQZDx
+        EmmoQYlCzChFRERERmaSgqQDIIKjlMn1EhgR9jhMBWNiQUZJSUE5qYwBoDh5v7jFmrxZVW0hPTVn
+        zexg8xMCivlZt0YoUhIQg+Qh3UcMJpSRDfh9K242JHMn6QxVD/n8B2P9HHNesunaPqCqNAX3+t+C
+        bKbxhittmJtVFsVt0SOARC+X8OuJeYSyo3EHOMpsXLLWDHFUMBOOyeE/iP2OTcQr3wIS9LOR+eg4
+        BOnoER2D/d+vDDA47J3IQeF6wAWzvkVvhefRQfEaTQjvTiFyeD0iXM4ev0HJa9ky6wTTSq+dshgv
+        CTUCO/huTsS3tjITWGGiN0dw94DAL6DqNkdaEa8J4i+ufD9LKXYQuFeDmw8K4qG0CoApcRUBAAA=
+    headers:
+      access-control-allow-credentials:
+      - 'true'
+      connection:
+      - keep-alive
+      content-encoding:
+      - zstd
+      content-type:
+      - application/json
+      date:
+      - Wed, 16 Dec 2026 01:25:08 GMT
+      server:
+      - elb
+      strict-transport-security:
+      - max-age=31536000; includeSubDomains; preload
+      transfer-encoding:
+      - chunked
+      vary:
+      - accept-encoding,origin, access-control-request-method, access-control-request-headers
+      via:
+      - 1.1 201d28088a80960bad0dc1a7e1603060.cloudfront.net (CloudFront)
+      x-amz-cf-id:
+      - eI4AFb27xBdAR3HkpYYdjENqKh-MzKrrvfp79fcLrpZZ872UFoew6A==
+      x-amz-cf-pop:
+      - MSP50-P6
+      x-cache:
+      - Miss from cloudfront
+      x-content-type-options:
+      - nosniff
+      x-ds-trace-id:
+      - a07cdb92a498eb7631940dbc23f8a6a6
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"model": "deepseek-v4-flash", "stream": false, "messages": [{"content":
+      [{"type": "text", "text": "\n# Apples are tasty\n\nBy Hadley Wickham\nApples
+      are delicious and tasty and I like to eat them.\nExcept for red delicious, that
+      is. They are NOT delicious.\n"}], "role": "user"}, {"role": "assistant", "content":
+      [{"type": "text", "text": "{\"title\":\"Apples are tasty\",\"author\":\"Hadley
+      Wickham\"}"}], "reasoning_content": "We need answer to user. They provided an
+      article and system says response format schema JSON with description summary,
+      properties title author, required. Need summarize article? The prompt: \"# Apples
+      are tasty\n\nBy Hadley Wickham\nApples are delicious and tasty and I like to
+      eat them.\nExcept for red delicious, that is. They are NOT delicious.\"\n\nThey
+      want JSON schema response. Need include description summary, properties title
+      author, required. So JSON object with description, properties title author,
+      required [\"title\",\"author\"], type object, additionalProperties false. But
+      likely need fill properties? The schema as given defines response format: It
+      says Response Format: You MUST strictly adhere to following schema to reply:
+      {\"description\": \"Summary of the article\", \"properties\": {\"title\": {\"type\":
+      \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\": [\"title\",
+      \"author\"], \"type\": \"object\", \"additionalProperties\": false}\n\nThis
+      is a JSON Schema describing expected output? It has description \"Summary of
+      the article\", properties title and author. Required title author, additionalProperties
+      false. So we need output a JSON object with title and author fields, no description?
+      Wait ambiguity: The schema itself is a JSON object that includes \"description\":
+      \"Summary of the article\" as schema description, not required field. The actual
+      response schema: type object, properties title string, author string, required
+      title author, additionalProperties false. So output should be {\"title\":\"Apples
+      are tasty\",\"author\":\"Hadley Wickham\"}. No summary field because additionalProperties
+      false and description is schema metadata not property. The \"description\" key
+      in schema is metadata, not required output. We must output valid JSON with title
+      and author. Need ensure no extra. The title from article is \"Apples are tasty\",
+      author Hadley Wickham. Final only JSON."}, {"content": [{"type": "text", "text":
+      "\n# Apples are tasty\n\nBy Hadley Wickham\nApples are delicious and tasty and
+      I like to eat them.\nExcept for red delicious, that is. They are NOT delicious.\n"}],
+      "role": "user"}], "response_format": {"type": "json_schema", "json_schema":
+      {"name": "structured_data", "description": "Summary of the article", "schema":
+      {"description": "Summary of the article", "properties": {"title": {"type": "string"},
+      "author": {"type": "string"}}, "required": ["title", "author"], "type": "object",
+      "additionalProperties": false}}}, "seed": 1014}'
+    headers:
+      accept:
+      - application/json
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '2879'
+      content-type:
+      - application/json
+      host:
+      - api.deepseek.com
+      x-stainless-async:
+      - 'false'
+      x-stainless-read-timeout:
+      - '600'
+    method: POST
+    uri: https://api.deepseek.com/chat/completions
+  response:
+    body:
+      string: !!binary |
+        KLUv/QBIzBIANq2CMICnzQEzMAMzBBMGZrVhcSfJW+SWb0WsTSJlE8ZLeBe9aH5UVbK742233RaV
+        FmZKA3YAcgBzALv2Y3+UbJP9yO/PnXdtQzkXsrYb7N7SJoi1CrrFt5ADa73Zk45tss4ZMg4N3T51
+        t10Lu0lpE8TSJJ7GgZxlbevnnmyTjfJ9w0mSTHl2bNc+a8dCbrLPwmFoaQCw5nEOTFssDgyjSRxY
+        gvEcHogbhJNA7Nr2FhKujwDZ+8kttmvV7vUhFVR51o6FVAUCCwna7vWdcqjzQ9ujnLynOiVfgp6T
+        tmNQJT5usGpL7Nru9WO7Ojud7ZS2Y1A04ovSuecmG9lIYtfAngGtGjYWsNHaaEr3FG+UbFS982tP
+        Vm84TQE2Whs1/PcbQQKy6Tvl0Jb0e4Aqsx8eeWI3u4Aq1PSU1HfKoQ1S0rkixChG7t9DKzj1VLmg
+        inuVrz3bNdYKPnvzXd8pSRHUK3Z9lqZkaDsGVdoVCCwkaOv4eL5HyQ4stWNewQVLlPeclMGCBhof
+        N1ibfG1JP/JDq3avLnUHkXWghnGCmVmcdvCwxTlozQHiYUxrJnHQOLv245vT7EZ8DIXU75VvEmGg
+        xf1JiOcU7RizSPNEEK0dY7aQtQ4ffzdFskAM5Je/CQRtwkDLWo/dIF/xkyTnRG2CILKTfN+1UTr3
+        VDh/8TE2gZCKa30h59SQcJPIKv80GwBAFfTT7+o3H0MZqwicERtM5UAWEga1CEGQuaa+nQVwJTYj
+        PoRYzwoLNs477O6KzYCvoQpTkD2ILESxBWXIGAosstjxjeURANvCFAEAAA==
+    headers:
+      access-control-allow-credentials:
+      - 'true'
+      connection:
+      - keep-alive
+      content-encoding:
+      - zstd
+      content-type:
+      - application/json
+      date:
+      - Wed, 16 Dec 2026 01:25:10 GMT
+      server:
+      - elb
+      strict-transport-security:
+      - max-age=31536000; includeSubDomains; preload
+      transfer-encoding:
+      - chunked
+      vary:
+      - accept-encoding,origin, access-control-request-method, access-control-request-headers
+      via:
+      - 1.1 201d28088a80960bad0dc1a7e1603060.cloudfront.net (CloudFront)
+      x-amz-cf-id:
+      - Ht_yjtRx_w0c2s8jtfBobJE9oU2gljalGPu2IXEYXnNMyNfeS-79WA==
+      x-amz-cf-pop:
+      - MSP50-P6
+      x-cache:
+      - Miss from cloudfront
+      x-content-type-options:
+      - nosniff
+      x-ds-trace-id:
+      - 6557229acc2e08ab1961e904fae6cf94
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"model": "deepseek-v4-flash", "stream": false, "messages": [{"content":
+      [{"type": "text", "text": "\n# Apples are tasty\n\nBy Hadley Wickham\nApples
+      are delicious and tasty and I like to eat them.\nExcept for red delicious, that
+      is. They are NOT delicious.\n"}], "role": "user"}, {"role": "assistant", "content":
+      [{"type": "text", "text": "{\"title\":\"Apples are tasty\",\"author\":\"Hadley
+      Wickham\"}"}], "reasoning_content": "We need answer to user. They provided an
+      article and system says response format schema JSON with description summary,
+      properties title author, required. Need summarize article? The prompt: \"# Apples
+      are tasty\n\nBy Hadley Wickham\nApples are delicious and tasty and I like to
+      eat them.\nExcept for red delicious, that is. They are NOT delicious.\"\n\nThey
+      want JSON schema response. Need include description summary, properties title
+      author, required. So JSON object with description, properties title author,
+      required [\"title\",\"author\"], type object, additionalProperties false. But
+      likely need fill properties? The schema as given defines response format: It
+      says Response Format: You MUST strictly adhere to following schema to reply:
+      {\"description\": \"Summary of the article\", \"properties\": {\"title\": {\"type\":
+      \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\": [\"title\",
+      \"author\"], \"type\": \"object\", \"additionalProperties\": false}\n\nThis
+      is a JSON Schema describing expected output? It has description \"Summary of
+      the article\", properties title and author. Required title author, additionalProperties
+      false. So we need output a JSON object with title and author fields, no description?
+      Wait ambiguity: The schema itself is a JSON object that includes \"description\":
+      \"Summary of the article\" as schema description, not required field. The actual
+      response schema: type object, properties title string, author string, required
+      title author, additionalProperties false. So output should be {\"title\":\"Apples
+      are tasty\",\"author\":\"Hadley Wickham\"}. No summary field because additionalProperties
+      false and description is schema metadata not property. The \"description\" key
+      in schema is metadata, not required output. We must output valid JSON with title
+      and author. Need ensure no extra. The title from article is \"Apples are tasty\",
+      author Hadley Wickham. Final only JSON."}, {"content": [{"type": "text", "text":
+      "\n# Apples are tasty\n\nBy Hadley Wickham\nApples are delicious and tasty and
+      I like to eat them.\nExcept for red delicious, that is. They are NOT delicious.\n"}],
+      "role": "user"}, {"role": "assistant", "content": [{"type": "text", "text":
+      "{\"title\":\"Apples are tasty\",\"author\":\"Hadley Wickham\"}"}], "reasoning_content":
+      "The user has sent the same message again. The previous response was just the
+      JSON object. Now they send the same article again. It seems they want me to
+      respond again \u2014 presumably the same schema-constrained JSON response. The
+      format says I must strictly adhere to the schema. So reply with the JSON object
+      again.\n\nI should just output the JSON. Perhaps they want the same answer.
+      Let me just do it."}, {"content": [{"type": "text", "text": "Generate the name
+      and age of a random person."}], "role": "user"}], "response_format": {"type":
+      "json_schema", "json_schema": {"name": "structured_data", "description": "",
+      "schema": {"properties": {"name": {"type": "string"}, "age": {"type": "integer"}},
+      "required": ["name", "age"], "type": "object", "additionalProperties": false}}},
+      "seed": 1014}'
+    headers:
+      accept:
+      - application/json
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '3457'
+      content-type:
+      - application/json
+      host:
+      - api.deepseek.com
+      x-stainless-async:
+      - 'false'
+      x-stainless-read-timeout:
+      - '600'
+    method: POST
+    uri: https://api.deepseek.com/chat/completions
+  response:
+    body:
+      string: !!binary |
+        KLUv/QBIjQ4AhmNmJCBtrAPh9Olqj+7BbaMQCCmiFZAbGIEkeagC/1TctRIKAQgROF4AVQBcANLV
+        Yl2CG3yXKKw3sxcdu7rrjSAKB+aemNvXI25RulIUpnEwjYCGst54Lkt2dRjf5GiSIgOY69jXJ+MG
+        hnh1xrEwkOYscxSGYh0Bq1gapFEwmkNRMDAcxoKb9vX2Lglwpa5CojK02uAqSwuV3VSeKxmywB9d
+        7dCrkjui7BIeEHww9rK8+qRh1h+G9o/6A2NPUnQJuhNb8Gf9YWnhH8nXJ+QJI7v6hDv7de/XOYry
+        knWGtpsDh7GX5cP1gw9yFUURuN4MUU5QjK4mZ4gH6ewIgQKsxI61spsKwefYXKm9aCF0lVmkRTlp
+        iyLRtQ4ogJsvQg0OEAi0Wb7IA0udK8kIUW4Yp2ap7BL0DwCMLXlSKbaTNwIYts3uojSa42BKw2mM
+        s3CwpfHSOEzj6xM+OUmG4IM8JJ490VeTRVm6n7R47sGOLZswzWTR2LFll6x39HZye6gGY4l2xnnl
+        OFeLsqw3ZIc4H3OSopwiVwuTT3H2VxMAQBX00+/qNx9DGasEQtcGUzmQhYRBLUIQZK6pb6cA0bSZ
+        w4ioDY+V8bYTtnE2cWI62IIU
+    headers:
+      access-control-allow-credentials:
+      - 'true'
+      connection:
+      - keep-alive
+      content-encoding:
+      - zstd
+      content-type:
+      - application/json
+      date:
+      - Wed, 16 Dec 2026 01:25:11 GMT
+      server:
+      - elb
+      strict-transport-security:
+      - max-age=31536000; includeSubDomains; preload
+      transfer-encoding:
+      - chunked
+      vary:
+      - accept-encoding,origin, access-control-request-method, access-control-request-headers
+      via:
+      - 1.1 201d28088a80960bad0dc1a7e1603060.cloudfront.net (CloudFront)
+      x-amz-cf-id:
+      - Fg8R08LCHyRmJ4XiDET2dL7S-tvcSNKyAy24fjzoTkBgXQl6wMjjPw==
+      x-amz-cf-pop:
+      - MSP50-P6
+      x-cache:
+      - Miss from cloudfront
+      x-content-type-options:
+      - nosniff
+      x-ds-trace-id:
+      - b583a3a80c7c4d2201154e0382065bff
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"model": "deepseek-v4-flash", "stream": true, "messages": [{"content":
+      [{"type": "text", "text": "\n# Apples are tasty\n\nBy Hadley Wickham\nApples
+      are delicious and tasty and I like to eat them.\nExcept for red delicious, that
+      is. They are NOT delicious.\n"}], "role": "user"}, {"role": "assistant", "content":
+      [{"type": "text", "text": "{\"title\":\"Apples are tasty\",\"author\":\"Hadley
+      Wickham\"}"}], "reasoning_content": "We need answer to user. They provided an
+      article and system says response format schema JSON with description summary,
+      properties title author, required. Need summarize article? The prompt: \"# Apples
+      are tasty\n\nBy Hadley Wickham\nApples are delicious and tasty and I like to
+      eat them.\nExcept for red delicious, that is. They are NOT delicious.\"\n\nThey
+      want JSON schema response. Need include description summary, properties title
+      author, required. So JSON object with description, properties title author,
+      required [\"title\",\"author\"], type object, additionalProperties false. But
+      likely need fill properties? The schema as given defines response format: It
+      says Response Format: You MUST strictly adhere to following schema to reply:
+      {\"description\": \"Summary of the article\", \"properties\": {\"title\": {\"type\":
+      \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\": [\"title\",
+      \"author\"], \"type\": \"object\", \"additionalProperties\": false}\n\nThis
+      is a JSON Schema describing expected output? It has description \"Summary of
+      the article\", properties title and author. Required title author, additionalProperties
+      false. So we need output a JSON object with title and author fields, no description?
+      Wait ambiguity: The schema itself is a JSON object that includes \"description\":
+      \"Summary of the article\" as schema description, not required field. The actual
+      response schema: type object, properties title string, author string, required
+      title author, additionalProperties false. So output should be {\"title\":\"Apples
+      are tasty\",\"author\":\"Hadley Wickham\"}. No summary field because additionalProperties
+      false and description is schema metadata not property. The \"description\" key
+      in schema is metadata, not required output. We must output valid JSON with title
+      and author. Need ensure no extra. The title from article is \"Apples are tasty\",
+      author Hadley Wickham. Final only JSON."}, {"content": [{"type": "text", "text":
+      "\n# Apples are tasty\n\nBy Hadley Wickham\nApples are delicious and tasty and
+      I like to eat them.\nExcept for red delicious, that is. They are NOT delicious.\n"}],
+      "role": "user"}, {"role": "assistant", "content": [{"type": "text", "text":
+      "{\"title\":\"Apples are tasty\",\"author\":\"Hadley Wickham\"}"}], "reasoning_content":
+      "The user has sent the same message again. The previous response was just the
+      JSON object. Now they send the same article again. It seems they want me to
+      respond again \u2014 presumably the same schema-constrained JSON response. The
+      format says I must strictly adhere to the schema. So reply with the JSON object
+      again.\n\nI should just output the JSON. Perhaps they want the same answer.
+      Let me just do it."}, {"content": [{"type": "text", "text": "Generate the name
+      and age of a random person."}], "role": "user"}, {"role": "assistant", "content":
+      [{"type": "text", "text": "{\"name\":\"Maya Thompson\",\"age\":34}"}], "reasoning_content":
+      "The user asks: \"Generate the name and age of a random person.\" The response
+      format requires JSON with name and age. I should produce a valid response matching
+      the schema. Just give a random name and age."}, {"content": [{"type": "text",
+      "text": "What is the name of the person?"}], "role": "user"}], "seed": 1014,
+      "stream_options": {"include_usage": true}}'
+    headers:
+      accept:
+      - application/json
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '3661'
+      content-type:
+      - application/json
+      host:
+      - api.deepseek.com
+      x-stainless-async:
+      - 'false'
+      x-stainless-read-timeout:
+      - '600'
+    method: POST
+    uri: https://api.deepseek.com/chat/completions
+  response:
+    body:
+      string: !!binary |
+        KLUv/QBIxAcAhhM7IFBnrANBSNZNRBKko1nIEqKYyMykq0818KPC4hlRtUmZNAAxADAAjtASVo5Q
+        QjpC3ce9vToeYOTTE0U95liFpqAQgxeGMQ52idEcDWJsYblFmPL2B68AaFv3BYmy2NtrwwlNdho2
+        hwRXWkCf/tCNjYFgphDze3vkJxNPSq1kWczAVPvjujzd0xEdPQG1t1JI6b6do5xXtG+N/J6OdgJ+
+        Da8IaKfsoHzc05lhuU12EcWesjjFlLeUY3HIYySDwSLGqNvZWRo9CSxijLq9JV2eh4fChg1l5IQc
+        GZ8W/8Fp2JIuz6cYo26vzbWle3oCAEuRz4CLOQWMAAAQV2UEEAjeOTHHBogGVyYKCIQAADBkIG5l
+        ZWQCAPZZp+YpwAbkAABQZGFuc3dlci4gTgQAkS0SzuisymaAlgr1FBAC/AAAiGRwYXJzY29udmVy
+        c2F0aW9uAwA2WmeqSTGrpKfAFZQAAChkVXNlcgMABifV0JNVyFPgCnwAAChkYXNrcwIAziNO0lPg
+        CmQAABBkXAIAVyw8RU+BK1wBAGhkaGF0IGl0aG5hbW9mBwCJLRKg4VkV1/gsddRkB6q45rWoeKZn
+        qaOnwBXsAABQZHBlcnM/IFJlZgQAICyUqIY6UL01gYUq6SlwBcQAAFBkdG9wcmV2aW91AwCvGDwN
+        DR6hop4CbOQAAHBkZ2VuZXJhdHJhbmRvbQMABlpnsWmxo5qeAleEAAAQZDoDAL4jTslRBVRBT4Er
+        TAEAeGRNYXlhVGhvbXAgYWczNAYA3tkTZ3SWGmqK4qjDZougahofqpKeAleMAAAQZEEDADsnVZIa
+        wT4q5ClwBXwAAAhkAwCXLU7AGbujQp4CV8wAADBkY29uY2kEAJ8tTlBDYqqqOCKmqqGnwBWsAAAw
+        ZHNob3VsAwAfp3Oqja6raugpcAWEAAAwZGVzcG9uAgAPWqfuKcAGfAAAKGR3aXRoAgD2WSfpKXAF
+        pAAAMGQgb25seQMAziNOvaEYVENPgSu0AABAZHBlcmhhcHMDAO8OnGAmiKqmp8AVhAAAMGRFbnN1
+        cgIADw88VU8BNmwAABhkbm8CAE9i9UQ9Bdh8AAAoZEpTT04CAPZZJ+kpcAWkAAAwZD8gVGhlAwDn
+        BJw0o0PVy1OADaQAAChkYXNrdwMAaZNVEjayc9TRU+AKpAAACGQEABTsI0FNEqEKN8KGKsyowBVc
+        AAAIZAIAyjBVAj0FrgwBAFhkIk0ibnVsbGF5YQUAz7PoyNBZKuFX2Dca8WQVcFTgCnQAAAhkAwAu
+        tBCYqwoDmAJXVAQAMgYWGnBJdXlOYCX6gwMkZOGy5jB3eluELtP6Q19GqgbBgBAoFGp7m+qcKR1m
+        iBj4lnts2TTGNM09tuyJOh9w27VVDgIc27FfkPGS0lFnhDvEXi2RmJBPLmPzWxAAQBX00+/qNx9D
+        GasIEJI3mMqBLCQMahGCIHNNfTsLQPyw3VwdZlTwCAnAFLgCAQAA
+    headers:
+      access-control-allow-credentials:
+      - 'true'
+      cache-control:
+      - no-cache
+      connection:
+      - keep-alive
+      content-encoding:
+      - zstd
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Wed, 16 Dec 2026 01:25:11 GMT
+      server:
+      - elb
+      strict-transport-security:
+      - max-age=31536000; includeSubDomains; preload
+      transfer-encoding:
+      - chunked
+      vary:
+      - accept-encoding,origin, access-control-request-method, access-control-request-headers
+      via:
+      - 1.1 201d28088a80960bad0dc1a7e1603060.cloudfront.net (CloudFront)
+      x-amz-cf-id:
+      - koCs7nibkbsoFttwbWs9_On68xDoE7HH-slhojRH33XeMotS5XZEcQ==
+      x-amz-cf-pop:
+      - MSP50-P6
+      x-cache:
+      - Miss from cloudfront
+      x-content-type-options:
+      - nosniff
+      x-ds-trace-id:
+      - 058ef5d42c5e986154eb965dc27b9fd0
+    status:
+      code: 200
+      message: OK
+version: 1
