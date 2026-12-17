@@ -91,3 +91,21 @@ def test_builtin_constructors_dont_warn():
         warnings.simplefilter("error", DeprecationWarning)
         assert ChatOpenAI(model="gpt-x").get_model_object().name == "gpt-x"
         assert ChatAnthropic(model="claude-x").get_model_object().name == "claude-x"
+
+
+def test_second_chat_on_provider_doesnt_share_settings():
+    c1 = ChatOpenAI(model="gpt-x")
+    c2 = Chat(c1.provider)
+    c2.set_model_params(temperature=0)
+    c2.kwargs_chat = {"service_tier": "flex"}
+    assert c2.model == "gpt-x"
+    assert c1.get_model_object().params == {}
+    assert c1.kwargs_chat == {}
+
+
+def test_chat_doesnt_mutate_passed_model():
+    provider = ChatOpenAI(model="gpt-x").provider
+    m = Model(name="gpt-x")
+    chat = Chat(provider, kwargs_chat={"service_tier": "flex"}, model=m)
+    chat.set_model_params(temperature=0)
+    assert m == Model(name="gpt-x")

@@ -199,9 +199,13 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         model
             The [](`~chatlas.Model`) to use.
         """
-        if model is None:
-            model = provider._chat_model
-        if model is None:
+        if model is not None:
+            # The chat owns its Model; don't share settings with the caller's.
+            model = copy.deepcopy(model)
+        elif provider._chat_model is not None:
+            # Only the name: settings belong to whichever chat stashed it.
+            model = Model(name=provider._chat_model.name)
+        else:
             raise ValueError("`model` is required.")
         if kwargs_chat:
             model.extra_args.update(kwargs_chat)
