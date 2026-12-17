@@ -189,7 +189,7 @@ def get_price_info(name: str, model_name: str, variant: str = "") -> TokenPrice 
 def get_token_cost(
     name: str,
     model_name: str,
-    tokens: tuple[int, int, int],
+    tokens: tuple[float, int, int],
     variant: str = "",
 ) -> float | None:
     """
@@ -202,7 +202,8 @@ def get_token_cost(
     model_name
         The model name (e.g., "gpt-5.4", "claude-sonnet-4-6", etc.)
     tokens
-        A tuple of (input_tokens, output_tokens, cached_input_tokens)
+        A tuple of (input_tokens, output_tokens, cached_input_tokens). Input
+        can include a fractional token equivalent for cache-write premiums.
     variant
         The pricing variant (e.g., "flex", "priority"). Defaults to "" (standard pricing).
 
