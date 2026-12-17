@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### New features
 
+* New `Model` class holds a chat's model name, parameters, and extra request arguments, and `chat.get_model_object()` returns it. This mirrors ellmer's `Model`. (#502)
 * Files uploaded with `chat.files` can now be reused later from their id alone: pass the result of `chat.files.get()` (or an item from `chat.files.list()`) straight to `.chat()`, e.g. `chat.chat("Summarize this.", chat.files.get("file_011CRabc..."))`. More generally, any object with a `to_content()` method is now accepted as chat input, so other packages can make their own objects usable in a chat. (#417)
 * MCP tool results now keep more of what the server sends: `structuredContent` is passed to the model instead of being dropped, and the result's `_meta` is available in `ContentToolResult.extra`, so servers can send client-only hints (e.g. shinychat display options) that the model never sees.
 
@@ -27,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changes
 
+* `chat.provider.model` and `Provider(model=)` are deprecated and now warn; use `chat.model` instead. If you've written your own `Provider` subclass, pass `model=Model(...)` to `Chat()` instead of `model=` to `Provider()`, and add a `model` argument to its `chat_perform()`, `chat_perform_async()`, `value_cost()`, `token_count()`, `token_count_async()`, and `batch_submit()` methods, which now receive the chat's `Model`. (#502)
 * `ChatOpenAI()` and `ChatOpenAICompletions()` now respect the `OPENAI_BASE_URL` environment variable, as the official OpenAI SDK does, so you can route requests through a proxy or gateway without passing `base_url` every time. If you already set `OPENAI_BASE_URL` for other tools, chatlas will now send requests (and your `OPENAI_API_KEY`) there too. (#505)
 * Structured-output requests to most OpenAI-compatible providers no longer include OpenAI's `strict` flag, which some backends reject. Requests to OpenAI, `ChatGroq()`, `ChatAzureOpenAICompletions()`, and `ChatPosit()` with `openai/` models are unchanged. If structured output becomes less reliable with your provider, pass `strict=True` to `ChatOpenAICompletions()`, `ChatOpenRouter()`, `ChatPortkey()`, or `ChatHuggingFace()`.
 * New default models: `claude-sonnet-5-5` for `ChatAnthropic()`, `ChatBedrockAnthropic()`, `ChatBedrock()`, `ChatPosit()`, and `ChatSnowflake()`; `gpt-6.1-terra` for `ChatOpenAI()`, `ChatOpenAICompletions()`, and `ChatOpenRouter()` (model-detection for reasoning models now also recognizes `gpt-6*`); `gemini-3.8-flash` for `ChatGoogle()` and `ChatVertex()`; `databricks-claude-sonnet-5` for `ChatDatabricks()`; and `deepseek-flash` for `ChatDeepSeek()`. (#500, #513)
@@ -34,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug fixes
 
+* Changing the model of a copied chat (e.g. `copy.deepcopy(chat)`) no longer changes the original chat's model too. (#502)
 * `ChatBedrockAnthropic()` and `ChatBedrock(api="messages")` now work with anthropic SDK 2.0, which had caused `400 Invalid API version` errors for Claude models older than 4.7. (#493)
 * `ChatBedrockAnthropic()` structured output (`data_model=`) no longer fails with a 400 on Claude Opus 5.5 and Sonnet 5.5.
 * A tool that returns `Content` objects (as MCP adapters do) no longer makes the next request fail with a 400. (#494)

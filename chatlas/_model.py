@@ -1,11 +1,39 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import Any, Literal
 
-if TYPE_CHECKING:
-    # _provider imports this module, so a runtime import would be circular
-    from ._provider import StandardModelParams
+from ._typing_extensions import TypedDict
+
+
+class StandardModelParams(TypedDict, total=False):
+    """
+    A TypedDict representing the standard model parameters that can be set
+    when using a [](`~chatlas.Chat`) instance.
+    """
+
+    temperature: float
+    top_p: float
+    top_k: int
+    frequency_penalty: float
+    presence_penalty: float
+    seed: int
+    max_tokens: int
+    log_probs: bool
+    stop_sequences: list[str]
+
+
+StandardModelParamNames = Literal[
+    "temperature",
+    "top_p",
+    "top_k",
+    "frequency_penalty",
+    "presence_penalty",
+    "seed",
+    "max_tokens",
+    "log_probs",
+    "stop_sequences",
+]
 
 
 @dataclass
@@ -45,5 +73,5 @@ class Model:
     """
 
     name: str
-    params: StandardModelParams = field(default_factory=lambda: {})
-    extra_args: dict[str, Any] = field(default_factory=lambda: {})
+    params: StandardModelParams = field(default_factory=StandardModelParams)
+    extra_args: dict[str, Any] = field(default_factory=dict)

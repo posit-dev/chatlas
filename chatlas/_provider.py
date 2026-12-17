@@ -22,7 +22,7 @@ from pydantic import BaseModel
 
 from ._content import Content, ContentUploaded
 from ._files import FileMetadata
-from ._model import Model
+from ._model import Model, StandardModelParamNames, StandardModelParams
 from ._tools import Tool, ToolBuiltIn
 from ._turn import AssistantTurn, Turn
 from ._typing_extensions import NotRequired, TypedDict
@@ -76,36 +76,6 @@ class ModelInfo(TypedDict):
 
     url: NotRequired[str]
     "A URL to learn more about the model"
-
-
-class StandardModelParams(TypedDict, total=False):
-    """
-    A TypedDict representing the standard model parameters that can be set
-    when using a [](`~chatlas.Chat`) instance.
-    """
-
-    temperature: float
-    top_p: float
-    top_k: int
-    frequency_penalty: float
-    presence_penalty: float
-    seed: int
-    max_tokens: int
-    log_probs: bool
-    stop_sequences: list[str]
-
-
-StandardModelParamNames = Literal[
-    "temperature",
-    "top_p",
-    "top_k",
-    "frequency_penalty",
-    "presence_penalty",
-    "seed",
-    "max_tokens",
-    "log_probs",
-    "stop_sequences",
-]
 
 
 # Provider-agnostic batch status info

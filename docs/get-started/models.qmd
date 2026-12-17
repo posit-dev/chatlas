@@ -87,7 +87,7 @@ from chatlas import ChatAuto
 # Default provider (OpenAI) & model
 chat = ChatAuto()
 print(chat.provider.name)
-print(chat.provider.model)
+print(chat.model)
 
 # Different provider (Anthropic) & default model
 chat = ChatAuto("anthropic")
