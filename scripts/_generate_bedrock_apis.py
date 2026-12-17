@@ -19,6 +19,12 @@ OUT_PATH = Path(__file__).parent.parent / "chatlas" / "data" / "bedrock_apis.jso
 
 CROSS_REGION_PREFIX = re.compile(r"^(us|eu|apac|au|jp|ca|global)\.")
 VERSION_SUFFIX = re.compile(r"-v?\d+(:\d+)?$")
+# Some bedrock_mantle ids are themselves region-qualified (e.g.
+# "ap-northeast-1/openai.gpt-oss-120b", vs. the plain "openai.gpt-oss-120b"
+# other mantle-only models use). Stripped before the Converse-overlap check so
+# a model Converse already serves doesn't get a region-qualified entry just
+# because its mantle id happens to carry a region prefix this one doesn't.
+REGION_PREFIX = re.compile(r"^[a-z]{2}(?:-gov)?-[a-z]+-\d+/")
 
 # litellm records supported_endpoints only for the OpenAI-compatible APIs; it
 # has no data on which models speak the Anthropic Messages API, so these are
@@ -53,7 +59,9 @@ def main() -> None:
         match_key(model) for provider, model, _ in rows if provider != "bedrock_mantle"
     }
 
-    mantle_models = [model for provider, model, _ in rows if provider == "bedrock_mantle"]
+    mantle_models = [
+        model for provider, model, _ in rows if provider == "bedrock_mantle"
+    ]
     overlap = {model for model in mantle_models if match_key(model) in on_runtime}
     if not overlap:
         raise SystemExit(
@@ -99,6 +107,7 @@ def bedrock_rows(litellm: dict) -> list[tuple[str, str, list[str]]]:
 
 
 def match_key(model: str) -> str:
+    model = REGION_PREFIX.sub("", model)
     return VERSION_SUFFIX.sub("", CROSS_REGION_PREFIX.sub("", model))
 
 
