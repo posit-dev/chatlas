@@ -3046,7 +3046,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             self._conversation_id,
             stream=stream,
             data_model=data_model,
-            tools=self._tools,
+            tools=request_tools,
         ) as otel:
 
             def emit(x: str | Content):
@@ -3230,7 +3230,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             self._conversation_id,
             stream=stream,
             data_model=data_model,
-            tools=self._tools,
+            tools=request_tools,
         ) as otel:
 
             def emit(x: str | Content):

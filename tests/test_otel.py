@@ -1042,6 +1042,63 @@ def test_output_type_and_tool_definitions_with_data_model(
     assert get_date_def["parameters"]["type"] == "object"
 
 
+def _chat_with_registered_tool() -> ChatOpenAI:
+    chat = ChatOpenAI(model="gpt-4o-mini")
+
+    def get_date() -> str:
+        "Return the current date"
+        return "2026-05-12"
+
+    chat.register_tool(get_date)
+    return chat
+
+
+def test_tool_definitions_omitted_when_tools_excluded(
+    otel_setup: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "true")
+    chat = _chat_with_registered_tool()
+    _mock_completion(chat)
+
+    for _ in chat._submit_turns(
+        user_turn("Say hello."),
+        echo="none",
+        stream=False,
+        controller=StreamController(),
+        include_tools=False,
+    ):
+        pass
+
+    attrs = _finished_span(otel_setup, "chat ").attributes or {}
+    assert "gen_ai.tool.definitions" not in attrs
+
+
+@pytest.mark.asyncio
+async def test_tool_definitions_omitted_when_tools_excluded_async(
+    otel_setup: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "true")
+    chat = _chat_with_registered_tool()
+    completion = _mock_completion(chat)
+
+    async def chat_perform_async(*args, **kwargs):
+        return completion
+
+    chat.provider.chat_perform_async = chat_perform_async  # type: ignore[method-assign]
+
+    async for _ in chat._submit_turns_async(
+        user_turn("Say hello."),
+        echo="none",
+        stream=False,
+        controller=StreamController(),
+        include_tools=False,
+    ):
+        pass
+
+    attrs = _finished_span(otel_setup, "chat ").attributes or {}
+    assert "gen_ai.tool.definitions" not in attrs
+
+
 def test_tool_definitions_omitted_without_content_capture(
     otel_setup: InMemorySpanExporter,
 ):
