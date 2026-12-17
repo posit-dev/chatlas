@@ -1594,8 +1594,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: type[BaseModelT],
         echo: EchoOptions = "none",
         stream: bool = False,
-        kwargs: Optional[SubmitInputArgsT] = None,
         tools: bool = True,
+        kwargs: Optional[SubmitInputArgsT] = None,
     ) -> BaseModelT:
         """
         Extract structured data.
@@ -1619,14 +1619,14 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
               - `"none"`: Do not echo any content.
         stream
             Whether to stream the response (i.e., have the response appear in chunks).
-        kwargs
-            Additional keyword arguments to pass to the method used for requesting
-            the response.
         tools
             Whether to send the chat's registered tools (including built-in
             tools such as web search) with this request. Set to `False` if the
             provider rejects tools combined with structured output; the tools
             stay registered on the chat.
+        kwargs
+            Additional keyword arguments to pass to the method used for requesting
+            the response.
 
         Returns
         -------
@@ -1672,8 +1672,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: type[BaseModel],
         echo: EchoOptions = "none",
         stream: bool = False,
-        kwargs: Optional[SubmitInputArgsT] = None,
         tools: bool = True,
+        kwargs: Optional[SubmitInputArgsT] = None,
     ) -> dict[str, Any]:
         display = self._markdown_display(echo=echo)
 
@@ -1705,8 +1705,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: type[BaseModelT],
         echo: EchoOptions = "none",
         stream: bool = False,
-        kwargs: Optional[SubmitInputArgsT] = None,
         tools: bool = True,
+        kwargs: Optional[SubmitInputArgsT] = None,
     ) -> BaseModelT:
         """
         Extract structured data from the given input asynchronously.
@@ -1731,14 +1731,14 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         stream
             Whether to stream the response (i.e., have the response appear in chunks).
             Defaults to `True` if `echo` is not "none".
-        kwargs
-            Additional keyword arguments to pass to the method used for requesting
-            the response.
         tools
             Whether to send the chat's registered tools (including built-in
             tools such as web search) with this request. Set to `False` if the
             provider rejects tools combined with structured output; the tools
             stay registered on the chat.
+        kwargs
+            Additional keyword arguments to pass to the method used for requesting
+            the response.
 
         Returns
         -------
@@ -1786,8 +1786,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: type[BaseModel],
         echo: EchoOptions = "none",
         stream: bool = False,
-        kwargs: Optional[SubmitInputArgsT] = None,
         tools: bool = True,
+        kwargs: Optional[SubmitInputArgsT] = None,
     ) -> dict[str, Any]:
         display = self._markdown_display(echo=echo)
 
