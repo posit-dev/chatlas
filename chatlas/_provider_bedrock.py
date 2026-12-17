@@ -281,7 +281,12 @@ class BedrockResponsesProvider(OpenAIProvider):
         )
         self._client = BedrockOpenAI(**sync_kwargs)
         self._async_client = AsyncBedrockOpenAI(**async_kwargs)
-        self._models_base_url = bedrock_models_base_url(resolved_base_url)
+        # resolved_base_url can be overridden by kwargs["base_url"]
+        # (bedrock_client_kwargs() applies kwargs last) or, when that's left
+        # unset, by the SDK falling back to its own environment variable; read
+        # the URL the client actually resolved to rather than assume either.
+        self._base_url = str(self._client.base_url)
+        self._models_base_url = bedrock_models_base_url(self._base_url)
 
     def list_models(self) -> list[ModelInfo]:
         models_client = self._client.with_options(base_url=self._models_base_url)
@@ -336,6 +341,7 @@ class BedrockMessagesProvider(AnthropicProvider):
             )
         )
         self._client = AnthropicBedrockMantle(**sync_kwargs)
+        self._base_url = str(self._client.base_url)
         # Signing here runs on the event loop: the mantle client's async
         # _prepare_request() calls botocore synchronously, where the openai SDK
         # offloads it to a thread. Left alone deliberately -- signing a request
