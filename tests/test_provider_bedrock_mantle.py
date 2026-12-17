@@ -251,10 +251,6 @@ class TestChatBedrockDispatch:
         assert base_url.rstrip("/") == "https://bedrock-mantle.us-east-1.api.aws/v1"
 
     def test_kwargs_base_url_override_is_reflected(self):
-        # `kwargs["base_url"]` overrides the resolved `base_url` when the
-        # client is built (`bedrock_client_kwargs()` applies `kwargs` last);
-        # the exposed `base_url`/`_models_base_url` must match, not the
-        # pre-override value.
         chat = ChatBedrock(
             model="openai.gpt-oss-120b",
             api="responses",

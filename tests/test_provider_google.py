@@ -174,6 +174,60 @@ def test_google_value_tokens_without_tool_use_prompt_tokens():
     assert provider.value_tokens(completion) == (70, 5, 30)
 
 
+def test_google_value_reasoning_tokens_from_sdk_response():
+    from google.genai.types import (
+        GenerateContentResponse,
+        GenerateContentResponseUsageMetadata,
+    )
+
+    provider = GoogleProvider(api_key="dummy", name="Google/Gemini", kwargs=None)
+    completion = GenerateContentResponse(
+        usage_metadata=GenerateContentResponseUsageMetadata(
+            prompt_token_count=10,
+            candidates_token_count=5,
+            thoughts_token_count=42,
+        )
+    )
+
+    assert provider.value_reasoning_tokens(completion) == 42
+
+
+def test_google_value_reasoning_tokens_none_when_absent():
+    from google.genai.types import (
+        GenerateContentResponse,
+        GenerateContentResponseUsageMetadata,
+    )
+
+    provider = GoogleProvider(api_key="dummy", name="Google/Gemini", kwargs=None)
+    completion = GenerateContentResponse(
+        usage_metadata=GenerateContentResponseUsageMetadata(
+            prompt_token_count=10,
+            candidates_token_count=5,
+        )
+    )
+
+    assert provider.value_reasoning_tokens(completion) is None
+
+
+def test_google_value_reasoning_tokens_from_streamed_dict():
+    from google.genai.types import (
+        GenerateContentResponse,
+        GenerateContentResponseUsageMetadata,
+    )
+
+    provider = GoogleProvider(api_key="dummy", name="Google/Gemini", kwargs=None)
+    chunk = GenerateContentResponse(
+        usage_metadata=GenerateContentResponseUsageMetadata(
+            prompt_token_count=10,
+            candidates_token_count=5,
+            thoughts_token_count=7,
+        )
+    )
+    completion = provider.stream_merge_chunks(None, chunk)
+
+    assert provider.value_reasoning_tokens(completion) == 7
+
+
 def test_normalize_finish_reason_passes_through_unknown():
     assert google_normalize_finish_reason("OTHER") == "OTHER"
     assert google_normalize_finish_reason("NEW_REASON") == "NEW_REASON"

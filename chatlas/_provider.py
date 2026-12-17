@@ -380,6 +380,27 @@ class Provider(
         completion: ChatCompletionT,
     ) -> tuple[int, int, int] | None: ...
 
+    def value_reasoning_tokens(
+        self,
+        completion: ChatCompletionT,
+    ) -> int | None:
+        """
+        Number of reasoning tokens in the completion, or None if the provider
+        does not report them separately.
+        """
+        return None
+
+    def structured_output_tool(
+        self,
+        data_model: type[BaseModel],
+        model_name: str,
+    ) -> "Tool | None":
+        """
+        The private tool added to the request to implement `data_model`, for
+        providers that implement structured output via tool calling.
+        """
+        return None
+
     def value_cost(
         self,
         completion: ChatCompletionT,

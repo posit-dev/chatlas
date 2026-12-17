@@ -577,17 +577,18 @@ class GoogleProvider(
         completion = cast("GenerateContentResponseDict", completion.model_dump())
         return self._as_turn(completion, has_data_model)
 
-    def value_tokens(self, completion):
+    def _usage_metadata(self, completion):
         if isinstance(completion, dict):
             # Currently value_turn() attached a dict completion
             from google.genai.types import GenerateContentResponseUsageMetadata
 
-            usage = GenerateContentResponseUsageMetadata.model_validate(
+            return GenerateContentResponseUsageMetadata.model_validate(
                 completion.get("usage_metadata", {})
             )
-        else:
-            usage = completion.usage_metadata
+        return completion.usage_metadata
 
+    def value_tokens(self, completion):
+        usage = self._usage_metadata(completion)
         if usage is None:
             return None
         cached = usage.cached_content_token_count or 0
@@ -600,6 +601,12 @@ class GoogleProvider(
             (usage.candidates_token_count or 0) + (usage.thoughts_token_count or 0),
             usage.cached_content_token_count or 0,
         )
+
+    def value_reasoning_tokens(self, completion):
+        usage = self._usage_metadata(completion)
+        if usage is None:
+            return None
+        return usage.thoughts_token_count
 
     def token_count(
         self,
