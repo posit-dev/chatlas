@@ -47,8 +47,11 @@ Changelog = "https://github.com/posit-dev/chatlas/blob/main/CHANGELOG.md"
 [project.optional-dependencies]
 otel = [
     # opentelemetry-api is a hard dependency; the SDK is what users need to
-    # configure a TracerProvider/exporter and actually emit chatlas spans.
+    # actually export chatlas telemetry. The distro provides the
+    # `opentelemetry-instrument` CLI the docs use to configure the SDK
+    # (0.51b0 is the release paired with SDK 1.30; it only ships betas).
     "opentelemetry-sdk>=1.30",
+    "opentelemetry-distro>=0.51b0",
 ]
 test = [
     "pyright>=1.1.379",

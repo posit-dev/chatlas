@@ -28,20 +28,17 @@ invoke_agent                      # wraps the full chat loop
 └── ...
 ```
 
-Chatlas records telemetry through the lightweight `opentelemetry-api` package.
-The OpenTelemetry **SDK** collects and exports this data after you configure a destination.
-The `opentelemetry-instrument` CLI can configure the SDK for you.
+These spans, along with [metrics](#metrics), are always emitted, but they go nowhere until you configure a backend to receive them. That's because chatlas depends only on the lightweight `opentelemetry-api` package, which defines telemetry without recording it. To actually capture and export it, you install the OpenTelemetry **SDK** and point it at a destination — which is exactly what the next section does.
 
 ### Quick Start: Console Output
 
-To print traces and metrics to the console, install the OTel SDK and its CLI:
+The simplest way to see chatlas telemetry is to print it to the console. Install the OTel SDK and its `opentelemetry-instrument` command via the `otel` extra:
 
 ```bash
-pip install "chatlas[otel]" opentelemetry-distro
+pip install "chatlas[otel]"
 ```
 
-Save your chat code in `app.py`.
-Run the app with `opentelemetry-instrument`:
+Then run your app (say, `app.py`) with `opentelemetry-instrument`, which configures the SDK before your code starts:
 
 ```bash
 opentelemetry-instrument \
@@ -51,24 +48,17 @@ opentelemetry-instrument \
   python app.py
 ```
 
-The CLI configures both tracing and metrics before the app starts.
-Chatlas then emits telemetry for every `chat()`, `stream()`, and tool invocation.
-Metrics export periodically and at shutdown.
-Your app does not need provider or exporter setup code.
+That's it — no setup code in your app. Chatlas will automatically emit spans for every `chat()`, `stream()`, and tool invocation, and metrics are printed periodically and at shutdown.
 
 ### A worked example
 
-Here is a travel assistant with a `get_weather` tool.
-The tool opens a span (`fetch_forecast`) for its own work.
-Save the Python example as `app.py`, then run it with the console command.
-
-To include the underlying HTTP requests, install the [`httpx`](https://github.com/encode/httpx) instrumentor:
+Here's a small travel assistant with a `get_weather` tool. The tool opens its own span (`fetch_forecast`) to represent the work it does, and we instrument [`httpx`](https://github.com/encode/httpx) — the HTTP library the provider SDKs use — so the underlying API request shows up too. `opentelemetry-instrument` turns on any installed instrumentor, so that only takes an install:
 
 ```bash
 pip install opentelemetry-instrumentation-httpx
 ```
 
-The CLI automatically enables installed instrumentors.
+Save the code below as `app.py` and run it with the command above:
 
 ```python
 import time
@@ -99,14 +89,7 @@ Sent to a backend with a timeline view, the resulting trace looks like this:
 <!-- otel-trace.svg is generated from a live run of this example by scripts/gen_otel_trace_svg.py -->
 ![A trace waterfall showing the `invoke_agent` span over the full request, two `chat gpt-4o` spans for the model calls, an `execute_tool get_weather` span, and the nested `POST` and `fetch_forecast` spans underneath them.](/images/otel-trace.svg){class="rounded shadow mt-3" fig-alt="OpenTelemetry trace waterfall for a chatlas conversation with a tool call"}
 
-The trace shows the whole agent loop.
-The model requests a tool, the tool runs, and a follow-up model call produces the answer.
-The tool's `fetch_forecast` span captures its own work.
-
-The two `POST` spans represent HTTP requests inside the chat spans.
-Chatlas keeps each chat span active while the provider call runs.
-The HTTP instrumentor adds the `POST` spans.
-Chatlas emits the agent, chat, and tool spans itself.
+Read top to bottom, this is the whole agent loop in one connected trace: the model decides to call the tool, the tool runs (with its own `fetch_forecast` work nested inside `execute_tool`), and a follow-up model call produces the answer. The two `POST` rows are the real HTTP requests, nested under their `chat` spans because chatlas keeps each span active while the provider call is in flight. Without the `httpx` instrumentor you'd still get the `invoke_agent`, `chat`, and `execute_tool` spans — just without the HTTP detail.
 
 By default the trace captures this *structure* but not the *message text* — the prompts and responses are omitted unless you opt in (see [Content Capture](#content-capture)). Instrumenting `httpx` is the simplest way to add lower-level HTTP detail; [Lower-level instrumentation](#lower-level-instrumentation) covers the full range of options.
 
@@ -125,14 +108,13 @@ import logfire
 logfire.configure()
 ```
 
-This call configures both tracing and metrics.
-A separate `MeterProvider` setup is not necessary.
+This sets up both traces and metrics, so there's nothing else to configure.
 
-For other backends, use the [environment-based configuration](#environment-based-configuration) with `opentelemetry-instrument`.
+Other OpenTelemetry-compatible backends (Datadog, Honeycomb, Jaeger, etc.) work too — see [Environment-based configuration](#environment-based-configuration) below.
 
 ### Configuration Module Pattern
 
-If your hosting platform starts the app directly, configure Logfire in a module that you import before the app code:
+For apps (especially Shiny apps), extract OTel setup into a dedicated module that runs before any other imports:
 
 ```python
 # otel_config.py
@@ -149,8 +131,7 @@ from chatlas import ChatOpenAI
 
 ### Environment-based configuration
 
-The CLI reads [standard environment variables](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/) to configure exporters.
-To send traces and metrics to an OTLP-compatible collector or backend, install the OTLP exporters:
+`opentelemetry-instrument` can read its exporter settings from [standard environment variables](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/), so you can point chatlas's telemetry at a backend without changing code — and without hard-coding the endpoint or its credentials in your app. For example, to send traces and metrics to an OTLP-compatible collector or backend:
 
 ```bash
 pip install "opentelemetry-distro[otlp]"
@@ -165,14 +146,9 @@ export OTEL_SERVICE_NAME="my-chatlas-app"
 opentelemetry-instrument python app.py
 ```
 
-Replace the endpoint with your collector or backend address.
-If the backend requires authentication, set `OTEL_EXPORTER_OTLP_HEADERS` to its required headers.
-The CLI creates the tracing and metrics providers and their exporters before it starts the app.
-Setting these variables alone does not configure the SDK in an app started with plain `python`.
+Replace the endpoint with your backend's address, and set `OTEL_EXPORTER_OTLP_HEADERS` if it requires authentication. These variables only take effect when the app runs under `opentelemetry-instrument`; a plain `python app.py` ignores them.
 
-You can use the same app locally and in production with different environment variables.
-Most hosting platforms let you set these per deployment.
-On [Posit Connect](https://posit.co/products/enterprise/connect/), set them as [content environment variables](https://docs.posit.co/connect/user/content-settings/#setting-env-vars).
+The same app can then run locally and in production with only its environment changed. Most hosting platforms let you set these per deployment; on [Posit Connect](https://posit.co/products/enterprise/connect/), for instance, you set them as [content environment variables](https://docs.posit.co/connect/user/content-settings/#setting-env-vars).
 
 Some platforms also emit their own OpenTelemetry data. Posit Connect (2026.02.0+) traces the *platform* — request latency, job queues, content execution and deployment — which administrators can export to the same backend. That's separate from the spans your app emits (Connect doesn't collect your application's traces for you), but sending both to one tool puts your chatlas traces alongside the platform activity around them. See Connect's [OpenTelemetry guide](https://docs.posit.co/connect/admin/opentelemetry/).
 
@@ -207,20 +183,11 @@ Each **tool span** (`execute_tool`, one per tool invocation) records:
 
 Chatlas emits metrics defined by the [GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-metrics/). The OpenTelemetry SDK aggregates these measurements and exports them to your backend.
 
-The console and OTLP examples export both traces and metrics.
-`logfire.configure()` also enables both by default.
-
-The SDK uses separate providers for tracing and metrics.
-The metrics provider aggregates measurements and uses a metric reader to export them.
-The CLI or Logfire supplies this configuration for your app.
-
-To export metrics every five seconds, set the interval before you start the app:
+All of the setups above export metrics alongside traces. Metrics are exported periodically (every 60 seconds by default) and at shutdown; to export more often, set `OTEL_METRIC_EXPORT_INTERVAL` (in milliseconds) before starting the app:
 
 ```bash
 export OTEL_METRIC_EXPORT_INTERVAL=5000
 ```
-
-The interval is in milliseconds.
 
 For each model API call:
 
@@ -333,8 +300,7 @@ To do this, you'll need to install the package:
 pip install opentelemetry-instrumentation-anthropic
 ```
 
-Run your app with `opentelemetry-instrument`, as in the console quick start.
-The CLI enables the installed Anthropic instrumentor automatically.
+Then run your app with `opentelemetry-instrument`, as in the [Quick Start](#quick-start-console-output), which turns the instrumentor on automatically.
 
 
 ### Google
