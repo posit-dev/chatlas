@@ -591,9 +591,13 @@ class SnowflakeProvider(
 
         contents: list[Content] = []
         content_list = message.content_list or []
+        # Text sent alongside a tool call is a preamble ("Let me check..."),
+        # not the structured data, which arrives after the tool loop.
+        has_tool_call = any("tool_use_id" in content for content in content_list)
+        parse_json = has_data_model and not has_tool_call
         for content in content_list:
             if "text" in content:
-                if has_data_model:
+                if parse_json:
                     data = orjson.loads(content["text"])
                     contents.append(ContentJson(value=data))
                 else:

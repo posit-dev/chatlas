@@ -528,6 +528,11 @@ class OpenAIProvider(
             # Must precede the JSON parse below; see check_finish_reason().
             check_finish_reason(finish_reason, "error")
 
+        # Text sent alongside a tool call is a preamble ("Let me check..."),
+        # not the structured data, which arrives after the tool loop.
+        has_tool_call = any(x.type == "function_call" for x in completion.output)
+        parse_json = has_data_model and not has_tool_call
+
         contents: list[Content] = []
         for output in completion.output:
             if output.type == "message":
@@ -535,7 +540,7 @@ class OpenAIProvider(
                     # TODO: handle refusals?
                     if x.type != "output_text":
                         continue
-                    if has_data_model:
+                    if parse_json:
                         data = orjson.loads(x.text)
                         contents.append(ContentJson(value=data))
                     else:
