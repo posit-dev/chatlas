@@ -158,11 +158,15 @@ def mock_transport(timeouts: list[dict[str, float | None]]) -> httpx2.MockTransp
 def test_nonstreaming_request_at_the_default_max_tokens_keeps_the_sdks_timeout():
     timeouts: list[dict[str, float | None]] = []
     provider = AnthropicProvider(
-        model="claude-haiku-5-5",
         api_key="fake",
         kwargs={"http_client": httpx2.Client(transport=mock_transport(timeouts))},
     )
-    provider.chat_perform(stream=False, turns=[UserTurn("hi")], tools={})
+    provider.chat_perform(
+        stream=False,
+        turns=[UserTurn("hi")],
+        tools={},
+        model=Model(name="claude-haiku-5-5"),
+    )
     assert timeouts[0]["read"] == 600
     assert timeouts[0]["connect"] == 5.0
 
@@ -171,11 +175,15 @@ def test_nonstreaming_request_at_the_default_max_tokens_keeps_the_sdks_timeout()
 async def test_async_nonstreaming_request_keeps_the_sdks_timeout():
     timeouts: list[dict[str, float | None]] = []
     provider = AnthropicProvider(
-        model="claude-haiku-5-5",
         api_key="fake",
         kwargs={"http_client": httpx2.AsyncClient(transport=mock_transport(timeouts))},
     )
-    await provider.chat_perform_async(stream=False, turns=[UserTurn("hi")], tools={})
+    await provider.chat_perform_async(
+        stream=False,
+        turns=[UserTurn("hi")],
+        tools={},
+        model=Model(name="claude-haiku-5-5"),
+    )
     assert timeouts[0]["read"] == 600
     assert timeouts[0]["connect"] == 5.0
 
@@ -184,11 +192,15 @@ def test_streaming_request_keeps_the_sdks_idle_timeout():
     timeouts: list[dict[str, float | None]] = []
     transport = mock_transport(timeouts)
     provider = AnthropicProvider(
-        model="claude-haiku-5-5",
         api_key="fake",
         kwargs={"http_client": httpx2.Client(transport=transport)},
     )
-    provider.chat_perform(stream=True, turns=[UserTurn("hi")], tools={})
+    provider.chat_perform(
+        stream=True,
+        turns=[UserTurn("hi")],
+        tools={},
+        model=Model(name="claude-haiku-5-5"),
+    )
 
     sdk_client = anthropic.Anthropic(
         api_key="fake", http_client=httpx2.Client(transport=transport)
@@ -203,14 +215,18 @@ def test_streaming_request_keeps_the_sdks_idle_timeout():
 def test_client_timeout_is_not_overridden(timeout):
     timeouts: list[dict[str, float | None]] = []
     provider = AnthropicProvider(
-        model="claude-haiku-5-5",
         api_key="fake",
         kwargs={
             "timeout": timeout,
             "http_client": httpx2.Client(transport=mock_transport(timeouts)),
         },
     )
-    provider.chat_perform(stream=False, turns=[UserTurn("hi")], tools={})
+    provider.chat_perform(
+        stream=False,
+        turns=[UserTurn("hi")],
+        tools={},
+        model=Model(name="claude-haiku-5-5"),
+    )
     assert timeouts[0]["read"] == timeout
 
 
@@ -218,7 +234,6 @@ def test_client_timeout_is_not_overridden(timeout):
 async def test_async_http_client_timeout_is_not_overridden():
     timeouts: list[dict[str, float | None]] = []
     provider = AnthropicProvider(
-        model="claude-haiku-5-5",
         api_key="fake",
         kwargs={
             "http_client": httpx2.AsyncClient(
@@ -226,7 +241,12 @@ async def test_async_http_client_timeout_is_not_overridden():
             )
         },
     )
-    await provider.chat_perform_async(stream=False, turns=[UserTurn("hi")], tools={})
+    await provider.chat_perform_async(
+        stream=False,
+        turns=[UserTurn("hi")],
+        tools={},
+        model=Model(name="claude-haiku-5-5"),
+    )
     assert timeouts[0]["read"] == 30
 
 
@@ -375,9 +395,7 @@ def test_anthropic_web_search_citations():
 
 
 def test_anthropic_web_fetch_citation_uses_document_index_for_source():
-    provider = AnthropicProvider(
-        api_key="dummy", kwargs=None
-    )
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
     completion = Message(
         id="msg",
         type="message",
@@ -502,9 +520,7 @@ def test_anthropic_stream_usage_keeps_message_start_counts_omitted_by_delta():
 
 
 def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():
-    provider = AnthropicProvider(
-        api_key="dummy", kwargs=None
-    )
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
     completion = Message(
         id="msg",
         type="message",
@@ -545,9 +561,7 @@ def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():
 
 
 def test_anthropic_citation_with_url_keeps_its_own_source():
-    provider = AnthropicProvider(
-        api_key="dummy", kwargs=None
-    )
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
     completion = Message(
         id="msg",
         type="message",
@@ -582,9 +596,7 @@ def test_anthropic_citation_with_url_keeps_its_own_source():
 
 
 def test_anthropic_web_fetch_citation_with_invalid_document_index_has_no_source():
-    provider = AnthropicProvider(
-        api_key="dummy", kwargs=None
-    )
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
     completion = Message(
         id="msg",
         type="message",
@@ -619,9 +631,7 @@ def test_anthropic_web_fetch_citation_with_invalid_document_index_has_no_source(
 
 
 def test_anthropic_web_fetch_citation_resolves_across_turns():
-    provider = AnthropicProvider(
-        api_key="dummy", kwargs=None
-    )
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
 
     turn_1_fetch = web_fetch_result("https://a.example", "First document")
     prior_turns = [
@@ -679,9 +689,7 @@ def test_anthropic_web_fetch_citation_resolves_across_turns():
 
 
 def test_anthropic_web_fetch_citation_accounts_for_attached_document():
-    provider = AnthropicProvider(
-        api_key="dummy", kwargs=None
-    )
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
 
     prior_turns = [
         UserTurn(
@@ -739,9 +747,7 @@ def test_anthropic_web_fetch_citation_accounts_for_attached_document():
 
 
 def test_anthropic_web_fetch_citation_uses_pdf_url_when_present():
-    provider = AnthropicProvider(
-        api_key="dummy", kwargs=None
-    )
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
 
     prior_turns = [
         UserTurn(
@@ -788,9 +794,7 @@ def test_anthropic_web_fetch_citation_uses_pdf_url_when_present():
 
 
 def test_anthropic_web_fetch_citation_accounts_for_tool_result_documents():
-    provider = AnthropicProvider(
-        api_key="dummy", kwargs=None
-    )
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
 
     request = ContentToolRequest(id="call-1", name="lookup", arguments={})
     prior_turns = [
@@ -935,9 +939,7 @@ def test_anthropic_concurrent_streams_dont_share_state():
     `stream_content` needs across chunks has to live with the stream -- not on
     the provider.
     """
-    provider = AnthropicProvider(
-        api_key="dummy", kwargs=None
-    )
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
 
     def events(text: str, url: str):
         return [
@@ -1357,9 +1359,7 @@ def test_anthropic_adaptive_effort_merges_with_structured_output():
     class Person(BaseModel):
         name: str
 
-    provider = AnthropicProvider(
-        structured_output_mode="native"
-    )
+    provider = AnthropicProvider(structured_output_mode="native")
     args = provider._chat_perform_args(
         stream=False,
         turns=[],
