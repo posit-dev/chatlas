@@ -52,7 +52,7 @@ from ._provider_bedrock import (
     bedrock_credentials,
     bedrock_strip_region_prefix,
 )
-from ._tokens import get_price_info
+from ._tokens import get_price_info, get_token_cost
 from ._tools import Tool, ToolBuiltIn
 from ._turn import (
     AssistantTurn,
@@ -355,16 +355,8 @@ def converse_cache_point_enabled(
         return False
     if cache in ("5m", "1h"):
         return True
-    model_id = converse_cache_model(model)
+    model_id = bedrock_strip_region_prefix(model)
     return model_id.startswith(("anthropic.", "amazon.nova"))
-
-
-def converse_cache_model(model: str) -> str:
-    # Stripping these profiles during API selection would route some Converse
-    # requests to Mantle, where the underlying model may be unavailable.
-    if model.startswith(("in.", "us-gov.")):
-        return model.split(".", 1)[1]
-    return bedrock_strip_region_prefix(model)
 
 
 def converse_cache_point(
@@ -438,6 +430,7 @@ class BedrockConverseProvider(
         self._cache: Literal["auto", "5m", "1h", "none"] = cache
 
         resolved_base_url = base_url or bedrock_base_url("converse", aws_region)
+        self._base_url = resolved_base_url
         # `LazyCredentials` defers the botocore credential chain to the first
         # signed request. Resolving it here instead (e.g. via
         # `bedrock_credentials(aws_profile)`, which eagerly freezes credentials
@@ -750,8 +743,6 @@ class BedrockConverseProvider(
         *,
         model: Model,
     ) -> float | None:
-        from ._tokens import get_token_cost
-
         if tokens is None and completion is not None:
             tokens = self.value_tokens(completion)
         if tokens is None:
@@ -760,7 +751,7 @@ class BedrockConverseProvider(
         # Claude bills cache writes at 125% of the input rate (5m TTL) or 200%
         # (1h TTL), but `tokens` counts them at 100%.
         # https://docs.claude.com/en/docs/build-with-claude/prompt-caching
-        model_id = converse_cache_model(model.name)
+        model_id = bedrock_strip_region_prefix(model.name)
         premium = 0.0
         if completion is not None and model_id.startswith("anthropic."):
             usage = completion["usage"]
@@ -810,6 +801,13 @@ class BedrockConverseProvider(
             "(e.g. chat.get_last_turn().tokens)."
         )
 
+    def structured_output_tool(
+        self, data_model: type[BaseModel], model_name: str
+    ) -> Tool:
+        # The Converse API has no native structured output support, so
+        # `data_model` is always implemented via a private tool call.
+        return AnthropicProvider.create_data_model_tool(data_model)
+
     def translate_model_params(self, params: StandardModelParams) -> ConverseSubmitArgs:
         inference_config: InferenceConfigurationTypeDef = {}
         if "max_tokens" in params:
@@ -851,7 +849,8 @@ class BedrockConverseProvider(
         tool_specs = [converse_tool_spec(tool) for tool in tools.values()]
         tool_config: Optional[ToolConfigurationTypeDef] = None
         if data_model is not None:
-            data_model_tool = AnthropicProvider.create_data_model_tool(data_model)
+            data_model_tool = self.structured_output_tool(data_model, model.name)
+            assert data_model_tool is not None
             tool_specs.append(converse_tool_spec(data_model_tool))
 
         if tool_specs:

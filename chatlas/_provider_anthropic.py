@@ -14,6 +14,7 @@ from typing import (
     overload,
 )
 
+import httpx2
 import orjson
 from pydantic import BaseModel
 
@@ -150,7 +151,7 @@ def ChatAnthropic(
     *,
     system_prompt: Optional[str] = None,
     model: "Optional[ModelParam]" = None,
-    max_tokens: int = 4096,
+    max_tokens: int = 32000,
     reasoning: Optional["int | ReasoningEffort | ThinkingConfigEnabledParam"] = None,
     cache: Literal["5m", "1h", "none"] = "5m",
     structured_output_mode: StructuredOutputMode = "auto",
@@ -346,6 +347,20 @@ def serving_model(completion: Message) -> str:
     return served_model or completion.model
 
 
+def add_nonstreaming_timeout(
+    kwargs: "SubmitInputArgs", client_timeout: float | httpx2.Timeout | None
+) -> None:
+    """
+    The `anthropic` SDK refuses non-streaming requests whose `max_tokens` could
+    exceed its 10-minute timeout (anything over ~21k, including our default).
+    An explicit timeout skips that check. Streaming requests are left alone so
+    they keep the SDK's idle timeout.
+    """
+    if kwargs.get("stream") or "timeout" in kwargs:
+        return
+    kwargs["timeout"] = client_timeout
+
+
 class AnthropicProvider(
     Provider[Message, RawMessageStreamEvent, Message, "SubmitInputArgs"]
 ):
@@ -354,7 +369,7 @@ class AnthropicProvider(
     def __init__(
         self,
         *,
-        max_tokens: int = 4096,
+        max_tokens: int = 32000,
         api_key: Optional[str] = None,
         name: str = "Anthropic",
         cache: Literal["5m", "1h", "none"] = "5m",
@@ -383,6 +398,7 @@ class AnthropicProvider(
         # TODO: worth bringing in sync types?
         self._client = Anthropic(**sync_kwargs)  # type: ignore
         self._async_client = AsyncAnthropic(**async_kwargs)
+        self._base_url = str(self._client.base_url)
 
     def close(self) -> None:
         self._client.close()
@@ -452,6 +468,7 @@ class AnthropicProvider(
         kwargs = self._chat_perform_args(
             stream, turns, tools, data_model, kwargs, model=model
         )
+        add_nonstreaming_timeout(kwargs, self._client.timeout)
         return self._client.messages.create(**kwargs)  # type: ignore
 
     @overload
@@ -491,6 +508,7 @@ class AnthropicProvider(
         kwargs = self._chat_perform_args(
             stream, turns, tools, data_model, kwargs, model=model
         )
+        add_nonstreaming_timeout(kwargs, self._async_client.timeout)
         return await self._async_client.messages.create(**kwargs)  # type: ignore
 
     def _chat_perform_args(
@@ -575,6 +593,17 @@ class AnthropicProvider(
             kwargs_full["extra_headers"] = headers
 
         return kwargs_full
+
+    def structured_output_tool(
+        self, data_model: type[BaseModel], model_name: str
+    ) -> "Tool | None":
+        mode = self._structured_output_mode
+        use_native = mode == "native" or (
+            mode == "auto" and supports_structured_outputs(model_name)
+        )
+        if use_native:
+            return None
+        return self.create_data_model_tool(data_model)
 
     @staticmethod
     def create_data_model_tool(data_model: type[BaseModel]) -> Tool:
@@ -719,6 +748,12 @@ class AnthropicProvider(
             usage.output_tokens,
             usage.cache_read_input_tokens or 0,
         )
+
+    def value_reasoning_level(self, kwargs):
+        output_config = kwargs.get("output_config")
+        if not isinstance(output_config, dict):
+            return None
+        return output_config.get("effort")
 
     def value_cost(
         self,
@@ -1238,7 +1273,7 @@ class AnthropicProvider(
             params: "MessageCreateParamsNonStreaming" = {
                 "messages": kwargs.get("messages", {}),
                 "model": model.name,
-                "max_tokens": kwargs.get("max_tokens", 4096),
+                "max_tokens": kwargs.get("max_tokens", self._max_tokens),
             }
 
             tools = kwargs.get("tools")
@@ -1366,7 +1401,7 @@ def anthropic_meta(obj: "AnthropicFileMetadata") -> FileMetadata:
 def ChatBedrockAnthropic(
     *,
     model: Optional[str] = None,
-    max_tokens: int = 4096,
+    max_tokens: int = 32000,
     reasoning: Optional["int | ReasoningEffort | ThinkingConfigEnabledParam"] = None,
     cache: Literal["5m", "none"] = "5m",
     structured_output_mode: StructuredOutputMode = "auto",
@@ -1596,7 +1631,7 @@ class AnthropicBedrockProvider(AnthropicProvider):
         aws_region: str | None,
         aws_profile: str | None,
         aws_session_token: str | None,
-        max_tokens: int = 4096,
+        max_tokens: int = 32000,
         cache: Literal["5m", "none"] = "5m",
         structured_output_mode: StructuredOutputMode = "auto",
         base_url: str | None,
@@ -1630,6 +1665,8 @@ class AnthropicBedrockProvider(AnthropicProvider):
 
         self._client = AnthropicBedrock(**kwargs_full)  # type: ignore
         self._async_client = AsyncAnthropicBedrock(**kwargs_full)  # type: ignore
+        # Replaces the plain Anthropic client's base_url set by super().__init__().
+        self._base_url = str(self._client.base_url)
 
     def _chat_perform_args(
         self,

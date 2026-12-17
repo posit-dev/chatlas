@@ -47,6 +47,7 @@ from chatlas._model import Model
 from chatlas._provider_anthropic import (
     _ANTHROPIC_FINISH_REASON_MAP,
     AnthropicProvider,
+    add_nonstreaming_timeout,
     anthropic_document_sources,
     anthropic_fetch_result,
     serving_model,
@@ -65,6 +66,7 @@ from chatlas.types import (
     ContentToolResponseSearch,
     ContentToolResult,
 )
+from chatlas.types.anthropic import ChatClientArgs, SubmitInputArgs
 from pydantic import BaseModel, Field
 
 from .conftest import (
@@ -131,6 +133,56 @@ def test_normalize_finish_reason_handles_none():
 )
 def test_supports_structured_outputs_for_supported_model_names(model, expected):
     assert supports_structured_outputs(model) is expected
+
+
+def mock_transport(timeouts: list[dict[str, float | None]]) -> httpx2.MockTransport:
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        timeouts.append(request.extensions["timeout"])
+        return httpx2.Response(
+            200,
+            json={
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-haiku-5-5",
+                "content": [{"type": "text", "text": "hi"}],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 1, "output_tokens": 1},
+            },
+        )
+
+    return httpx2.MockTransport(respond)
+
+
+@pytest.mark.parametrize(
+    "client_kwargs, expected_read_timeout",
+    [({}, 600), ({"timeout": 30}, 30), ({"timeout": None}, None)],
+)
+@pytest.mark.asyncio
+async def test_nonstreaming_request_at_default_max_tokens_uses_client_timeout(
+    client_kwargs: ChatClientArgs, expected_read_timeout: float | None
+):
+    timeouts: list[dict[str, float | None]] = []
+    kwargs: ChatClientArgs = {
+        "http_client": httpx2.AsyncClient(transport=mock_transport(timeouts))
+    }
+    kwargs.update(client_kwargs)
+    provider = AnthropicProvider(api_key="fake", kwargs=kwargs)
+    await provider.chat_perform_async(
+        stream=False,
+        turns=[UserTurn("hi")],
+        tools={},
+        model=Model(name="claude-haiku-5-5"),
+    )
+    assert timeouts[0]["read"] == expected_read_timeout
+
+
+def test_streaming_request_keeps_sdk_idle_timeout():
+    kwargs: SubmitInputArgs = {"stream": True}
+    add_nonstreaming_timeout(kwargs, 600)
+    assert "timeout" not in kwargs
+
+
 
 
 def chat_func(system_prompt: str = "", **kwargs):
