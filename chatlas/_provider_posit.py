@@ -265,7 +265,7 @@ class PositAnthropicProvider(AnthropicProvider):
         *,
         base_url: str,
         credentials: Callable[[], str],
-        max_tokens: int = 4096,
+        max_tokens: int = 32000,
         cache: Literal["5m", "1h", "none"] = "5m",
         structured_output_mode: StructuredOutputMode = "auto",
         name: str = "Posit",

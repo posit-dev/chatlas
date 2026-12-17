@@ -124,8 +124,8 @@ chats = await ctl.parallel_chat(chat, prompts, max_active=5, rpm=100)
 ::: callout-warning
 ### Anthropic rate limits
 
-For Anthropic, the number of active connections is limited primarily by the output tokens per minute (OTPM) limit, which is estimated from the `max_tokens` parameter (default: 4096).
-For example, if your usage tier limits you to 16,000 OTPM, you should either set `max_active=4` (16,000 / 4096) or reduce `max_tokens` via `.set_model_params()`.
+For Anthropic, the number of active connections is limited primarily by the output tokens per minute (OTPM) limit, which counts the tokens actually generated.
+If you hit rate limits, decrease `max_active`.
 :::
 
 ### Error handling
