@@ -154,10 +154,11 @@ class OllamaProvider(OpenAICompletionsProvider):
             name=name,
             kwargs=kwargs,
         )
-        self.base_url = base_url
+        # Model discovery uses the server root, not the `/v1` chat endpoint.
+        self._discovery_base_url = base_url
 
     def list_models(self):
-        return ollama_model_info(self.base_url)
+        return ollama_model_info(self._discovery_base_url)
 
     def _chat_perform_args(
         self,
@@ -170,7 +171,9 @@ class OllamaProvider(OpenAICompletionsProvider):
         model: Model,
     ) -> "SubmitInputArgs":
         if not model.name:
-            model_ids = ", ".join(m["id"] for m in ollama_model_info(self.base_url))
+            model_ids = ", ".join(
+                m["id"] for m in ollama_model_info(self._discovery_base_url)
+            )
             raise ValueError(f"Must specify model. Available models: {model_ids}")
         return super()._chat_perform_args(
             stream, turns, tools, data_model, kwargs, model=model

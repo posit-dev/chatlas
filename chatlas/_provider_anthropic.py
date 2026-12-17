@@ -426,6 +426,7 @@ class AnthropicProvider(
         # TODO: worth bringing in sync types?
         self._client = Anthropic(**sync_kwargs)  # type: ignore
         self._async_client = AsyncAnthropic(**async_kwargs)
+        self._base_url = str(self._client.base_url)
 
     def close(self) -> None:
         self._client.close()
@@ -621,6 +622,17 @@ class AnthropicProvider(
 
         return kwargs_full
 
+    def structured_output_tool(
+        self, data_model: type[BaseModel], model_name: str
+    ) -> "Tool | None":
+        mode = self._structured_output_mode
+        use_native = mode == "native" or (
+            mode == "auto" and supports_structured_outputs(model_name)
+        )
+        if use_native:
+            return None
+        return self.create_data_model_tool(data_model)
+
     @staticmethod
     def create_data_model_tool(data_model: type[BaseModel]) -> Tool:
         def _structured_tool_call(**kwargs: Any):
@@ -772,6 +784,12 @@ class AnthropicProvider(
             completion.usage.output_tokens,
             usage.cache_read_input_tokens if usage.cache_read_input_tokens else 0,
         )
+
+    def value_reasoning_level(self, kwargs):
+        output_config = kwargs.get("output_config")
+        if not isinstance(output_config, dict):
+            return None
+        return output_config.get("effort")
 
     def value_cost(
         self,
@@ -1659,6 +1677,8 @@ class AnthropicBedrockProvider(AnthropicProvider):
 
         self._client = AnthropicBedrock(**kwargs_full)  # type: ignore
         self._async_client = AsyncAnthropicBedrock(**kwargs_full)  # type: ignore
+        # Replaces the plain Anthropic client's base_url set by super().__init__().
+        self._base_url = str(self._client.base_url)
 
     def _chat_perform_args(
         self,

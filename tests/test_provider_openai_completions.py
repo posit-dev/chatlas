@@ -655,6 +655,82 @@ def test_load_tool_request_args_error_names_the_arguments():
     assert 'input arguments: \'{"city": "Paris"\'. This can happen' in message
 
 
+def test_value_tokens_handles_a_still_streaming_dict_completion():
+    # Telemetry reads token usage from the raw dict `stream_merge_chunks()`
+    # accumulates into, before `stream_turn()` parses it into a `ChatCompletion`.
+    provider = OpenAICompletionsProvider(api_key="key")
+    completion = {
+        "usage": {
+            "prompt_tokens": 10,
+            "completion_tokens": 5,
+            "total_tokens": 15,
+            "prompt_tokens_details": {"cached_tokens": 3},
+            "completion_tokens_details": {"reasoning_tokens": 2},
+        }
+    }
+
+    assert provider.value_tokens(completion) == (7, 5, 3)
+    assert provider.value_reasoning_tokens(completion) == 2
+
+
+def test_value_tokens_handles_a_parsed_object_completion():
+    provider = OpenAICompletionsProvider(api_key="key")
+    completion = ChatCompletion.model_validate(
+        {
+            "id": "chatcmpl-1",
+            "object": "chat.completion",
+            "created": 0,
+            "model": "m",
+            "choices": [
+                {
+                    "index": 0,
+                    "finish_reason": "stop",
+                    "message": {"role": "assistant", "content": "hi"},
+                }
+            ],
+            "usage": {
+                "prompt_tokens": 10,
+                "completion_tokens": 5,
+                "total_tokens": 15,
+                "prompt_tokens_details": {"cached_tokens": 3},
+                "completion_tokens_details": {"reasoning_tokens": 2},
+            },
+        }
+    )
+
+    assert provider.value_tokens(completion) == (7, 5, 3)
+    assert provider.value_reasoning_tokens(completion) == 2
+
+
+def test_value_tokens_handles_groqs_x_groq_usage_in_both_shapes():
+    provider = OpenAICompletionsProvider(api_key="key")
+    x_groq_usage = {"prompt_tokens": 4, "completion_tokens": 2}
+
+    dict_completion = {"usage": None, "x_groq": {"usage": x_groq_usage}}
+    assert provider.value_tokens(dict_completion) == (4, 2, 0)
+
+    class FakeGroqCompletion:
+        usage = None
+        x_groq = {"usage": x_groq_usage}
+
+    assert provider.value_tokens(FakeGroqCompletion()) == (4, 2, 0)
+
+
+def test_value_tokens_ignores_metadata_only_x_groq_when_usage_present():
+    # Groq can return top-level `usage` alongside an `x_groq` with no usage.
+    provider = OpenAICompletionsProvider(api_key="key")
+    completion = {
+        "usage": {
+            "prompt_tokens": 10,
+            "completion_tokens": 5,
+            "total_tokens": 15,
+        },
+        "x_groq": {"id": "req_123"},
+    }
+
+    assert provider.value_tokens(completion) == (10, 5, 0)
+
+
 def test_structured_text_beside_tool_call_stays_text():
     completion = ChatCompletion.construct(
         id="c1",

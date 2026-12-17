@@ -139,10 +139,13 @@ class LMStudioProvider(OpenAICompletionsProvider):
             name=name,
             kwargs=kwargs,
         )
-        self.base_url = base_url
+        # Model discovery uses the server root, not the `/v1` chat endpoint.
+        self._discovery_base_url = base_url
 
     def list_models(self):
-        return lmstudio_model_info(self.base_url, api_key=self._client.api_key or "")
+        return lmstudio_model_info(
+            self._discovery_base_url, api_key=self._client.api_key or ""
+        )
 
 
 def lmstudio_model_info(base_url: str, api_key: str = "") -> list[ModelInfo]:

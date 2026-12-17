@@ -245,7 +245,7 @@ class TestChatBedrockDispatch:
             aws_region="us-east-1",
             base_url="https://bedrock-mantle.us-east-1.api.aws/v1",
         )
-        assert chat.provider._models_base_url == (
+        assert chat.provider._models_base_url.rstrip("/") == (
             "https://bedrock-mantle.us-east-1.api.aws/v1"
         )
 
@@ -268,6 +268,23 @@ class TestChatBedrockDispatch:
         )
         base_url = str(chat.provider._client.base_url)
         assert base_url.rstrip("/") == "https://bedrock-mantle.us-east-1.api.aws/v1"
+
+    def test_kwargs_base_url_override_is_reflected(self):
+        chat = ChatBedrock(
+            model="openai.gpt-oss-120b",
+            api="responses",
+            aws_region="us-east-1",
+            kwargs={"base_url": "https://proxy.internal.example/openai/v1"},
+        )
+        assert chat.provider.base_url is not None
+        assert (
+            chat.provider.base_url.rstrip("/")
+            == "https://proxy.internal.example/openai/v1"
+        )
+        assert (
+            chat.provider._models_base_url.rstrip("/")
+            == "https://proxy.internal.example/v1"
+        )
 
     def test_invalid_api_is_rejected(self):
         with pytest.raises(ValueError, match="api"):
