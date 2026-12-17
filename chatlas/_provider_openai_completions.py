@@ -301,10 +301,6 @@ class OpenAICompletionsProvider(
                 "type": "json_schema",
                 "json_schema": json_schema,
             }
-            # Apparently OpenAI gets confused if you include
-            # both response_format and tools
-            if "tools" in kwargs_full:
-                del kwargs_full["tools"]
 
         if stream and "stream_options" not in kwargs_full:
             kwargs_full["stream_options"] = {"include_usage": True}

@@ -19,6 +19,7 @@ from chatlas._provider_openai_completions import OpenAICompletionsProvider
 from chatlas._provider_openai_completions import (
     normalize_finish_reason as completions_normalize_finish_reason,
 )
+from chatlas._tools import Tool
 from chatlas._turn import AssistantTurn, UserTurn
 from openai.types.chat import ChatCompletion
 from pydantic import BaseModel
@@ -679,3 +680,19 @@ def test_structured_text_beside_tool_call_stays_text():
     turn = OpenAICompletionsProvider._response_as_turn(completion, has_data_model=True)
     assert [type(c) for c in turn.contents] == [ContentText, ContentToolRequest]
     assert turn.text == "I'll look that up for you."
+
+
+def test_tools_are_sent_with_structured_output():
+    def get_temp(city: str) -> int:
+        """Get the temperature for a city."""
+        return 21
+
+    provider = OpenAICompletionsProvider(api_key="fake", model="test")
+    args = provider._chat_perform_args(
+        stream=False,
+        turns=[],
+        tools={"get_temp": Tool.from_func(get_temp)},
+        data_model=_Person,
+    )
+    assert "tools" in args
+    assert "response_format" in args

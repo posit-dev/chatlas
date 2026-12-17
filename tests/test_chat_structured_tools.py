@@ -186,3 +186,37 @@ def test_extract_turn_json_multiple_results_message():
     turn = AssistantTurn([ContentJson(value={}), ContentJson(value={})])
     with pytest.raises(ValueError, match="2 data results"):
         Chat._extract_turn_json(turn)
+
+
+def test_chat_structured_tools_false_sends_no_tools():
+    p = ScriptedProvider()
+    chat, log = make_chat(p)
+    res = chat.chat_structured("x", data_model=Weather, tools=False)
+    assert res == Weather(city="Paris", temp=21)
+    assert p.calls == [{"tools": [], "data_model": "Weather"}]
+    assert log == []
+    assert [t.name for t in chat.get_tools()] == ["get_temp"]
+
+
+@pytest.mark.asyncio
+async def test_chat_structured_async_tools_false_sends_no_tools():
+    p = ScriptedProvider()
+    chat, log = make_chat(p)
+    res = await chat.chat_structured_async("x", data_model=Weather, tools=False)
+    assert res == Weather(city="Paris", temp=21)
+    assert p.calls == [{"tools": [], "data_model": "Weather"}]
+    assert log == []
+    assert [t.name for t in chat.get_tools()] == ["get_temp"]
+
+
+def test_sync_chat_structured_tools_false_ignores_async_tools():
+    p = ScriptedProvider()
+    chat = Chat(provider=p)
+
+    async def get_temp(city: str) -> int:
+        """Get the temperature for a city."""
+        return 21
+
+    chat.register_tool(get_temp)
+    res = chat.chat_structured("x", data_model=Weather, tools=False)
+    assert res == Weather(city="Paris", temp=21)
