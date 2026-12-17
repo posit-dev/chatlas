@@ -860,7 +860,6 @@ class TestResponseParsing:
     ):
         model = "us.anthropic.claude-sonnet-4-6"
         provider = BedrockConverseProvider(
-            model=model,
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -872,18 +871,22 @@ class TestResponseParsing:
             provider.name, model, (100 + int(400 * multiplier), 5, 0)
         )
         assert expected is not None
-        assert provider.value_cost(response) == pytest.approx(expected)
+        assert provider.value_cost(response, model=Model(name=model)) == pytest.approx(
+            expected
+        )
 
     def test_other_models_cost_cache_writes_as_regular_input(self):
         model = "amazon.nova-pro-v1:0"
         provider = BedrockConverseProvider(
-            model=model, aws_profile=None, aws_region="us-east-1", base_url=None
+            aws_profile=None, aws_region="us-east-1", base_url=None
         )
         response = usage_response(cacheWriteInputTokens=400)
 
         expected = get_token_cost(provider.name, model, (100 + 400, 5, 0))
         assert expected is not None
-        assert provider.value_cost(response) == pytest.approx(expected)
+        assert provider.value_cost(response, model=Model(name=model)) == pytest.approx(
+            expected
+        )
 
     def test_tool_use_response_becomes_a_tool_request(self):
         from chatlas._content import ContentToolRequest

@@ -739,6 +739,8 @@ class BedrockConverseProvider(
         self,
         completion: ConverseResponseTypeDef | None,
         tokens: tuple[int, int, int] | None = None,
+        *,
+        model: Model,
     ) -> float | None:
         from ._tokens import get_token_cost
 
@@ -750,7 +752,7 @@ class BedrockConverseProvider(
         # Claude bills cache writes at 125% of the input rate (5m TTL) or 200%
         # (1h TTL), but `tokens` counts them at 100%.
         # https://docs.claude.com/en/docs/build-with-claude/prompt-caching
-        model_id = CROSS_REGION_PREFIX.sub("", self.model)
+        model_id = CROSS_REGION_PREFIX.sub("", model.name)
         if completion is not None and model_id.startswith("anthropic."):
             cache_write = completion["usage"].get("cacheWriteInputTokens", 0)
             premium = 1.0 if self._cache == "1h" else 0.25
@@ -761,7 +763,7 @@ class BedrockConverseProvider(
                 cached_tokens,
             )
 
-        return get_token_cost(self.name, self.model, tokens)
+        return get_token_cost(self.name, model.name, tokens)
 
     def token_count(
         self,
