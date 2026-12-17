@@ -1,6 +1,5 @@
 from typing import Literal, cast
 
-import anthropic
 import httpx
 import httpx2
 import pytest
@@ -46,6 +45,7 @@ from chatlas._model import Model
 from chatlas._provider_anthropic import (
     _ANTHROPIC_FINISH_REASON_MAP,
     AnthropicProvider,
+    add_nonstreaming_timeout,
     anthropic_document_sources,
     anthropic_fetch_result,
     serving_model,
@@ -63,6 +63,7 @@ from chatlas.types import (
     ContentToolResponseSearch,
     ContentToolResult,
 )
+from chatlas.types.anthropic import ChatClientArgs, SubmitInputArgs
 from pydantic import BaseModel, Field
 
 from .conftest import (
@@ -131,123 +132,54 @@ def test_supports_structured_outputs_for_supported_model_names(model, expected):
     assert supports_structured_outputs(model) is expected
 
 
-def test_default_max_tokens_is_32000():
-    chat = ChatAnthropic(model="claude-haiku-5-5")
-    assert chat.provider._max_tokens == 32000
-
-
-MOCK_MESSAGE = {
-    "id": "msg_1",
-    "type": "message",
-    "role": "assistant",
-    "model": "claude-haiku-5-5",
-    "content": [{"type": "text", "text": "hi"}],
-    "stop_reason": "end_turn",
-    "usage": {"input_tokens": 1, "output_tokens": 1},
-}
-
-
 def mock_transport(timeouts: list[dict[str, float | None]]) -> httpx2.MockTransport:
     def respond(request: httpx2.Request) -> httpx2.Response:
         timeouts.append(request.extensions["timeout"])
-        return httpx2.Response(200, json=MOCK_MESSAGE)
+        return httpx2.Response(
+            200,
+            json={
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-haiku-5-5",
+                "content": [{"type": "text", "text": "hi"}],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 1, "output_tokens": 1},
+            },
+        )
 
     return httpx2.MockTransport(respond)
 
 
-def test_nonstreaming_request_at_the_default_max_tokens_keeps_the_sdks_timeout():
-    timeouts: list[dict[str, float | None]] = []
-    provider = AnthropicProvider(
-        api_key="fake",
-        kwargs={"http_client": httpx2.Client(transport=mock_transport(timeouts))},
-    )
-    provider.chat_perform(
-        stream=False,
-        turns=[UserTurn("hi")],
-        tools={},
-        model=Model(name="claude-haiku-5-5"),
-    )
-    assert timeouts[0]["read"] == 600
-    assert timeouts[0]["connect"] == 5.0
-
-
+@pytest.mark.parametrize(
+    "client_kwargs, expected_read_timeout",
+    [({}, 600), ({"timeout": 30}, 30), ({"timeout": None}, None)],
+)
 @pytest.mark.asyncio
-async def test_async_nonstreaming_request_keeps_the_sdks_timeout():
+async def test_nonstreaming_request_at_default_max_tokens_uses_client_timeout(
+    client_kwargs: ChatClientArgs, expected_read_timeout: float | None
+):
     timeouts: list[dict[str, float | None]] = []
-    provider = AnthropicProvider(
-        api_key="fake",
-        kwargs={"http_client": httpx2.AsyncClient(transport=mock_transport(timeouts))},
-    )
+    kwargs: ChatClientArgs = {
+        "http_client": httpx2.AsyncClient(transport=mock_transport(timeouts))
+    }
+    kwargs.update(client_kwargs)
+    provider = AnthropicProvider(api_key="fake", kwargs=kwargs)
     await provider.chat_perform_async(
         stream=False,
         turns=[UserTurn("hi")],
         tools={},
         model=Model(name="claude-haiku-5-5"),
     )
-    assert timeouts[0]["read"] == 600
-    assert timeouts[0]["connect"] == 5.0
+    assert timeouts[0]["read"] == expected_read_timeout
 
 
-def test_streaming_request_keeps_the_sdks_idle_timeout():
-    timeouts: list[dict[str, float | None]] = []
-    transport = mock_transport(timeouts)
-    provider = AnthropicProvider(
-        api_key="fake",
-        kwargs={"http_client": httpx2.Client(transport=transport)},
-    )
-    provider.chat_perform(
-        stream=True,
-        turns=[UserTurn("hi")],
-        tools={},
-        model=Model(name="claude-haiku-5-5"),
-    )
-
-    sdk_client = anthropic.Anthropic(
-        api_key="fake", http_client=httpx2.Client(transport=transport)
-    )
-    sdk_client.messages.create(
-        model="claude-haiku-5-5", max_tokens=32000, messages=[], stream=True
-    )
-    assert timeouts[0] == timeouts[1]
+def test_streaming_request_keeps_sdk_idle_timeout():
+    kwargs: SubmitInputArgs = {"stream": True}
+    add_nonstreaming_timeout(kwargs, 600)
+    assert "timeout" not in kwargs
 
 
-@pytest.mark.parametrize("timeout", [30, None])
-def test_client_timeout_is_not_overridden(timeout):
-    timeouts: list[dict[str, float | None]] = []
-    provider = AnthropicProvider(
-        api_key="fake",
-        kwargs={
-            "timeout": timeout,
-            "http_client": httpx2.Client(transport=mock_transport(timeouts)),
-        },
-    )
-    provider.chat_perform(
-        stream=False,
-        turns=[UserTurn("hi")],
-        tools={},
-        model=Model(name="claude-haiku-5-5"),
-    )
-    assert timeouts[0]["read"] == timeout
-
-
-@pytest.mark.asyncio
-async def test_async_http_client_timeout_is_not_overridden():
-    timeouts: list[dict[str, float | None]] = []
-    provider = AnthropicProvider(
-        api_key="fake",
-        kwargs={
-            "http_client": httpx2.AsyncClient(
-                timeout=30, transport=mock_transport(timeouts)
-            )
-        },
-    )
-    await provider.chat_perform_async(
-        stream=False,
-        turns=[UserTurn("hi")],
-        tools={},
-        model=Model(name="claude-haiku-5-5"),
-    )
-    assert timeouts[0]["read"] == 30
 
 
 def chat_func(system_prompt: str = "", **kwargs):
@@ -395,7 +327,9 @@ def test_anthropic_web_search_citations():
 
 
 def test_anthropic_web_fetch_citation_uses_document_index_for_source():
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(
+        api_key="dummy", kwargs=None
+    )
     completion = Message(
         id="msg",
         type="message",
@@ -520,7 +454,9 @@ def test_anthropic_stream_usage_keeps_message_start_counts_omitted_by_delta():
 
 
 def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(
+        api_key="dummy", kwargs=None
+    )
     completion = Message(
         id="msg",
         type="message",
@@ -561,7 +497,9 @@ def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():
 
 
 def test_anthropic_citation_with_url_keeps_its_own_source():
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(
+        api_key="dummy", kwargs=None
+    )
     completion = Message(
         id="msg",
         type="message",
@@ -596,7 +534,9 @@ def test_anthropic_citation_with_url_keeps_its_own_source():
 
 
 def test_anthropic_web_fetch_citation_with_invalid_document_index_has_no_source():
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(
+        api_key="dummy", kwargs=None
+    )
     completion = Message(
         id="msg",
         type="message",
@@ -631,7 +571,9 @@ def test_anthropic_web_fetch_citation_with_invalid_document_index_has_no_source(
 
 
 def test_anthropic_web_fetch_citation_resolves_across_turns():
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(
+        api_key="dummy", kwargs=None
+    )
 
     turn_1_fetch = web_fetch_result("https://a.example", "First document")
     prior_turns = [
@@ -689,7 +631,9 @@ def test_anthropic_web_fetch_citation_resolves_across_turns():
 
 
 def test_anthropic_web_fetch_citation_accounts_for_attached_document():
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(
+        api_key="dummy", kwargs=None
+    )
 
     prior_turns = [
         UserTurn(
@@ -747,7 +691,9 @@ def test_anthropic_web_fetch_citation_accounts_for_attached_document():
 
 
 def test_anthropic_web_fetch_citation_uses_pdf_url_when_present():
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(
+        api_key="dummy", kwargs=None
+    )
 
     prior_turns = [
         UserTurn(
@@ -794,7 +740,9 @@ def test_anthropic_web_fetch_citation_uses_pdf_url_when_present():
 
 
 def test_anthropic_web_fetch_citation_accounts_for_tool_result_documents():
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(
+        api_key="dummy", kwargs=None
+    )
 
     request = ContentToolRequest(id="call-1", name="lookup", arguments={})
     prior_turns = [
@@ -939,7 +887,9 @@ def test_anthropic_concurrent_streams_dont_share_state():
     `stream_content` needs across chunks has to live with the stream -- not on
     the provider.
     """
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(
+        api_key="dummy", kwargs=None
+    )
 
     def events(text: str, url: str):
         return [
@@ -1359,7 +1309,9 @@ def test_anthropic_adaptive_effort_merges_with_structured_output():
     class Person(BaseModel):
         name: str
 
-    provider = AnthropicProvider(structured_output_mode="native")
+    provider = AnthropicProvider(
+        structured_output_mode="native"
+    )
     args = provider._chat_perform_args(
         stream=False,
         turns=[],

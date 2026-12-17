@@ -203,11 +203,7 @@ def ChatAnthropic(
         default, and warn you about it. We strongly recommend explicitly
         choosing a model for all but the most casual use.
     max_tokens
-        Maximum number of tokens to generate before stopping. Non-streaming
-        requests, such as `chat_structured()` by default, still time out after
-        10 minutes, which a response near this limit can exceed. If that
-        happens, pass `stream=True` or raise the timeout with
-        `kwargs={"timeout": ...}`.
+        Maximum number of tokens to generate before stopping.
     reasoning
         Controls Claude's extended thinking. Pass a string effort level
         (`"low"`, `"medium"`, `"high"`, `"xhigh"`, or `"max"`) to enable
@@ -383,24 +379,10 @@ def add_nonstreaming_timeout(
     kwargs: "SubmitInputArgs", client_timeout: float | httpx2.Timeout | None
 ) -> None:
     """
-    Pass the client's own timeout explicitly on a non-streaming request.
-
-    Before sending a non-streaming request that has no explicit timeout, the
-    `anthropic` SDK estimates how long `max_tokens` could take to generate at a
-    pessimistic 128,000 tokens per hour. If that exceeds its 10-minute default
-    timeout, it refuses to send the request and tells the caller to stream.
-    Any `max_tokens` above about 21,000 trips this, including our default of
-    32,000, which would break every default non-streaming call (e.g.
-    `chat_structured()`).
-
-    The SDK skips the check whenever a timeout is passed explicitly. Passing
-    the timeout the client would use anyway gets the request through without
-    changing how long it waits. The cost: a non-streaming response that really
-    does take longer than that timeout fails with a timeout error. Streaming,
-    or a larger client `timeout`, avoids that.
-
-    Streaming requests are left alone because an explicit timeout would
-    replace the SDK's shorter idle timeout between streamed events.
+    The `anthropic` SDK refuses non-streaming requests whose `max_tokens` could
+    exceed its 10-minute timeout (anything over ~21k, including our default).
+    An explicit timeout skips that check. Streaming requests are left alone so
+    they keep the SDK's idle timeout.
     """
     if kwargs.get("stream") or "timeout" in kwargs:
         return
@@ -1495,11 +1477,7 @@ def ChatBedrockAnthropic(
     model
         The model to use for the chat.
     max_tokens
-        Maximum number of tokens to generate before stopping. Non-streaming
-        requests, such as `chat_structured()` by default, still time out after
-        10 minutes, which a response near this limit can exceed. If that
-        happens, pass `stream=True` or raise the timeout with
-        `kwargs={"timeout": ...}`.
+        Maximum number of tokens to generate before stopping.
     reasoning
         Controls Claude's extended thinking, as in `ChatAnthropic`. Pass a
         string effort level (`"low"`, `"medium"`, `"high"`, `"xhigh"`, or

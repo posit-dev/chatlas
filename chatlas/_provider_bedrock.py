@@ -128,10 +128,10 @@ def ChatBedrock(
         like `gpt-oss` and rejects the models `/openai/v1` serves.
     max_tokens
         Maximum number of tokens to generate. Defaults to 4096 when
-        `api="converse"` and 32000 when `api="messages"` (matching
-        `ChatAnthropic()`). Passing this when `api="responses"` raises, since
-        the Responses API has no constructor-level equivalent -- set a cap
-        per-request instead via `chat.set_model_params(max_tokens=...)`.
+        `api="converse"` and 32000 when `api="messages"`. Passing this when
+        `api="responses"` raises, since the Responses API has no
+        constructor-level equivalent -- set a cap per-request instead via
+        `chat.set_model_params(max_tokens=...)`.
     cache
         Prompt caching for `api="converse"` and `api="messages"`. The Responses
         API caches automatically, so this must be left at `"auto"` when

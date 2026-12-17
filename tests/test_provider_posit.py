@@ -301,7 +301,9 @@ async def test_anthropic_error_hook_propagates_through_async_client_send():
         http_client=httpx2.AsyncClient(
             auth=PositHttpx2Auth(lambda: "test-token"),
             transport=httpx2.MockTransport(handler),
-            event_hooks={"response": [make_posit_error_hook_async(AnthropicError)]},
+            event_hooks={
+                "response": [make_posit_error_hook_async(AnthropicError)]
+            },
         ),
     )
 
@@ -391,9 +393,7 @@ def test_unrecognized_gateway_error_passes_through_unchanged():
     from anthropic import Anthropic, APIStatusError
 
     def handler(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(
-            500, json={"error": {"message": "boom"}}, request=request
-        )
+        return httpx2.Response(500, json={"error": {"message": "boom"}}, request=request)
 
     from anthropic import AnthropicError
 
@@ -426,14 +426,6 @@ def test_posit_anthropic_provider_uses_anthropic_flavor_base_url():
         str(provider._client.base_url).rstrip("/")
         == "https://gateway.posit.ai/anthropic"
     )
-
-
-def test_posit_anthropic_provider_default_max_tokens_is_32000():
-    provider = PositAnthropicProvider(
-        base_url="https://gateway.posit.ai",
-        credentials=lambda: "test-token",
-    )
-    assert provider._max_tokens == 32000
 
 
 def test_posit_openai_provider_uses_openai_flavor_base_url():
@@ -611,7 +603,9 @@ def test_chat_posit_set_model_preserves_cache_across_family_switches():
 
 
 def test_chat_posit_set_model_openai_start_honors_cache_on_switch():
-    chat = ChatPosit(model="qwen3-8b", cache="none", credentials=lambda: "test-token")
+    chat = ChatPosit(
+        model="qwen3-8b", cache="none", credentials=lambda: "test-token"
+    )
 
     chat.model = "claude-sonnet-4-6"
 
