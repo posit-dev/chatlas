@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug fixes
 
+* `ChatBedrock()` now honors GPT-5.6 inference profiles such as `global.openai.gpt-5.6-terra`, avoiding 404 errors in regions where only the profile is available.
 * Changing the model of a copied chat (e.g. `copy.deepcopy(chat)`) no longer changes the original chat's model too. (#502)
 * `ChatBedrockAnthropic()` and `ChatBedrock(api="messages")` now work with anthropic SDK 2.0, which had caused `400 Invalid API version` errors for Claude models older than 4.7. (#493)
 * `ChatBedrockAnthropic()` structured output (`data_model=`) no longer fails with a 400 on Claude Opus 5.5 and Sonnet 5.5.
@@ -45,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `chat.app()` no longer fails on startup with shinychat 0.8.0 or later when the chat already has turns, and those earlier turns now appear in the app. To show them, `.app()` turns off shinychat's own conversation history; pass `history=True` to keep it instead. (#512)
 * Resuming a chat that ended with an unanswered tool request no longer fails on providers built on Chat Completions (`ChatOpenAICompletions()`, `ChatOpenRouter()`, `ChatGroq()`, etc.). (#476)
 * Token usage and cost are no longer under-reported for `ChatGoogle()`/`ChatVertex()` with built-in tools such as URL context and search, or for streamed `ChatAnthropic()`/`ChatBedrockAnthropic()` turns that use server tools such as web search. (#485, #466)
+* `ChatBedrock()` now enables prompt caching by default for Claude inference profiles in India (`in.`) and AWS GovCloud (`us-gov.`).
 * `ChatBedrock()` now works with models that some AWS regions serve only through the Responses or Messages API (e.g. Gemma 4 in `eu-central-1`). (#512)
 * Generator tools ("progressive results") now work with `.chat_async()` and `.stream_async()`.
 * MCP tools registered with a `namespace` can now be called. (#458)

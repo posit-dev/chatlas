@@ -13,7 +13,9 @@ from chatlas._provider_bedrock import (
     bedrock_base_url,
     bedrock_models_base_url,
     bedrock_region,
+    bedrock_strip_region_prefix,
 )
+from chatlas._provider_bedrock_converse import BedrockConverseProvider
 from openai.types import Model
 
 from .conftest import (
@@ -41,7 +43,6 @@ class TestBedrockApiTable:
             assert api in ("messages", "responses")
 
     def test_table_covers_the_models_this_feature_unlocks(self):
-        # These exist only on bedrock-mantle; Converse cannot serve them.
         assert BEDROCK_APIS["openai.gpt-5.6-sol"] == "responses"
         assert BEDROCK_APIS["xai.grok-4.3"] == "responses"
         assert BEDROCK_APIS["anthropic.claude-mythos-5"] == "messages"
@@ -53,11 +54,11 @@ class TestBedrockApiTable:
 
     def test_table_keys_carry_no_cross_region_prefix(self):
         for model in BEDROCK_APIS:
-            assert not model.startswith(("us.", "eu.", "apac.", "global."))
+            assert bedrock_strip_region_prefix(model) == model
 
 
 class TestApiResolution:
-    def test_mantle_only_models_resolve_to_their_api(self):
+    def test_bare_model_ids_resolve_to_their_mantle_api(self):
         assert bedrock_api_for_model("openai.gpt-5.6-sol") == "responses"
         assert bedrock_api_for_model("xai.grok-4.3") == "responses"
         assert bedrock_api_for_model("anthropic.claude-mythos-5") == "messages"
@@ -71,7 +72,6 @@ class TestApiResolution:
         assert bedrock_api_for_model("") == "converse"
 
     def test_cross_region_prefix_is_stripped_before_lookup(self):
-        assert bedrock_api_for_model("us.openai.gpt-5.6-sol") == "responses"
         assert bedrock_api_for_model("eu.anthropic.claude-mythos-5") == "messages"
         assert bedrock_api_for_model("global.xai.grok-4.3") == "responses"
 
@@ -197,9 +197,28 @@ class TestChatBedrockDispatch:
             "https://bedrock-mantle.us-west-2.api.aws/openai/v1"
         )
 
-    def test_cross_region_prefix_is_stripped_from_the_responses_model(self):
-        chat = ChatBedrock(model="us.openai.gpt-5.6-sol", aws_region="us-east-1")
-        assert chat.model == "openai.gpt-5.6-sol"
+    @pytest.mark.parametrize(
+        "model, region",
+        [
+            ("global.openai.gpt-5.6-terra", "ap-south-1"),
+            ("us.openai.gpt-5.6-sol", "us-east-1"),
+            ("in.openai.gpt-5.6-luna", "ap-south-1"),
+            ("us-gov.openai.gpt-5.6-terra", "us-gov-west-1"),
+        ],
+    )
+    def test_gpt_profile_uses_converse(self, model: str, region: str):
+        chat = ChatBedrock(model=model, aws_region=region)
+        assert isinstance(chat.provider, BedrockConverseProvider)
+        assert chat.model == model
+
+    @pytest.mark.parametrize("prefix", ["us", "in", "us-gov"])
+    def test_explicit_responses_uses_the_bare_model(self, prefix: str):
+        chat = ChatBedrock(
+            model=f"{prefix}.openai.gpt-5.6-terra",
+            api="responses",
+            aws_region="us-east-1",
+        )
+        assert chat.model == "openai.gpt-5.6-terra"
 
     def test_list_models_uses_the_v1_mantle_path(self):
         # Mantle serves model listings at /v1/models; /openai/v1/models 404s,

@@ -48,9 +48,9 @@ from ._provider import (
 )
 from ._provider_anthropic import AnthropicProvider
 from ._provider_bedrock import (
-    CROSS_REGION_PREFIX,
     bedrock_base_url,
     bedrock_credentials,
+    bedrock_strip_region_prefix,
 )
 from ._tokens import get_price_info
 from ._tools import Tool, ToolBuiltIn
@@ -355,7 +355,7 @@ def converse_cache_point_enabled(
         return False
     if cache in ("5m", "1h"):
         return True
-    model_id = CROSS_REGION_PREFIX.sub("", model)
+    model_id = bedrock_strip_region_prefix(model)
     return model_id.startswith(("anthropic.", "amazon.nova"))
 
 
