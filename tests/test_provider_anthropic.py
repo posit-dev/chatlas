@@ -4,6 +4,7 @@ import httpx
 import httpx2
 import pytest
 from anthropic.types import (
+    CacheCreation,
     CitationCharLocation,
     CitationsDelta,
     CitationsWebSearchResultLocation,
@@ -34,6 +35,7 @@ from chatlas import (
     tool_web_fetch,
     tool_web_search,
 )
+from chatlas._chat import finalize_assistant_turn
 from chatlas._content import (
     ContentDocument,
     ContentImageInline,
@@ -54,6 +56,7 @@ from chatlas._provider_anthropic import (
 from chatlas._provider_anthropic import (
     normalize_finish_reason as anthropic_normalize_finish_reason,
 )
+from chatlas._tokens import get_token_cost, token_usage, tokens_reset
 from chatlas.types import (
     ContentCitation,
     ContentText,
@@ -370,9 +373,12 @@ def test_anthropic_stream_usage_takes_cumulative_message_delta_counts():
     # With server tools, message_delta carries the cumulative input and cache
     # counts, which differ from message_start (values from the
     # test_anthropic_web_search_streaming recording).
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(api_key="dummy", cache="1h")
     start_usage = Usage(
         input_tokens=2247,
+        cache_creation=CacheCreation(
+            ephemeral_5m_input_tokens=0, ephemeral_1h_input_tokens=0
+        ),
         cache_creation_input_tokens=0,
         cache_read_input_tokens=0,
         output_tokens=26,
@@ -416,7 +422,12 @@ def test_anthropic_stream_usage_takes_cumulative_message_delta_counts():
     assert completion.usage.server_tool_use == ServerToolUsage(
         web_search_requests=1, web_fetch_requests=0
     )
-    assert provider.value_tokens(completion) == (2254 + int(17269 * 1.25), 110, 0)
+    assert provider.value_tokens(completion) == (2254 + 17269, 110, 0)
+    # Server tools add five-minute writes even with a one-hour prompt cache.
+    model = Model(name=completion.model)
+    expected = get_token_cost(provider.name, model.name, (2254 + 17269 * 1.25, 110, 0))
+    assert expected is not None
+    assert provider.value_cost(completion, model=model) == pytest.approx(expected)
 
 
 def test_anthropic_stream_usage_keeps_message_start_counts_omitted_by_delta():
@@ -450,7 +461,83 @@ def test_anthropic_stream_usage_keeps_message_start_counts_omitted_by_delta():
     completion = provider.stream_merge_chunks(None, start)
     completion = provider.stream_merge_chunks(completion, delta)
 
-    assert provider.value_tokens(completion) == (3 + int(37 * 1.25), 10, 17269)
+    assert provider.value_tokens(completion) == (3 + 37, 10, 17269)
+
+
+def cache_write_completion(model: str = "claude-haiku-4-5") -> Message:
+    return Message(
+        id="msg",
+        type="message",
+        role="assistant",
+        model=model,
+        content=[TextBlock(type="text", text="hi")],
+        stop_reason="end_turn",
+        stop_sequence=None,
+        usage=Usage(
+            input_tokens=10,
+            cache_creation_input_tokens=1000,
+            cache_read_input_tokens=200,
+            output_tokens=5,
+        ),
+    )
+
+
+@pytest.mark.parametrize("cache, multiplier", [("5m", 1.25), ("1h", 2.0)])
+def test_anthropic_cache_writes_count_as_raw_tokens_but_cost_extra(
+    cache: Literal["5m", "1h"], multiplier: float
+):
+    model = Model(name="claude-haiku-4-5")
+    provider = AnthropicProvider(api_key="dummy", cache=cache, kwargs=None)
+    completion = cache_write_completion()
+
+    # Token counts are what the API reported; the cache-write premium is a
+    # pricing concern only.
+    assert provider.value_tokens(completion) == (10 + 1000, 5, 200)
+    expected = get_token_cost(
+        "Anthropic", "claude-haiku-4-5", (10 + int(1000 * multiplier), 5, 200)
+    )
+    assert provider.value_cost(completion, model=model) == pytest.approx(expected)
+
+
+def test_anthropic_prices_mixed_cache_lifetimes():
+    provider = AnthropicProvider(api_key="dummy", cache="1h")
+    completion = cache_write_completion()
+    completion.usage.cache_creation = CacheCreation(
+        ephemeral_5m_input_tokens=600, ephemeral_1h_input_tokens=400
+    )
+    model = Model(name=completion.model)
+
+    expected = get_token_cost(provider.name, model.name, (10 + 750 + 800, 5, 200))
+    assert expected is not None
+    assert provider.value_cost(completion, model=model) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "provider_name, requested_model, response_model",
+    [
+        ("Anthropic", "claude-haiku-4-5", "claude-haiku-4-5"),
+        ("AWS/Bedrock", "us.anthropic.claude-sonnet-5", "claude-sonnet-5"),
+    ],
+)
+def test_anthropic_session_usage_cost_includes_cache_write_premium(
+    provider_name: str, requested_model: str, response_model: str
+):
+    tokens_reset()
+    model = Model(name=requested_model)
+    provider = AnthropicProvider(name=provider_name, api_key="dummy")
+    completion = cache_write_completion(response_model)
+    turn = finalize_assistant_turn(
+        provider, model, AssistantTurn("hi", completion=completion)
+    )
+
+    expected = get_token_cost(provider.name, model.name, (10 + 1250, 5, 200))
+    assert expected is not None
+    assert turn.cost == pytest.approx(expected)
+    usage = token_usage()
+    assert usage is not None
+    assert usage[0]["input"] == 10 + 1000
+    assert usage[0]["cost"] == pytest.approx(expected)
+    tokens_reset()
 
 
 def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():

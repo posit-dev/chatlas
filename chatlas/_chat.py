@@ -649,20 +649,17 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     "Expected assistant turns to contain token counts. " + err_info
                 )
             input_tokens, output_tokens, cached_tokens = curr.tokens
-            # Implied new token count for the user input (input tokens -
-            # context - cached reads). Cached reads are only subtracted for
-            # particular providers.
-            implied_input = input_tokens
+            # Providers report cache reads separately, but they still occupy context.
+            total_input = input_tokens + cached_tokens
+            implied_input = total_input
             if prev is not None and prev.tokens is not None:
                 implied_input -= sum(prev.tokens)
             res.append(
                 {
                     "role": "user",
                     "tokens": implied_input,
-                    # Number of tokens currently cached (reduces input token usage depending on provider's API)
                     "tokens_cached": cached_tokens,
-                    # Total tokens = Total User Tokens for the Turn = Distinct new tokens + context sent
-                    "tokens_total": input_tokens,
+                    "tokens_total": total_input,
                 }
             )
             res.append(
@@ -699,14 +696,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
               - `"all"`: Return the total cost of all turns in the chat.
               - `"last"`: Return the cost of the last turn in the chat.
         token_price
-            An optional tuple in the format of (input_token_cost,
-            output_token_cost, cached_token_cost) for bringing your own cost information.
-                 - `"input_token_cost"`: The cost per user token in USD per
-                   million tokens.
-                 - `"output_token_cost"`: The cost per assistant token in USD
-                   per million tokens.
-                - `"cached_token_cost"`: The cost per cached token read in USD
-                   per million tokens.
+            Custom prices in USD per million tokens, given as
+            `(input, output, cache_read)`. Cache writes use the input price.
 
         Returns
         -------
@@ -3984,7 +3975,7 @@ def finalize_assistant_turn(
     if turn.cost is None and turn.completion:
         turn.cost = provider.value_cost(turn.completion, turn.tokens, model=model)
     if turn.tokens is not None:
-        tokens_log(provider, model.name, turn.tokens)
+        tokens_log(provider, model.name, turn.tokens, turn.cost)
     return turn
 
 
