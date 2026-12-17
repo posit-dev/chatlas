@@ -493,6 +493,12 @@ class OpenAIProvider(
             return None
         return details.reasoning_tokens
 
+    def value_reasoning_level(self, kwargs):
+        reasoning = kwargs.get("reasoning")
+        if not isinstance(reasoning, dict):
+            return None
+        return reasoning.get("effort")
+
     def value_cost(
         self,
         completion,

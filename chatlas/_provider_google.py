@@ -608,6 +608,21 @@ class GoogleProvider(
             return None
         return usage.thoughts_token_count
 
+    def value_reasoning_level(self, kwargs):
+        from google.genai.types import ThinkingConfig
+
+        config = kwargs.get("config")
+        if isinstance(config, dict):
+            thinking = config.get("thinking_config")
+        else:
+            thinking = getattr(config, "thinking_config", None)
+        if thinking is None:
+            return None
+        # Validating normalizes the level as the SDK does when sending it
+        # (e.g. "low" is sent as "LOW").
+        level = ThinkingConfig.model_validate(thinking).thinking_level
+        return level.value if level is not None else None
+
     def token_count(
         self,
         turns: list[Turn],

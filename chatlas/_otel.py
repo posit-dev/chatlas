@@ -149,9 +149,11 @@ class ChatOtel:
             )
         end_span(self.span)
 
-    def record_request_params(self, params: StandardModelParams) -> None:
+    def record_request_params(
+        self, params: StandardModelParams, kwargs: Mapping[str, Any]
+    ) -> None:
         for span in (self.span, self.parent):
-            record_request_params(span, params)
+            record_request_params(span, self.provider, params, kwargs)
 
     # The interval between chunks includes any time the consumer spends
     # between pulls.
@@ -371,14 +373,25 @@ def record_chat_ttft_attr(span: Span, start: float) -> None:
 
 # Unlike ellmer, chatlas drops provider-unsupported params when they're set on
 # the Chat, so everything in `params` is sent.
-def record_request_params(span: Optional[Span], params: StandardModelParams) -> None:
+def record_request_params(
+    span: Optional[Span],
+    provider: Provider[Any, Any, Any, Any],
+    params: StandardModelParams,
+    kwargs: Mapping[str, Any],
+) -> None:
     if span is None or not span.is_recording():
         return
-    for name, value in otel_request_attributes(params).items():
+    for name, value in otel_request_attributes(provider, params, kwargs).items():
         span.set_attribute(name, value)
 
 
-def otel_request_attributes(params: StandardModelParams) -> dict[str, Any]:
+# `kwargs` are the final request arguments: the reasoning level is read from
+# them, since semconv asks for the exact value sent to the provider.
+def otel_request_attributes(
+    provider: Provider[Any, Any, Any, Any],
+    params: StandardModelParams,
+    kwargs: Mapping[str, Any],
+) -> dict[str, Any]:
     return drop_none(
         {
             "gen_ai.request.temperature": params.get("temperature"),
@@ -389,6 +402,9 @@ def otel_request_attributes(params: StandardModelParams) -> dict[str, Any]:
             "gen_ai.request.seed": params.get("seed"),
             "gen_ai.request.max_tokens": params.get("max_tokens"),
             "gen_ai.request.stop_sequences": params.get("stop_sequences"),
+            "gen_ai.request.reasoning.level": safe_value_reasoning_level(
+                provider, kwargs
+            ),
         }
     )
 
@@ -644,8 +660,8 @@ def record_tool_otel_interrupted(
     span.set_attribute("error.type", "interrupted")
 
 
-# Telemetry must never break the chat: a partial (cancelled) result may not
-# have the shape the provider expects.
+# Telemetry must never break the chat: a partial (cancelled) result, or request
+# arguments the user passed, may not have the shape the provider expects.
 def safe_value_tokens(
     provider: Provider[Any, Any, Any, Any], result: Any
 ) -> Optional[tuple[int, int, int]]:
@@ -653,6 +669,15 @@ def safe_value_tokens(
         return None
     try:
         return provider.value_tokens(result)
+    except Exception:
+        return None
+
+
+def safe_value_reasoning_level(
+    provider: Provider[Any, Any, Any, Any], kwargs: Mapping[str, Any]
+) -> Optional[str]:
+    try:
+        return provider.value_reasoning_level(kwargs)
     except Exception:
         return None
 

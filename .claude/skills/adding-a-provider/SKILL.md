@@ -123,6 +123,7 @@ When implementing a new LLM provider, follow this systematic approach:
 **Optional hooks (telemetry)**: a provider works without these, but its OpenTelemetry spans and metrics are thinner. OpenAI-compatible providers inherit most of them.
 - `base_url`: pass the resolved endpoint to `Provider.__init__()` so spans get `server.address`/`server.port`.
 - `value_reasoning_tokens()`: if the API reports reasoning tokens separately from output tokens.
+- `value_reasoning_level()`: if the API takes a reasoning effort level; return the value exactly as the request sends it.
 - `structured_output_tool()`: if `data_model` is implemented through a private tool call rather than native structured output.
 
 **Model-dependent API flavors** (rare): if different models need different

@@ -14,6 +14,7 @@ from chatlas import (
     ChatAnthropic,
     ChatGoogle,
     ChatOpenAI,
+    ChatOpenAICompletions,
     _chat,
     _otel,
 )
@@ -992,6 +993,97 @@ def test_request_params_recorded_on_chat_and_agent_spans(
         assert attrs.get("gen_ai.request.temperature") == 0.5
         assert "gen_ai.request.seed" not in attrs
         assert "gen_ai.request.top_p" not in attrs
+
+
+def test_reasoning_level_recorded_on_chat_and_agent_spans(
+    otel_setup: InMemorySpanExporter,
+):
+    chat = ChatOpenAI(model="gpt-5", reasoning="low")
+    _mock_completion(chat)
+    chat.chat("Say hello.", stream=False)
+    # A per-call override is what's sent, so it's what's recorded.
+    chat.chat("Say hello.", stream=False, kwargs={"reasoning": {"effort": "high"}})
+
+    for prefix in ("invoke_agent", "chat "):
+        spans = [
+            s for s in otel_setup.get_finished_spans() if s.name.startswith(prefix)
+        ]
+        levels = [
+            (s.attributes or {}).get("gen_ai.request.reasoning.level") for s in spans
+        ]
+        assert levels == ["low", "high"]
+
+
+def test_reasoning_level_absent_without_reasoning(otel_setup: InMemorySpanExporter):
+    chat = ChatOpenAI(model="gpt-4o-mini")
+    _mock_completion(chat)
+    chat.chat("Say hello.", stream=False)
+
+    attrs = _finished_span(otel_setup, "chat ").attributes or {}
+    assert "gen_ai.request.reasoning.level" not in attrs
+
+
+# The level is the exact value each provider sends, so a token budget (which
+# isn't a level) records nothing.
+@pytest.mark.parametrize(
+    "make_chat, expected",
+    [
+        (
+            lambda: ChatOpenAI(model="gpt-5", api_key="x", reasoning="minimal"),
+            "minimal",
+        ),
+        (lambda: ChatAnthropic(api_key="x", reasoning="low"), "low"),
+        (lambda: ChatAnthropic(api_key="x", reasoning=2048), None),
+        (lambda: ChatGoogle(api_key="x", reasoning="low"), "LOW"),
+        (lambda: ChatGoogle(api_key="x", reasoning=1024), None),
+    ],
+)
+def test_reasoning_level_from_chat_reasoning_arg(make_chat, expected):
+    chat = make_chat()
+    kwargs = chat._collect_all_kwargs(None)
+    assert chat.provider.value_reasoning_level(kwargs) == expected
+
+
+def test_reasoning_level_openai_completions():
+    chat = ChatOpenAICompletions(model="gpt-5", api_key="x")
+    assert chat.provider.value_reasoning_level({"reasoning_effort": "high"}) == "high"
+    assert chat.provider.value_reasoning_level({}) is None
+
+
+def test_reasoning_level_google_config_object():
+    from google.genai.types import GenerateContentConfig, ThinkingConfig, ThinkingLevel
+
+    chat = ChatGoogle(api_key="x")
+    config = GenerateContentConfig(
+        thinking_config=ThinkingConfig(thinking_level=ThinkingLevel.HIGH)
+    )
+    assert chat.provider.value_reasoning_level({"config": config}) == "HIGH"
+    # The SDK uppercases a plain string, so that's what's sent.
+    assert (
+        chat.provider.value_reasoning_level(
+            {"config": {"thinking_config": {"thinking_level": "medium"}}}
+        )
+        == "MEDIUM"
+    )
+    assert (
+        chat.provider.value_reasoning_level({"config": GenerateContentConfig()}) is None
+    )
+
+
+def test_reasoning_level_error_does_not_break_chat(
+    otel_setup: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch
+):
+    chat = ChatOpenAI(model="gpt-5", reasoning="low")
+    _mock_completion(chat)
+
+    def boom(kwargs):
+        raise TypeError("unexpected request shape")
+
+    monkeypatch.setattr(chat.provider, "value_reasoning_level", boom)
+    chat.chat("Say hello.", stream=False)
+
+    attrs = _finished_span(otel_setup, "chat ").attributes or {}
+    assert "gen_ai.request.reasoning.level" not in attrs
 
 
 def test_output_type_and_tool_definitions_with_data_model(

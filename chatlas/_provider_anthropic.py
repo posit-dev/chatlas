@@ -785,6 +785,12 @@ class AnthropicProvider(
             usage.cache_read_input_tokens if usage.cache_read_input_tokens else 0,
         )
 
+    def value_reasoning_level(self, kwargs):
+        output_config = kwargs.get("output_config")
+        if not isinstance(output_config, dict):
+            return None
+        return output_config.get("effort")
+
     def value_cost(
         self,
         completion,
