@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Optional
 
 from ._chat import Chat
 from ._logging import log_model_default
+from ._model import Model
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._utils import drop_none
 
@@ -103,12 +104,12 @@ def ChatPortkey(
     return Chat(
         provider=OpenAICompletionsProvider(
             api_key=api_key,
-            model=model,
             base_url=base_url,
             name="Portkey",
             strict=strict,
             kwargs=kwargs2,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
     )
 

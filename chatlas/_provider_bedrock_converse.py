@@ -39,6 +39,7 @@ from ._content import (
     ContentToolResult,
 )
 from ._content_file import ensure_bytes
+from ._model import Model
 from ._provider import (
     ModelInfo,
     Provider,
@@ -414,7 +415,6 @@ class BedrockConverseProvider(
     def __init__(
         self,
         *,
-        model: str,
         aws_profile: Optional[str],
         aws_region: str,
         base_url: Optional[str],
@@ -423,7 +423,7 @@ class BedrockConverseProvider(
         name: str = "AWS/Bedrock",
         kwargs: Optional[ConverseClientArgs] = None,
     ):
-        super().__init__(name=name, model=model)
+        super().__init__(name=name)
         self._aws_profile = aws_profile
         self._aws_region = aws_region
         self._max_tokens = max_tokens
@@ -493,6 +493,7 @@ class BedrockConverseProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -504,6 +505,7 @@ class BedrockConverseProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -514,13 +516,16 @@ class BedrockConverseProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional[ConverseSubmitArgs] = None,
     ) -> Iterable[dict] | ConverseResponseTypeDef:
-        args = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        args = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         if stream:
             return self._converse_stream(args)
         return self._converse(args)
@@ -529,6 +534,7 @@ class BedrockConverseProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -540,6 +546,7 @@ class BedrockConverseProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -550,13 +557,16 @@ class BedrockConverseProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional[ConverseSubmitArgs] = None,
     ) -> AsyncIterable[dict] | ConverseResponseTypeDef:
-        args = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        args = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         if stream:
             return self._converse_stream_async(args)
         return await self._converse_async(args)
@@ -729,6 +739,8 @@ class BedrockConverseProvider(
         self,
         completion: ConverseResponseTypeDef | None,
         tokens: tuple[int, int, int] | None = None,
+        *,
+        model: Model,
     ) -> float | None:
         from ._tokens import get_token_cost
 
@@ -740,7 +752,7 @@ class BedrockConverseProvider(
         # Claude bills cache writes at 125% of the input rate (5m TTL) or 200%
         # (1h TTL), but `tokens` counts them at 100%.
         # https://docs.claude.com/en/docs/build-with-claude/prompt-caching
-        model_id = CROSS_REGION_PREFIX.sub("", self.model)
+        model_id = CROSS_REGION_PREFIX.sub("", model.name)
         if completion is not None and model_id.startswith("anthropic."):
             cache_write = completion["usage"].get("cacheWriteInputTokens", 0)
             premium = 1.0 if self._cache == "1h" else 0.25
@@ -751,12 +763,13 @@ class BedrockConverseProvider(
                 cached_tokens,
             )
 
-        return get_token_cost(self.name, self.model, tokens)
+        return get_token_cost(self.name, model.name, tokens)
 
     def token_count(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
@@ -766,6 +779,7 @@ class BedrockConverseProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
@@ -804,12 +818,14 @@ class BedrockConverseProvider(
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional[ConverseSubmitArgs] = None,
+        *,
+        model: Model,
     ) -> ConverseRequestTypeDef:
         inference_config: InferenceConfigurationTypeDef = {
             "maxTokens": self._max_tokens
         }
         args: ConverseRequestTypeDef = {
-            "modelId": self.model,
+            "modelId": model.name,
             "messages": as_converse_messages(turns),
             "inferenceConfig": inference_config,
         }
@@ -846,7 +862,7 @@ class BedrockConverseProvider(
             else as_converse_system(turns)
         )
         if (
-            converse_cache_point_enabled(self._cache, self.model)
+            converse_cache_point_enabled(self._cache, model.name)
             and system
             and not any("cachePoint" in block for block in system)
         ):
@@ -856,7 +872,7 @@ class BedrockConverseProvider(
 
         messages = args["messages"]
         if (
-            converse_cache_point_enabled(self._cache, self.model)
+            converse_cache_point_enabled(self._cache, model.name)
             and messages
             and not any("cachePoint" in block for block in messages[-1]["content"])
         ):

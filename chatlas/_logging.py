@@ -73,9 +73,9 @@ if log_level:
         )
 
 
-def log_model_default(model: str) -> str:
-    logger.info(f"Defaulting to `model = '{model}'`.")
-    return model
+def log_model_default(model_name: str) -> str:
+    logger.info(f"Defaulting to `model = '{model_name}'`.")
+    return model_name
 
 
 def log_tool_error(name: str, arguments: str, e: Exception):

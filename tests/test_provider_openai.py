@@ -91,7 +91,7 @@ def test_normalize_finish_reason_handles_none():
 
 
 def test_stream_content_handles_url_citation_model():
-    provider = OpenAIProvider(api_key="test", model="gpt-4.1")
+    provider = OpenAIProvider(api_key="test")
     annotation = AnnotationURLCitation(
         type="url_citation",
         url="https://example.com",
@@ -485,12 +485,12 @@ def test_openai_service_tier_affects_pricing():
 
     # Verify that cost was calculated using priority pricing
     tokens = turn.tokens
-    priority_cost = get_token_cost("OpenAI", chat.provider.model, tokens, "priority")
+    priority_cost = get_token_cost("OpenAI", chat.model, tokens, "priority")
     assert priority_cost is not None
     assert turn.cost == priority_cost
 
     # Verify priority pricing is more expensive than default
-    default_cost = get_token_cost("OpenAI", chat.provider.model, tokens, "")
+    default_cost = get_token_cost("OpenAI", chat.model, tokens, "")
     assert default_cost is not None
     assert turn.cost > default_cost
 

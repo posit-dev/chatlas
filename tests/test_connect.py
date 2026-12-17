@@ -88,7 +88,12 @@ def test_chat_perform_args_include_viewer_header(connect_env, viewer_token):
         kwargs={"base_url": GATEWAY_URL},
     )
     kwargs = chat.provider._chat_perform_args(
-        stream=False, turns=[], tools={}, data_model=None, kwargs=None
+        stream=False,
+        turns=[],
+        tools={},
+        data_model=None,
+        kwargs=None,
+        model=chat.get_model_object(),
     )
     assert kwargs["extra_headers"][CONNECT_VIEWER_TOKEN_HEADER] == "token"
 
@@ -98,7 +103,12 @@ def test_chat_perform_args_include_viewer_header(connect_env, viewer_token):
             base_url="https://connect.example.com/__gateway__/openai/guid/v1",
         )
     kwargs = chat.provider._chat_perform_args(
-        stream=False, turns=[], tools={}, data_model=None, kwargs=None
+        stream=False,
+        turns=[],
+        tools={},
+        data_model=None,
+        kwargs=None,
+        model=chat.get_model_object(),
     )
     assert kwargs["extra_headers"][CONNECT_VIEWER_TOKEN_HEADER] == "token"
 
@@ -106,6 +116,11 @@ def test_chat_perform_args_include_viewer_header(connect_env, viewer_token):
 def test_chat_perform_args_no_header_off_gateway(connect_env, viewer_token):
     chat = ChatAnthropic(api_key="fake-key")
     kwargs = chat.provider._chat_perform_args(
-        stream=False, turns=[], tools={}, data_model=None, kwargs=None
+        stream=False,
+        turns=[],
+        tools={},
+        data_model=None,
+        kwargs=None,
+        model=chat.get_model_object(),
     )
     assert CONNECT_VIEWER_TOKEN_HEADER not in (kwargs.get("extra_headers") or {})

@@ -40,7 +40,7 @@ def _workspace_client_stub() -> Any:
 def _databricks_provider() -> DatabricksProvider:
     """A DatabricksProvider that never touches the network."""
     return DatabricksProvider(
-        model="test", workspace_client=cast(Any, _workspace_client_stub())
+        workspace_client=cast(Any, _workspace_client_stub())
     )
 
 
@@ -160,7 +160,6 @@ def test_databricks_async_client_preserves_legacy_httpx_auth():
     )
 
     provider = DatabricksProvider(
-        model="test",
         workspace_client=cast(Any, workspace_client),
     )
 

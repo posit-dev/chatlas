@@ -19,6 +19,7 @@ from chatlas._batch_chat import (
     batch_chat_structured,
     batch_chat_text,
 )
+from chatlas._model import Model
 from chatlas._provider import BatchStatus
 from chatlas._turn import Turn
 from chatlas.types import ContentImageInline
@@ -158,7 +159,10 @@ def test_batch_normalizes_rich_tool_results_for_provider():
     provider_conversations: list[list[Turn]] | None = None
 
     def batch_submit_mock(
-        conversations: list[list[Turn]], _data_model: type[BaseModel] | None = None
+        conversations: list[list[Turn]],
+        _data_model: type[BaseModel] | None = None,
+        *,
+        model: Model,
     ) -> dict[str, str]:
         nonlocal provider_conversations
         provider_conversations = conversations
