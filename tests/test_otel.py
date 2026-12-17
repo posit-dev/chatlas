@@ -1408,6 +1408,9 @@ def test_duration_metric_tagged_with_error_when_finalize_fails(
     duration = points["gen_ai.client.inference.duration"]
     assert len(duration) == 1
     assert duration[0].attributes["error.type"] == "ValueError"
+    # The response was already parsed (and its model known) before
+    # finalization failed, so the duration metric should carry it too.
+    assert duration[0].attributes["gen_ai.response.model"] == "gpt-4o-mini-2024-07-18"
 
 
 def test_streaming_ttft_and_chunk_metrics(

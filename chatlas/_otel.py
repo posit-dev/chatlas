@@ -122,6 +122,7 @@ class ChatOtel:
         self.last_chunk_time: Optional[float] = None
         self.ttft_recorded = False
         self.completed = False
+        self.result: Any = None
 
     def __enter__(self) -> ChatOtel:
         return self
@@ -135,7 +136,12 @@ class ChatOtel:
         if isinstance(exc, Exception):
             start = None if self.completed else self.start
             record_chat_span_error(
-                self.span, self.provider, self.model_name, exc, start
+                self.span,
+                self.provider,
+                self.model_name,
+                exc,
+                start,
+                result=self.result,
             )
         elif not self.completed:
             record_chat_span_interrupted(
@@ -162,6 +168,7 @@ class ChatOtel:
             self.ttft_recorded = True
 
     def record_response(self, result: Any) -> None:
+        self.result = result
         record_chat_span_response(self.span, self.provider, self.model_name, result)
 
     def record_output(self, turn: Turn) -> None:
@@ -497,10 +504,16 @@ def record_chat_span_error(
     model_name: str,
     error: Exception,
     start: Optional[float],
+    *,
+    result: Any = None,
 ) -> None:
     if start is not None:
         record_chat_duration(
-            provider, model_name, start, error_type=type(error).__name__
+            provider,
+            model_name,
+            start,
+            error_type=type(error).__name__,
+            result=result,
         )
     record_error(span, error)
     if span.is_recording():
