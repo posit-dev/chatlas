@@ -858,9 +858,13 @@ class TestResponseParsing:
             ("auto", "us.anthropic.claude-sonnet-4-6", 5101.25),
             ("5m", "in.anthropic.claude-sonnet-5", 5101.25),
             ("1h", "us-gov.anthropic.claude-opus-4-8", 8102),
+            ("auto", "us.openai.gpt-6.1-sol", 5101.25),
+            ("auto", "in.openai.gpt-5.6-terra", 5101.25),
+            ("auto", "us.openai.gpt-5.5", 4101),
+            ("auto", "amazon.nova-pro-v1:0", 4101),
         ],
     )
-    def test_claude_cache_writes_cost_extra(
+    def test_cache_write_cost_by_model(
         self, cache: Literal["auto", "5m", "1h"], model: str, billed_input: float
     ):
         provider = BedrockConverseProvider(
@@ -889,19 +893,6 @@ class TestResponseParsing:
         expected = get_token_cost(provider.name, model.name, (100 + 12000 + 2500, 5, 0))
         assert expected is not None
         assert provider.value_cost(response, model=model) == pytest.approx(expected)
-
-    def test_other_models_cost_cache_writes_as_regular_input(self):
-        model = "amazon.nova-pro-v1:0"
-        provider = BedrockConverseProvider(
-            aws_profile=None, aws_region="us-east-1", base_url=None
-        )
-        response = usage_response(cacheWriteInputTokens=400)
-
-        expected = get_token_cost(provider.name, model, (100 + 400, 5, 0))
-        assert expected is not None
-        assert provider.value_cost(response, model=Model(name=model)) == pytest.approx(
-            expected
-        )
 
     def test_tool_use_response_becomes_a_tool_request(self):
         from chatlas._content import ContentToolRequest

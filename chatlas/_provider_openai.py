@@ -20,6 +20,7 @@ from openai.types.responses.response_output_text import (
 from openai.types.responses.response_output_text_annotation_added_event import (
     AnnotationURLCitation as StreamAnnotationURLCitation,
 )
+from openai.types.responses.response_usage import InputTokensDetails
 from pydantic import BaseModel
 
 from ._chat import Chat
@@ -59,6 +60,7 @@ from ._provider_openai_generic import (
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
 from ._tools_builtin import ToolWebSearch
 from ._turn import AssistantTurn, FinishReason, Turn, check_finish_reason
+from ._typing_extensions import TypedDict
 
 if TYPE_CHECKING:
     import os
@@ -516,11 +518,27 @@ class OpenAIProvider(
         if tokens is None:
             return None
 
-        service_tier = ""
-        if completion is not None:
-            service_tier = completion.service_tier or ""
+        service_tier = (completion.service_tier or "") if completion is not None else ""
+        premium = 0.0
+        if completion is not None and completion.usage is not None:
+            # GPT-5.6 and later bill cache writes at 125% of the input rate for
+            # the 30-minute lifetime and 250% for the 12-hour one, but `tokens`
+            # counts them at 100%.
+            # https://developers.openai.com/api/docs/guides/prompt-caching
+            ttl_30m, ttl_12h = cache_write_tokens_by_lifetime(
+                completion.usage.input_tokens_details,
+                provider=self.name,
+                model=model.name,
+            )
+            premium = 0.25 * ttl_30m + 1.5 * ttl_12h
 
-        return get_token_cost(self.name, model.name, tokens, service_tier)
+        input_tokens, output_tokens, cached_tokens = tokens
+        return get_token_cost(
+            self.name,
+            model.name,
+            (input_tokens + premium, output_tokens, cached_tokens),
+            service_tier,
+        )
 
     def batch_result_turn(self, result, has_data_model: bool = False):
         response = BatchResult.model_validate(result).response
@@ -727,6 +745,39 @@ class OpenAIProvider(
 
     async def file_delete_async(self, id: str) -> None:  # noqa: A002
         await self._async_client.files.delete(id)
+
+
+def cache_write_tokens_by_lifetime(
+    details: InputTokensDetails, *, provider: str, model: str
+) -> tuple[int, int]:
+    """Prompt-cache write tokens, split by lifetime: (30-minute, 12-hour).
+
+    `openai` only typed `cache_write_tokens_details` in 3.45; older versions
+    keep it as an extra field holding a plain dict, which pydantic still
+    exposes as an attribute, so `getattr` reaches it either way.
+    """
+    write = getattr(details, "cache_write_tokens_details", None)
+    if write is None:
+        # Bedrock documents only an aggregate write count and a 30-minute TTL.
+        # https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html
+        if provider == "AWS/Bedrock" and bedrock_gpt_bills_cache_writes(model):
+            return (getattr(details, "cache_write_tokens", 0) or 0, 0)
+        return (0, 0)
+    if isinstance(write, dict):
+        write = cast(CacheWriteTokensDetailsDict, write)
+        return (write.get("ttl_30m_tokens") or 0, write.get("ttl_12h_tokens") or 0)
+    return (write.ttl_30m_tokens, write.ttl_12h_tokens)
+
+
+def bedrock_gpt_bills_cache_writes(model: str) -> bool:
+    return model.startswith(("openai.gpt-5.6-", "openai.gpt-6"))
+
+
+class CacheWriteTokensDetailsDict(TypedDict, total=False):
+    """The untyped shape `openai` < 3.45 reports for `cache_write_tokens_details`."""
+
+    ttl_30m_tokens: int
+    ttl_12h_tokens: int
 
 
 def openai_web_search_request(

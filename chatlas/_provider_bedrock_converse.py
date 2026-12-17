@@ -52,6 +52,7 @@ from ._provider_bedrock import (
     bedrock_credentials,
     bedrock_strip_region_prefix,
 )
+from ._provider_openai import bedrock_gpt_bills_cache_writes
 from ._tokens import get_price_info, get_token_cost
 from ._tools import Tool, ToolBuiltIn
 from ._turn import (
@@ -748,12 +749,11 @@ class BedrockConverseProvider(
         if tokens is None:
             return None
 
-        # Claude bills cache writes at 125% of the input rate (5m TTL) or 200%
-        # (1h TTL), but `tokens` counts them at 100%.
-        # https://docs.claude.com/en/docs/build-with-claude/prompt-caching
         model_id = bedrock_strip_region_prefix(model.name)
         premium = 0.0
         if completion is not None and model_id.startswith("anthropic."):
+            # Claude bills writes at 125% (5m) or 200% (1h) of the input rate.
+            # https://docs.claude.com/en/docs/build-with-claude/prompt-caching
             usage = completion["usage"]
             # Explicit cache points can mix lifetimes in a single request.
             if details := usage.get("cacheDetails"):
@@ -765,6 +765,9 @@ class BedrockConverseProvider(
                 premium = usage.get("cacheWriteInputTokens", 0) * (
                     1.0 if self._cache == "1h" else 0.25
                 )
+        elif completion is not None and bedrock_gpt_bills_cache_writes(model_id):
+            # Converse supports only implicit 30-minute caching for GPT models.
+            premium = completion["usage"].get("cacheWriteInputTokens", 0) * 0.25
 
         input_tokens, output_tokens, cached_tokens = tokens
         return get_token_cost(
