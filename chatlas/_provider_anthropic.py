@@ -14,6 +14,7 @@ from typing import (
     overload,
 )
 
+import httpx2
 import orjson
 from pydantic import BaseModel
 
@@ -373,19 +374,25 @@ def serving_model(completion: Message) -> str:
     return served_model or completion.model
 
 
-def nonstreaming_timeout(max_tokens: int) -> float | None:
+def add_nonstreaming_timeout(
+    kwargs: "SubmitInputArgs", client_timeout: float | httpx2.Timeout | None
+) -> None:
     """
-    A request timeout long enough for a non-streaming call at `max_tokens`.
+    Let a non-streaming request at a large `max_tokens` through the SDK.
 
-    The `anthropic` package pre-emptively rejects a non-streaming request
-    whose `max_tokens` could, at the slowest throughput it assumes, take
-    longer than its own 10-minute default timeout, telling the caller to
-    use streaming instead. That estimate is pessimistic in practice, so
-    rather than force streaming, raise the client timeout to match it.
-    Returns `None` when the SDK's own default timeout already covers it.
+    Unless given a timeout, the `anthropic` SDK refuses non-streaming requests
+    whose `max_tokens` it estimates could outlast its 10-minute default timeout
+    (the default 32,000 does). A real response that long would time out too.
+    Leaves the timeout alone when the user configured one on the client, which
+    the SDK also honors, and on streaming requests, which keep the SDK's idle
+    timeout between events.
     """
-    expected = 3600 * max_tokens / 128_000
-    return expected if expected > 600 else None
+    from anthropic import DEFAULT_TIMEOUT
+
+    if kwargs.get("stream") or "timeout" in kwargs:
+        return
+    if client_timeout == DEFAULT_TIMEOUT:
+        kwargs["timeout"] = httpx2.Timeout(900, connect=5.0)
 
 
 class AnthropicProvider(
@@ -490,6 +497,7 @@ class AnthropicProvider(
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
         kwargs = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        add_nonstreaming_timeout(kwargs, self._client.timeout)
         return self._client.messages.create(**kwargs)  # type: ignore
 
     @overload
@@ -524,6 +532,7 @@ class AnthropicProvider(
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
         kwargs = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        add_nonstreaming_timeout(kwargs, self._async_client.timeout)
         return await self._async_client.messages.create(**kwargs)  # type: ignore
 
     def _chat_perform_args(
@@ -604,20 +613,6 @@ class AnthropicProvider(
             headers = dict(kwargs_full.get("extra_headers") or {})
             headers.update(viewer_headers)
             kwargs_full["extra_headers"] = headers
-
-        if not stream and "timeout" not in kwargs_full:
-            from anthropic import DEFAULT_TIMEOUT
-
-            # Only synthesize a timeout when the client is still on the
-            # SDK's own default -- an explicitly configured client timeout
-            # (including `timeout=None`, to disable it) is always honored,
-            # and the SDK only raises when its own default is in play.
-            if self._client.timeout is DEFAULT_TIMEOUT:
-                timeout = nonstreaming_timeout(
-                    kwargs_full.get("max_tokens", self._max_tokens)
-                )
-                if timeout is not None:
-                    kwargs_full["timeout"] = timeout
 
         return kwargs_full
 
@@ -1249,7 +1244,7 @@ class AnthropicProvider(
             params: "MessageCreateParamsNonStreaming" = {
                 "messages": kwargs.get("messages", {}),
                 "model": self.model,
-                "max_tokens": kwargs.get("max_tokens", 32000),
+                "max_tokens": kwargs.get("max_tokens", self._max_tokens),
             }
 
             tools = kwargs.get("tools")

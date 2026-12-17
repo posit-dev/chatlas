@@ -41,7 +41,6 @@ from chatlas._provider_anthropic import (
     AnthropicProvider,
     anthropic_document_sources,
     anthropic_fetch_result,
-    nonstreaming_timeout,
     serving_model,
     supports_structured_outputs,
 )
@@ -130,43 +129,90 @@ def test_default_max_tokens_is_32000():
     assert chat.provider._max_tokens == 32000
 
 
-def test_nonstreaming_timeout_is_none_under_the_sdks_own_threshold():
-    assert nonstreaming_timeout(4096) is None
+MOCK_MESSAGE = {
+    "id": "msg_1",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-haiku-5-5",
+    "content": [{"type": "text", "text": "hi"}],
+    "stop_reason": "end_turn",
+    "usage": {"input_tokens": 1, "output_tokens": 1},
+}
 
 
-def test_nonstreaming_timeout_covers_the_new_default():
-    assert nonstreaming_timeout(32000) == 900.0
+def mock_transport(timeouts: list[dict[str, float | None]]) -> httpx2.MockTransport:
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        timeouts.append(request.extensions["timeout"])
+        return httpx2.Response(200, json=MOCK_MESSAGE)
+
+    return httpx2.MockTransport(respond)
 
 
-def test_nonstreaming_request_with_the_default_max_tokens_sets_a_timeout():
-    provider = AnthropicProvider(model="claude-haiku-5-5", api_key="fake")
-    kwargs = provider._chat_perform_args(False, [], {})
-    assert kwargs["timeout"] == 900.0
-
-
-def test_streaming_request_does_not_set_a_timeout():
-    provider = AnthropicProvider(model="claude-haiku-5-5", api_key="fake")
-    kwargs = provider._chat_perform_args(True, [], {})
-    assert "timeout" not in kwargs
-
-
-def test_explicit_client_timeout_is_not_overridden():
-    # A client-level `timeout=` already applies to every request made with
-    # it, so `_chat_perform_args()` should leave it alone -- not override it
-    # with a synthesized one -- when one was explicitly configured.
+def test_nonstreaming_request_at_the_default_max_tokens_gets_a_long_read_timeout():
+    timeouts: list[dict[str, float | None]] = []
     provider = AnthropicProvider(
-        model="claude-haiku-5-5", api_key="fake", kwargs={"timeout": 30}
+        model="claude-haiku-5-5",
+        api_key="fake",
+        kwargs={"http_client": httpx2.Client(transport=mock_transport(timeouts))},
     )
-    kwargs = provider._chat_perform_args(False, [], {})
-    assert "timeout" not in kwargs
+    provider.chat_perform(stream=False, turns=[UserTurn("hi")], tools={})
+    assert timeouts[0]["read"] == 900
+    assert timeouts[0]["connect"] == 5.0
 
 
-def test_explicit_client_timeout_none_is_not_overridden():
+@pytest.mark.asyncio
+async def test_async_nonstreaming_request_gets_a_long_read_timeout():
+    timeouts: list[dict[str, float | None]] = []
     provider = AnthropicProvider(
-        model="claude-haiku-5-5", api_key="fake", kwargs={"timeout": None}
+        model="claude-haiku-5-5",
+        api_key="fake",
+        kwargs={"http_client": httpx2.AsyncClient(transport=mock_transport(timeouts))},
     )
-    kwargs = provider._chat_perform_args(False, [], {})
-    assert "timeout" not in kwargs
+    await provider.chat_perform_async(stream=False, turns=[UserTurn("hi")], tools={})
+    assert timeouts[0]["read"] == 900
+    assert timeouts[0]["connect"] == 5.0
+
+
+def test_streaming_request_keeps_the_sdks_timeout():
+    timeouts: list[dict[str, float | None]] = []
+    provider = AnthropicProvider(
+        model="claude-haiku-5-5",
+        api_key="fake",
+        kwargs={"http_client": httpx2.Client(transport=mock_transport(timeouts))},
+    )
+    provider.chat_perform(stream=True, turns=[UserTurn("hi")], tools={})
+    assert timeouts[0]["read"] != 900
+
+
+@pytest.mark.parametrize("timeout", [30, None])
+def test_client_timeout_is_not_overridden(timeout):
+    timeouts: list[dict[str, float | None]] = []
+    provider = AnthropicProvider(
+        model="claude-haiku-5-5",
+        api_key="fake",
+        kwargs={
+            "timeout": timeout,
+            "http_client": httpx2.Client(transport=mock_transport(timeouts)),
+        },
+    )
+    provider.chat_perform(stream=False, turns=[UserTurn("hi")], tools={})
+    assert timeouts[0]["read"] == timeout
+
+
+@pytest.mark.asyncio
+async def test_async_http_client_timeout_is_not_overridden():
+    timeouts: list[dict[str, float | None]] = []
+    provider = AnthropicProvider(
+        model="claude-haiku-5-5",
+        api_key="fake",
+        kwargs={
+            "http_client": httpx2.AsyncClient(
+                timeout=30, transport=mock_transport(timeouts)
+            )
+        },
+    )
+    await provider.chat_perform_async(stream=False, turns=[UserTurn("hi")], tools={})
+    assert timeouts[0]["read"] == 30
 
 
 def chat_func(system_prompt: str = "", **kwargs):
