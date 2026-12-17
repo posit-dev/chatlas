@@ -326,6 +326,17 @@ class Provider(
         kwargs: SubmitInputArgsT,
     ) -> AsyncIterable[ChatCompletionChunkT] | ChatCompletionT: ...
 
+    def can_stream(
+        self, data_model: Optional[type[BaseModel]], *, model: Model
+    ) -> bool:
+        """
+        Whether a request with these inputs can be streamed.
+
+        If not, [](`~chatlas.Chat`) falls back to a non-streaming request and
+        yields the full response as a single chunk.
+        """
+        return True
+
     @abstractmethod
     def stream_content(
         self,

@@ -511,6 +511,23 @@ class AnthropicProvider(
         add_nonstreaming_timeout(kwargs, self._async_client.timeout)
         return await self._async_client.messages.create(**kwargs)  # type: ignore
 
+    def can_stream(
+        self, data_model: Optional[type[BaseModel]], *, model: Model
+    ) -> bool:
+        # The tool-based structured output strategy can't stream (Anthropic
+        # streams tool input as `{"data": ...}`-wrapped JSON, which doesn't
+        # match the extracted-object contract). The native `output_config`
+        # strategy streams JSON as ordinary text deltas, so it's fine.
+        if data_model is None:
+            return True
+        return self._use_native_structured_output(model)
+
+    def _use_native_structured_output(self, model: Model) -> bool:
+        mode = self._structured_output_mode
+        return mode == "native" or (
+            mode == "auto" and supports_structured_outputs(model.name)
+        )
+
     def _chat_perform_args(
         self,
         stream: bool,
@@ -523,10 +540,7 @@ class AnthropicProvider(
     ) -> "SubmitInputArgs":
         tool_schemas = [self._anthropic_tool_schema(tool) for tool in tools.values()]
 
-        mode = self._structured_output_mode
-        use_native = mode == "native" or (
-            mode == "auto" and supports_structured_outputs(model.name)
-        )
+        use_native = self._use_native_structured_output(model)
 
         if data_model is not None and use_native:
             from anthropic import transform_schema
@@ -547,12 +561,6 @@ class AnthropicProvider(
         elif data_model is not None:
             data_model_tool = self.create_data_model_tool(data_model)
             tool_schemas.append(self._anthropic_tool_schema(data_model_tool))
-            if stream:
-                stream = False
-                warnings.warn(
-                    "Anthropic does not support structured data extraction in streaming mode.",
-                    stacklevel=2,
-                )
 
         kwargs_full: "SubmitInputArgs" = {
             "stream": stream,
@@ -597,11 +605,7 @@ class AnthropicProvider(
     def structured_output_tool(
         self, data_model: type[BaseModel], model_name: str
     ) -> "Tool | None":
-        mode = self._structured_output_mode
-        use_native = mode == "native" or (
-            mode == "auto" and supports_structured_outputs(model_name)
-        )
-        if use_native:
+        if self._use_native_structured_output(Model(name=model_name)):
             return None
         return self.create_data_model_tool(data_model)
 
