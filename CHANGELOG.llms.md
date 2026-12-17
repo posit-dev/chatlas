@@ -21,6 +21,7 @@
 
 ### Changes
 
+- `ChatAnthropic()` and other Claude providers now default `max_tokens` to 32,000 (previously 4,096), so long responses are less likely to be cut off. (#516)
 - `chat.provider.model` is deprecated; use `chat.model` instead. The model now belongs to the chat rather than its provider. If you’ve written your own `Provider` subclass, pass `model=chatlas.types.Model("...")` to `Chat()` instead of to your provider, and accept the `model` argument its methods now receive (e.g. `chat_perform()`). (#502)
 - `ChatOpenAI()` and `ChatOpenAICompletions()` now respect the `OPENAI_BASE_URL` environment variable, as the official OpenAI SDK does, so you can route requests through a proxy or gateway without passing `base_url` every time. If you already set `OPENAI_BASE_URL` for other tools, chatlas will now send requests (and your `OPENAI_API_KEY`) there too. (#505)
 - Structured-output requests to most OpenAI-compatible providers no longer include OpenAI’s `strict` flag, which some backends reject. Requests to OpenAI, `ChatGroq()`, `ChatAzureOpenAICompletions()`, and `ChatPosit()` with `openai/` models are unchanged. If structured output becomes less reliable with your provider, pass `strict=True` to `ChatOpenAICompletions()`, `ChatOpenRouter()`, `ChatPortkey()`, or `ChatHuggingFace()`.

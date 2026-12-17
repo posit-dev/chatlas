@@ -937,7 +937,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td>max_tokens</td>
 <td><a href="https://docs.python.org/3/builtins/functions.html#int">int</a> | <a href="https://posit-dev.github.io/chatlas/reference/types.MISSING_TYPE.html#chatlas.types.MISSING_TYPE">MISSING_TYPE</a></td>
-<td>Maximum number of tokens to generate, defaulting to 4096 when <code>api="converse"</code> or <code>api="messages"</code>. Passing this when <code>api="responses"</code> raises, since the Responses API has no constructor-level equivalent – set a cap per-request instead via <code>chat.set_model_params(max_tokens=...)</code>.</td>
+<td>Maximum number of tokens to generate. Defaults to 4096 when <code>api="converse"</code> and 32000 when <code>api="messages"</code>. Passing this when <code>api="responses"</code> raises, since the Responses API has no constructor-level equivalent – set a cap per-request instead via <code>chat.set_model_params(max_tokens=...)</code>.</td>
 <td><code>MISSING</code></td>
 </tr>
 <tr class="even">

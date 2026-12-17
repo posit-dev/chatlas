@@ -4,7 +4,7 @@
 ChatAnthropic(
     system_prompt=None,
     model=None,
-    max_tokens=4096,
+    max_tokens=32000,
     reasoning=None,
     cache='5m',
     structured_output_mode='auto',
@@ -43,7 +43,7 @@ chat.chat("What is the capital of France?")
 |----|----|----|----|
 | system_prompt | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | A system prompt to set the behavior of the assistant. | `None` |
 | model | 'Optional\[ModelParam\]' | The model to use for the chat. The default, None, will pick a reasonable default, and warn you about it. We strongly recommend explicitly choosing a model for all but the most casual use. | `None` |
-| max_tokens | [int](https://docs.python.org/3/builtins/functions.html#int) | Maximum number of tokens to generate before stopping. | `4096` |
+| max_tokens | [int](https://docs.python.org/3/builtins/functions.html#int) | Maximum number of tokens to generate before stopping. | `32000` |
 | reasoning | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\['int \| ReasoningEffort \| ThinkingConfigEnabledParam'\] | Controls Claude’s extended thinking. Pass a string effort level (`"low"`, `"medium"`, `"high"`, `"xhigh"`, or `"max"`) to enable adaptive thinking, where Claude decides how much to think based on the requested effort. Alternatively, pass an integer to set a fixed thinking budget (the number of tokens allocated to reasoning; must be ≥1024 and less than `max_tokens`). Fixed budgets are deprecated on Claude Opus 4.6 / Sonnet 4.6 and rejected by later models (including the default, Claude Sonnet 5), so use an effort level there. See [extended thinking](https://docs.claude.com/en/docs/build-with-claude/extended-thinking) for details. | `None` |
 | cache | [Literal](https://docs.python.org/3/library/typing.html#typing.Literal)\['5m', '1h', 'none'\] | How long to cache inputs? Defaults to “5m” (five minutes). Set to “none” to disable caching or “1h” to cache for one hour. See the Caching section for details. | `'5m'` |
 | structured_output_mode | `StructuredOutputMode` | How to handle structured data extraction (i.e., `data_model`). `"auto"` (default) uses Anthropic’s native `output_config` API for models that support it and falls back to a tool-based approach for older models. `"native"` forces the `output_config` API (which supports streaming). `"tool"` forces the legacy tool-based approach (which does not support streaming). | `'auto'` |

@@ -41,7 +41,7 @@ You should generally not create this object yourself, but instead call [`ChatOpe
 | [extract_data_async](#chatlas.Chat.extract_data_async) | Deprecated: use `.chat_structured_async()` instead. |
 | [get_cost](#chatlas.Chat.get_cost) | Estimate the cost of the chat. |
 | [get_last_turn](#chatlas.Chat.get_last_turn) | Get the last turn in the chat with a specific role. |
-| [get_model_object](#chatlas.Chat.get_model_object) | Get the chat’s [`Model`](../reference/types.Model.llms.md#chatlas.types.Model). |
+| [get_model_object](#chatlas.Chat.get_model_object) | Get the chat’s [`Model`](https://posit-dev.github.io/chatlas/reference/types.Model.html#chatlas.types.Model). |
 | [get_tokens](#chatlas.Chat.get_tokens) | Get the tokens for each turn in the chat. |
 | [get_tools](#chatlas.Chat.get_tools) | Get the list of registered tools. |
 | [get_turns](#chatlas.Chat.get_turns) | Get all the turns (i.e., message contents) in the chat. |
@@ -465,7 +465,7 @@ Get the last turn in the chat with a specific role.
 Chat.get_model_object()
 ```
 
-Get the chat’s [`Model`](../reference/types.Model.llms.md#chatlas.types.Model).
+Get the chat’s [`Model`](https://posit-dev.github.io/chatlas/reference/types.Model.html#chatlas.types.Model).
 
 This is for expert use: most of the time, [`model`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.model), [`set_model_params`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.set_model_params), and `kwargs_chat` are all you need. The returned object is a copy, so changing it doesn’t affect the chat; use those instead.
 

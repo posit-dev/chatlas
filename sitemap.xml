@@ -2,454 +2,454 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://posit-dev.github.io/chatlas/CHANGELOG.html</loc>
-    <lastmod>2026-12-17T21:05:45.754Z</lastmod>
+    <lastmod>2026-12-17T21:27:03.682Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/tool-calling/how-it-works.html</loc>
-    <lastmod>2026-12-17T21:04:40.485Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.310Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/tool-calling/approval.html</loc>
-    <lastmod>2026-12-17T21:04:40.485Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.310Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/structured-data/multi-modal.html</loc>
-    <lastmod>2026-12-17T21:04:40.485Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.310Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/structured-data/classification.html</loc>
-    <lastmod>2026-12-17T21:04:40.485Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.310Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.WebSource.html</loc>
-    <lastmod>2026-12-17T21:05:42.547Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.498Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ToolAnnotations.html</loc>
-    <lastmod>2026-12-17T21:05:42.545Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.495Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.SupportsContent.html</loc>
-    <lastmod>2026-12-17T21:05:42.543Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.492Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.Source.html</loc>
-    <lastmod>2026-12-17T21:05:42.542Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.490Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.MISSING_TYPE.html</loc>
-    <lastmod>2026-12-17T21:05:42.541Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.489Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ImageContentTypes.html</loc>
-    <lastmod>2026-12-17T21:05:42.540Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.488Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ContentUploaded.html</loc>
-    <lastmod>2026-12-17T21:05:42.535Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.481Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ContentToolResponseSearch.html</loc>
-    <lastmod>2026-12-17T21:05:42.532Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.476Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ContentToolRequestSearch.html</loc>
-    <lastmod>2026-12-17T21:05:42.531Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.475Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ContentToolRequest.html</loc>
-    <lastmod>2026-12-17T21:05:42.525Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.466Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ContentThinking.html</loc>
-    <lastmod>2026-12-17T21:05:42.523Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.463Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ContentPDF.html</loc>
-    <lastmod>2026-12-17T21:05:42.519Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.458Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ContentImageRemote.html</loc>
-    <lastmod>2026-12-17T21:05:42.518Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.456Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ContentImage.html</loc>
-    <lastmod>2026-12-17T21:05:42.516Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.453Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ContentCitation.html</loc>
-    <lastmod>2026-12-17T21:05:42.515Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.452Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ChatResponseAsync.html</loc>
-    <lastmod>2026-12-17T21:05:42.538Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.485Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/tool_web_search.html</loc>
-    <lastmod>2026-12-17T21:05:42.474Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.391Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/token_usage.html</loc>
-    <lastmod>2026-12-17T21:05:42.503Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.434Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/parallel_chat_structured.html</loc>
-    <lastmod>2026-12-17T21:05:42.484Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.405Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/interpolate_file.html</loc>
-    <lastmod>2026-12-17T21:05:42.495Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.422Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/index.html</loc>
-    <lastmod>2026-12-17T21:05:42.328Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.009Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/content_pdf_file.html</loc>
-    <lastmod>2026-12-17T21:05:42.461Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.369Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/content_image_plot.html</loc>
-    <lastmod>2026-12-17T21:05:42.458Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.365Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/content_document_url.html</loc>
-    <lastmod>2026-12-17T21:05:42.465Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.376Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/batch_chat_text.html</loc>
-    <lastmod>2026-12-17T21:05:42.488Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.412Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/batch_chat_completed.html</loc>
-    <lastmod>2026-12-17T21:05:42.491Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.417Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/UserTurn.html</loc>
-    <lastmod>2026-12-17T21:05:42.499Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.428Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ToolRejectError.html</loc>
-    <lastmod>2026-12-17T21:05:42.472Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.388Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/SystemTurn.html</loc>
-    <lastmod>2026-12-17T21:05:42.500Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.430Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/Provider.html</loc>
-    <lastmod>2026-12-17T21:05:42.512Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.448Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatVertex.html</loc>
-    <lastmod>2026-12-17T21:05:42.394Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.269Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatPosit.html</loc>
-    <lastmod>2026-12-17T21:05:42.388Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.262Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatPerplexity.html</loc>
-    <lastmod>2026-12-17T21:05:42.384Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.255Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatOpenAICompletions.html</loc>
-    <lastmod>2026-12-17T21:05:42.379Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.248Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatOllama.html</loc>
-    <lastmod>2026-12-17T21:05:42.374Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.241Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatLMStudio.html</loc>
-    <lastmod>2026-12-17T21:05:42.369Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.232Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatGroq.html</loc>
-    <lastmod>2026-12-17T21:05:42.365Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.223Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatDeepSeek.html</loc>
-    <lastmod>2026-12-17T21:05:42.360Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.216Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatCloudflare.html</loc>
-    <lastmod>2026-12-17T21:05:42.356Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.209Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatBedrock.html</loc>
-    <lastmod>2026-12-17T21:05:42.350Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.200Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatAuto.html</loc>
-    <lastmod>2026-12-17T21:05:42.344Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.189Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/Chat.html</loc>
-    <lastmod>2026-12-17T21:05:42.446Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.347Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/misc/vocabulary.html</loc>
-    <lastmod>2026-12-17T21:04:40.485Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.309Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/misc/examples.html</loc>
-    <lastmod>2026-12-17T21:04:40.485Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.309Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/misc/RAG.html</loc>
-    <lastmod>2026-12-17T21:04:40.483Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.308Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/get-started/tools.html</loc>
-    <lastmod>2026-12-17T21:04:40.445Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.265Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/get-started/structured-data.html</loc>
-    <lastmod>2026-12-17T21:04:40.445Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.265Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/get-started/scale.html</loc>
-    <lastmod>2026-12-17T21:04:40.445Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.265Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/get-started/parameters.html</loc>
-    <lastmod>2026-12-17T21:04:40.445Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.264Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/get-started/models.html</loc>
-    <lastmod>2026-12-17T21:04:40.445Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.264Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/get-started/chatbots.html</loc>
-    <lastmod>2026-12-17T21:04:40.445Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.264Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/get-started/async.html</loc>
-    <lastmod>2026-12-17T21:04:40.445Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.264Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/get-started/chat.html</loc>
-    <lastmod>2026-12-17T21:04:40.445Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.264Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/get-started/debug.html</loc>
-    <lastmod>2026-12-17T21:04:40.445Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.264Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/get-started/monitor.html</loc>
-    <lastmod>2026-12-17T21:04:40.445Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.264Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/get-started/reasoning.html</loc>
-    <lastmod>2026-12-17T21:04:40.445Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.265Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/get-started/stream.html</loc>
-    <lastmod>2026-12-17T21:04:40.445Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.265Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/get-started/system-prompt.html</loc>
-    <lastmod>2026-12-17T21:04:40.445Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.265Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/index.html</loc>
-    <lastmod>2026-12-17T21:04:40.470Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.293Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/misc/evals.html</loc>
-    <lastmod>2026-12-17T21:04:40.485Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.309Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/misc/mcp-tools.html</loc>
-    <lastmod>2026-12-17T21:04:40.485Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.309Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/AssistantTurn.html</loc>
-    <lastmod>2026-12-17T21:05:42.498Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.427Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatAnthropic.html</loc>
-    <lastmod>2026-12-17T21:05:42.341Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.183Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatAzureOpenAI.html</loc>
-    <lastmod>2026-12-17T21:05:42.347Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.195Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatBedrockAnthropic.html</loc>
-    <lastmod>2026-12-17T21:05:42.353Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.205Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatDatabricks.html</loc>
-    <lastmod>2026-12-17T21:05:42.357Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.211Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatGoogle.html</loc>
-    <lastmod>2026-12-17T21:05:42.363Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.219Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatHuggingFace.html</loc>
-    <lastmod>2026-12-17T21:05:42.367Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.227Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatMistral.html</loc>
-    <lastmod>2026-12-17T21:05:42.372Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.237Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatOpenAI.html</loc>
-    <lastmod>2026-12-17T21:05:42.377Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.245Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatOpenRouter.html</loc>
-    <lastmod>2026-12-17T21:05:42.382Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.252Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatPortkey.html</loc>
-    <lastmod>2026-12-17T21:05:42.387Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.259Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/ChatSnowflake.html</loc>
-    <lastmod>2026-12-17T21:05:42.391Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.266Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/FileManager.html</loc>
-    <lastmod>2026-12-17T21:05:42.454Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.359Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/StreamController.html</loc>
-    <lastmod>2026-12-17T21:04:40.485Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.309Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/Tool.html</loc>
-    <lastmod>2026-12-17T21:05:42.471Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.385Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/Turn.html</loc>
-    <lastmod>2026-12-17T21:05:42.502Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.433Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/batch_chat.html</loc>
-    <lastmod>2026-12-17T21:05:42.486Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.409Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/batch_chat_structured.html</loc>
-    <lastmod>2026-12-17T21:05:42.490Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.415Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/content_document_file.html</loc>
-    <lastmod>2026-12-17T21:05:42.464Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.373Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/content_image_file.html</loc>
-    <lastmod>2026-12-17T21:05:42.456Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.362Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/content_image_url.html</loc>
-    <lastmod>2026-12-17T21:05:42.460Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.367Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/content_pdf_url.html</loc>
-    <lastmod>2026-12-17T21:05:42.462Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.371Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/interpolate.html</loc>
-    <lastmod>2026-12-17T21:05:42.493Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.420Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/parallel_chat.html</loc>
-    <lastmod>2026-12-17T21:05:42.479Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.397Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/parallel_chat_text.html</loc>
-    <lastmod>2026-12-17T21:05:42.481Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.401Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/tool_web_fetch.html</loc>
-    <lastmod>2026-12-17T21:05:42.476Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.393Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ChatResponse.html</loc>
-    <lastmod>2026-12-17T21:05:42.537Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.483Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.Content.html</loc>
-    <lastmod>2026-12-17T21:05:42.514Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.451Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ContentDocument.html</loc>
-    <lastmod>2026-12-17T21:05:42.521Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.460Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ContentImageInline.html</loc>
-    <lastmod>2026-12-17T21:05:42.517Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.454Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ContentJson.html</loc>
-    <lastmod>2026-12-17T21:05:42.519Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.457Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ContentText.html</loc>
-    <lastmod>2026-12-17T21:05:42.522Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.461Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ContentThinkingDelta.html</loc>
-    <lastmod>2026-12-17T21:05:42.524Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.464Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ContentToolRequestFetch.html</loc>
-    <lastmod>2026-12-17T21:05:42.533Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.477Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ContentToolResponseFetch.html</loc>
-    <lastmod>2026-12-17T21:05:42.534Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.479Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ContentToolResult.html</loc>
-    <lastmod>2026-12-17T21:05:42.530Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.473Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.FileMetadata.html</loc>
-    <lastmod>2026-12-17T21:05:42.540Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.487Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.MISSING.html</loc>
-    <lastmod>2026-12-17T21:05:42.541Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.489Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.Model.html</loc>
-    <lastmod>2026-12-17T21:05:42.514Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.450Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.SubmitInputArgsT.html</loc>
-    <lastmod>2026-12-17T21:05:42.542Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.491Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.TokenUsage.html</loc>
-    <lastmod>2026-12-17T21:05:42.544Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.493Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/reference/types.ToolInfo.html</loc>
-    <lastmod>2026-12-17T21:05:42.547Z</lastmod>
+    <lastmod>2026-12-17T21:26:59.497Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/structured-data/article-summary.html</loc>
-    <lastmod>2026-12-17T21:04:40.485Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.309Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/structured-data/entity-recognition.html</loc>
-    <lastmod>2026-12-17T21:04:40.485Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.310Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/structured-data/sentiment-analysis.html</loc>
-    <lastmod>2026-12-17T21:04:40.485Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.310Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/tool-calling/displays.html</loc>
-    <lastmod>2026-12-17T21:04:40.485Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.310Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/chatlas/why-chatlas.html</loc>
-    <lastmod>2026-12-17T21:04:40.485Z</lastmod>
+    <lastmod>2026-12-17T21:26:12.310Z</lastmod>
   </url>
 </urlset>

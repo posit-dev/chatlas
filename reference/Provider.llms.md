@@ -187,7 +187,7 @@ Compute the cost for a completion.
 |----|----|----|----|
 | completion | `ChatCompletionT` | The completion object from the provider. | *required* |
 | tokens | [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)\[[int](https://docs.python.org/3/builtins/functions.html#int), [int](https://docs.python.org/3/builtins/functions.html#int), [int](https://docs.python.org/3/builtins/functions.html#int)\] \| None | Optional pre-computed tokens tuple. If not provided, will be extracted from the completion. | `None` |
-| model | [Model](../reference/types.Model.llms.md#chatlas.types.Model) | The model the completion was requested from. | *required* |
+| model | [Model](https://posit-dev.github.io/chatlas/reference/types.Model.html#chatlas.types.Model) | The model the completion was requested from. | *required* |
 
 #### Returns
 
