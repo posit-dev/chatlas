@@ -16,7 +16,6 @@ from ._content_image import content_image_file, content_image_plot, content_imag
 from ._content_pdf import content_pdf_file, content_pdf_url
 from ._files import FileManager
 from ._interpolate import interpolate, interpolate_file
-from ._model import Model
 from ._parallel import parallel_chat, parallel_chat_structured, parallel_chat_text
 from ._provider import Provider
 from ._provider_anthropic import ChatAnthropic, ChatBedrockAnthropic
@@ -95,7 +94,6 @@ __all__ = (
     "FileManager",
     "interpolate",
     "interpolate_file",
-    "Model",
     "Provider",
     "StreamController",
     "token_usage",

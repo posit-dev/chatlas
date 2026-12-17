@@ -8,7 +8,7 @@ provider instance across forked chats, and those forks stream concurrently.
 from typing import Optional
 
 import pytest
-from chatlas import Chat, Model
+from chatlas import Chat
 from chatlas._content import (
     Content,
     ContentImageInline,
@@ -20,6 +20,7 @@ from chatlas._content import (
 )
 from chatlas._provider import Provider
 from chatlas._turn import AssistantTurn, Turn, UserTurn
+from chatlas.types import Model
 
 
 class Chunk:

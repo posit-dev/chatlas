@@ -66,7 +66,7 @@ class Model:
     Examples
     --------
     ```python
-    from chatlas import Model
+    from chatlas.types import Model
 
     Model(name="gpt-4.1")
     Model(name="claude-sonnet-4-6", params={"temperature": 0})

@@ -4,7 +4,7 @@ from collections.abc import AsyncIterable
 from typing import Literal, overload
 
 import pytest
-from chatlas import Chat, Model, parallel_chat_structured
+from chatlas import Chat, parallel_chat_structured
 from chatlas._content import (
     ContentJson,
     ContentText,
@@ -13,6 +13,7 @@ from chatlas._content import (
 )
 from chatlas._provider import Provider
 from chatlas._turn import AssistantTurn
+from chatlas.types import Model
 from pydantic import BaseModel
 
 

@@ -194,10 +194,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             These arguments persist across all chat interactions and will be
             merged with any kwargs passed to individual methods like `chat()` or
             `stream()`. They also take precedence over any parameters set via
-            `set_model_params()`. Stored on the chat's [](`~chatlas.Model`) as
+            `set_model_params()`. Stored on the chat's [](`~chatlas.types.Model`) as
             `extra_args`.
         model
-            The [](`~chatlas.Model`) to use.
+            The [](`~chatlas.types.Model`) to use.
         """
         if model is not None:
             # The chat owns its Model; don't share settings with the caller's.
@@ -565,7 +565,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
     def get_model_object(self) -> Model:
         """
-        Get the chat's [](`~chatlas.Model`).
+        Get the chat's [](`~chatlas.types.Model`).
 
         This is for expert use: most of the time, [](`~chatlas.Chat.model`),
         [](`~chatlas.Chat.set_model_params`), and `kwargs_chat` are all you

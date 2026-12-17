@@ -2,7 +2,8 @@ import copy
 import warnings
 
 import pytest
-from chatlas import Chat, ChatAnthropic, ChatOpenAI, Model, Provider
+from chatlas import Chat, ChatAnthropic, ChatOpenAI, Provider
+from chatlas.types import Model
 
 
 def test_model_defaults():

@@ -9,7 +9,6 @@ from typing import Any, Optional
 import httpx2
 import pytest
 import requests
-from chatlas import Model
 from chatlas._provider import ModelInfo
 from chatlas._provider_posit import (
     OAUTH_SCOPE,
@@ -23,6 +22,7 @@ from chatlas._provider_posit import (
     make_posit_error_hook,
     make_posit_error_hook_async,
 )
+from chatlas.types import Model
 from openai import AsyncOpenAI, OpenAI, OpenAIError
 
 

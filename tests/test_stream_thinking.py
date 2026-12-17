@@ -4,10 +4,11 @@ from collections.abc import Sequence
 from typing import Optional
 
 import pytest
-from chatlas import Chat, Model
+from chatlas import Chat
 from chatlas._content import Content, ContentText, ContentThinkingDelta
 from chatlas._provider import Provider
 from chatlas._turn import AssistantTurn
+from chatlas.types import Model
 
 
 class FakeChunk:

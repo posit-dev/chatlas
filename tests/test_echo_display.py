@@ -18,7 +18,7 @@ from io import BytesIO, StringIO
 from typing import Any, Callable, Literal, Optional, overload
 
 import pytest
-from chatlas import Chat, Model
+from chatlas import Chat
 from chatlas._content import (
     Content,
     ContentCitation,
@@ -56,6 +56,7 @@ from chatlas._logging import _rich_handler
 from chatlas._provider import AnyTypeDict, Provider
 from chatlas._turn import AssistantTurn
 from chatlas._utils import MISSING, MISSING_TYPE, format_bytes
+from chatlas.types import Model
 from PIL import Image
 from rich.console import Console
 from rich.text import Text
