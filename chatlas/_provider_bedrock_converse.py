@@ -725,6 +725,34 @@ class BedrockConverseProvider(
     ) -> tuple[int, int, int] | None:
         return converse_tokens(completion["usage"])
 
+    def value_cost(
+        self,
+        completion: ConverseResponseTypeDef | None,
+        tokens: tuple[int, int, int] | None = None,
+    ) -> float | None:
+        from ._tokens import get_token_cost
+
+        if tokens is None and completion is not None:
+            tokens = self.value_tokens(completion)
+        if tokens is None:
+            return None
+
+        # Claude bills cache writes at 125% of the input rate (5m TTL) or 200%
+        # (1h TTL), but `tokens` counts them at 100%.
+        # https://docs.claude.com/en/docs/build-with-claude/prompt-caching
+        model_id = CROSS_REGION_PREFIX.sub("", self.model)
+        if completion is not None and model_id.startswith("anthropic."):
+            cache_write = completion["usage"].get("cacheWriteInputTokens", 0)
+            premium = 1.0 if self._cache == "1h" else 0.25
+            input_tokens, output_tokens, cached_tokens = tokens
+            tokens = (
+                input_tokens + int(cache_write * premium),
+                output_tokens,
+                cached_tokens,
+            )
+
+        return get_token_cost(self.name, self.model, tokens)
+
     def token_count(
         self,
         turns: list[Turn],
@@ -1003,7 +1031,7 @@ def converse_stop_reason(reason: str) -> str:
 
 def converse_tokens(usage: TokenUsageTypeDef) -> tuple[int, int, int]:
     return (
-        usage["inputTokens"],
+        usage["inputTokens"] + usage.get("cacheWriteInputTokens", 0),
         usage["outputTokens"],
         usage.get("cacheReadInputTokens", 0),
     )
