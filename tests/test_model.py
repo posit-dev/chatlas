@@ -1,3 +1,4 @@
+import copy
 import warnings
 
 import pytest
@@ -117,3 +118,30 @@ def test_get_model_object_returns_a_copy():
     chat.get_model_object().params["temperature"] = 0
     assert chat.model == "gpt-x"
     assert chat.get_model_object().params == {}
+
+
+def test_failed_provider_swap_keeps_old_model():
+    chat = ChatOpenAI(model="gpt-x")
+
+    def fail(value):
+        raise ImportError("missing SDK")
+
+    chat.provider.set_model = fail  # pyright: ignore[reportAttributeAccessIssue]
+    with pytest.raises(ImportError):
+        chat.model = "gpt-y"
+    assert chat.model == "gpt-x"
+
+
+class Uncopyable:
+    """Stands in for a live MCP ClientSession, which can't be deep-copied."""
+
+    def __deepcopy__(self, memo):
+        raise TypeError("cannot pickle '_asyncio.Task' object")
+
+
+def test_model_with_uncopyable_extra_args():
+    provider = ChatOpenAI(model="gpt-x").provider
+    session = Uncopyable()
+    chat = Chat(provider, model=Model(name="gpt-x", extra_args={"tools": [session]}))
+    assert chat.get_model_object().extra_args["tools"] == [session]
+    assert copy.deepcopy(chat).kwargs_chat["tools"] == [session]

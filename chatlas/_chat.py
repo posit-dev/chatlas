@@ -63,7 +63,7 @@ from ._display import (
 )
 from ._logging import log_tool_error
 from ._mcp_manager import MCPSessionManager
-from ._model import Model
+from ._model import Model, copy_model
 from ._otel import (
     activate_span,
     end_span,
@@ -201,7 +201,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         """
         if model is not None:
             # The chat owns its Model; don't share settings with the caller's.
-            model = copy.deepcopy(model)
+            model = copy_model(model)
         elif provider._chat_model is not None:
             # Only the name: settings belong to whichever chat stashed it.
             model = Model(name=provider._chat_model.name)
@@ -555,9 +555,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
     @model.setter
     def model(self, value: str):
-        self._model.name = value
         old_provider = self.provider
         new_provider = old_provider.set_model(value)
+        self._model.name = value
         if new_provider is not old_provider:
             old_provider.close()
             new_provider._chat_model = self._model
@@ -572,7 +572,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         need. The returned object is a copy, so changing it doesn't affect the
         chat; use those instead.
         """
-        return copy.deepcopy(self._model)
+        return copy_model(self._model)
 
     @property
     def kwargs_chat(self) -> SubmitInputArgsT:
@@ -3676,10 +3676,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
         # Copy all attributes except the problematic provider attribute
         for key, value in self.__dict__.items():
-            if key != "provider":
-                setattr(result, key, copy.deepcopy(value, memo))
-            else:
+            if key == "provider":
                 setattr(result, key, value)
+            elif key == "_model":
+                setattr(result, key, copy_model(value))
+            else:
+                setattr(result, key, copy.deepcopy(value, memo))
 
         return result
 

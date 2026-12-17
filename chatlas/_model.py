@@ -75,3 +75,14 @@ class Model:
     name: str
     params: StandardModelParams = field(default_factory=StandardModelParams)
     extra_args: dict[str, Any] = field(default_factory=dict)
+
+
+def copy_model(model: Model) -> Model:
+    # Copy the settings dicts, not their values: `extra_args` may hold live
+    # handles (e.g., an MCP ClientSession in Google's `config.tools`) that
+    # can't be deep-copied.
+    return Model(
+        name=model.name,
+        params=model.params.copy(),
+        extra_args=model.extra_args.copy(),
+    )
