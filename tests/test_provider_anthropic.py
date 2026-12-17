@@ -16,11 +16,15 @@ from anthropic.types import (
     RawMessageDeltaEvent,
     RawMessageStartEvent,
     ServerToolUsage,
+    ServerToolUseBlock,
     TextBlock,
     TextDelta,
+    ToolUseBlock,
     Usage,
     WebFetchBlock,
     WebFetchToolResultBlock,
+    WebSearchResultBlock,
+    WebSearchToolResultBlock,
 )
 from chatlas import (
     AssistantTurn,
@@ -33,9 +37,11 @@ from chatlas import (
 from chatlas._content import (
     ContentDocument,
     ContentImageInline,
+    ContentJson,
     ContentPDF,
     ContentUploaded,
 )
+from chatlas._model import Model
 from chatlas._provider_anthropic import (
     _ANTHROPIC_FINISH_REASON_MAP,
     AnthropicProvider,
@@ -270,7 +276,7 @@ def test_anthropic_web_search_citations():
 
 def test_anthropic_web_fetch_citation_uses_document_index_for_source():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
     completion = Message(
         id="msg",
@@ -312,7 +318,7 @@ def test_anthropic_stream_usage_takes_cumulative_message_delta_counts():
     # With server tools, message_delta carries the cumulative input and cache
     # counts, which differ from message_start (values from the
     # test_anthropic_web_search_streaming recording).
-    provider = AnthropicProvider(model="claude-haiku-4-5", api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
     start_usage = Usage(
         input_tokens=2247,
         cache_creation_input_tokens=0,
@@ -362,7 +368,7 @@ def test_anthropic_stream_usage_takes_cumulative_message_delta_counts():
 
 
 def test_anthropic_stream_usage_keeps_message_start_counts_omitted_by_delta():
-    provider = AnthropicProvider(model="claude-haiku-4-5", api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
     start = RawMessageStartEvent(
         type="message_start",
         message=Message(
@@ -397,7 +403,7 @@ def test_anthropic_stream_usage_keeps_message_start_counts_omitted_by_delta():
 
 def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
     completion = Message(
         id="msg",
@@ -440,7 +446,7 @@ def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():
 
 def test_anthropic_citation_with_url_keeps_its_own_source():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
     completion = Message(
         id="msg",
@@ -477,7 +483,7 @@ def test_anthropic_citation_with_url_keeps_its_own_source():
 
 def test_anthropic_web_fetch_citation_with_invalid_document_index_has_no_source():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
     completion = Message(
         id="msg",
@@ -514,7 +520,7 @@ def test_anthropic_web_fetch_citation_with_invalid_document_index_has_no_source(
 
 def test_anthropic_web_fetch_citation_resolves_across_turns():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
 
     turn_1_fetch = web_fetch_result("https://a.example", "First document")
@@ -574,7 +580,7 @@ def test_anthropic_web_fetch_citation_resolves_across_turns():
 
 def test_anthropic_web_fetch_citation_accounts_for_attached_document():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
 
     prior_turns = [
@@ -634,7 +640,7 @@ def test_anthropic_web_fetch_citation_accounts_for_attached_document():
 
 def test_anthropic_web_fetch_citation_uses_pdf_url_when_present():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
 
     prior_turns = [
@@ -683,7 +689,7 @@ def test_anthropic_web_fetch_citation_uses_pdf_url_when_present():
 
 def test_anthropic_web_fetch_citation_accounts_for_tool_result_documents():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
 
     request = ContentToolRequest(id="call-1", name="lookup", arguments={})
@@ -830,7 +836,7 @@ def test_anthropic_concurrent_streams_dont_share_state():
     the provider.
     """
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
 
     def events(text: str, url: str):
@@ -998,7 +1004,7 @@ def test_anthropic_uploaded_cross_provider_raises():
 
 
 def test_anthropic_uploaded_triggers_beta_header():
-    provider = AnthropicProvider(model="claude-sonnet-4-6")
+    provider = AnthropicProvider()
     turn = UserTurn(
         [
             ContentUploaded(
@@ -1007,22 +1013,30 @@ def test_anthropic_uploaded_triggers_beta_header():
         ]
     )
     args = provider._chat_perform_args(
-        stream=False, turns=[turn], tools={}, data_model=None
+        stream=False,
+        turns=[turn],
+        tools={},
+        data_model=None,
+        model=Model(name="claude-sonnet-4-6"),
     )
     assert args["extra_headers"]["anthropic-beta"] == "files-api-2025-04-14"
 
 
 def test_anthropic_no_uploaded_omits_beta_header():
-    provider = AnthropicProvider(model="claude-sonnet-4-6")
+    provider = AnthropicProvider()
     turn = UserTurn(["hello"])
     args = provider._chat_perform_args(
-        stream=False, turns=[turn], tools={}, data_model=None
+        stream=False,
+        turns=[turn],
+        tools={},
+        data_model=None,
+        model=Model(name="claude-sonnet-4-6"),
     )
     assert "anthropic-beta" not in (args.get("extra_headers") or {})
 
 
 def test_anthropic_token_count_args_keeps_beta_header():
-    provider = AnthropicProvider(model="claude-sonnet-4-6")
+    provider = AnthropicProvider()
     turn = UserTurn(
         [
             ContentUploaded(
@@ -1034,6 +1048,7 @@ def test_anthropic_token_count_args_keeps_beta_header():
         [turn],
         tools={},
         data_model=None,
+        model=Model(name="claude-sonnet-4-6"),
     )
     assert args["extra_headers"]["anthropic-beta"] == "files-api-2025-04-14"
 
@@ -1243,7 +1258,7 @@ def test_anthropic_adaptive_effort_merges_with_structured_output():
         name: str
 
     provider = AnthropicProvider(
-        model="claude-sonnet-4-6", structured_output_mode="native"
+        structured_output_mode="native"
     )
     args = provider._chat_perform_args(
         stream=False,
@@ -1254,6 +1269,7 @@ def test_anthropic_adaptive_effort_merges_with_structured_output():
             "thinking": {"type": "adaptive"},
             "output_config": {"effort": "high"},
         },
+        model=Model(name="claude-sonnet-4-6"),
     )
     output_config = args["output_config"]
     assert output_config["effort"] == "high"
@@ -1362,11 +1378,11 @@ def test_serving_model_prefers_last_fallback_blocks_to_model():
 
 
 def test_anthropic_value_cost_prices_fallback_at_serving_models_rate():
-    provider = AnthropicProvider(model="claude-fable-5")
+    provider = AnthropicProvider()
 
     completion = fallback_message()
     tokens = provider.value_tokens(completion)
-    cost = provider.value_cost(completion, tokens)
+    cost = provider.value_cost(completion, tokens, model=Model(name="claude-fable-5"))
 
     # opus-4-8 rates ($5/$25 per 1M), not fable-5's ($10/$50).
     assert cost == pytest.approx((1000 * 5 + 50 * 25) / 1e6)
@@ -1375,7 +1391,7 @@ def test_anthropic_value_cost_prices_fallback_at_serving_models_rate():
 def test_anthropic_message_params_convert_unsigned_thinking_blocks():
     from chatlas._content import ContentText, ContentThinking
 
-    provider = AnthropicProvider(model="claude-sonnet-4-5", api_key="dummy")
+    provider = AnthropicProvider(api_key="dummy")
 
     turns = [
         UserTurn("hi"),
@@ -1407,3 +1423,67 @@ def test_anthropic_message_params_convert_unsigned_thinking_blocks():
     assert messages[1]["content"] == [
         {"text": "<thinking>\nhmm\n</thinking>\n", "type": "text"}
     ]
+
+
+def structured_message(content: list, stop_reason: str = "end_turn") -> "Message":
+    return Message.construct(
+        id="msg_1",
+        type="message",
+        role="assistant",
+        model="claude-haiku-5-5",
+        stop_reason=stop_reason,
+        stop_sequence=None,
+        content=content,
+        usage=None,
+    )
+
+
+def test_structured_text_beside_tool_use_stays_text():
+    provider = cast(AnthropicProvider, chat_func().provider)
+    msg = structured_message(
+        [
+            TextBlock(type="text", text="I'll look that up."),
+            ToolUseBlock(
+                type="tool_use",
+                id="toolu_1",
+                name="get_temp",
+                input={"city": "Paris"},
+            ),
+        ],
+        stop_reason="tool_use",
+    )
+    turn = provider._as_turn(msg, has_data_model=True)
+    assert [type(c) for c in turn.contents] == [ContentText, ContentToolRequest]
+
+
+def test_structured_json_beside_web_search_is_still_json():
+    provider = cast(AnthropicProvider, chat_func().provider)
+    msg = structured_message(
+        [
+            ServerToolUseBlock(
+                type="server_tool_use",
+                id="srvtoolu_1",
+                name="web_search",
+                input={"query": "weather in Paris"},
+            ),
+            WebSearchToolResultBlock(
+                type="web_search_tool_result",
+                tool_use_id="srvtoolu_1",
+                content=[
+                    WebSearchResultBlock(
+                        type="web_search_result",
+                        url="https://example.com",
+                        title="Paris weather",
+                        encrypted_content="x",
+                        page_age=None,
+                    )
+                ],
+            ),
+            TextBlock(type="text", text='{"city": "Paris", "temp": 21}'),
+        ]
+    )
+    turn = provider._as_turn(msg, has_data_model=True)
+    assert any(
+        isinstance(c, ContentJson) and c.value == {"city": "Paris", "temp": 21}
+        for c in turn.contents
+    )

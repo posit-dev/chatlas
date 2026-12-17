@@ -8,7 +8,9 @@ from chatlas import AssistantTurn, ChatOpenAI, UserTurn, tool_web_search
 from chatlas._content import (
     ContentDocument,
     ContentImageInline,
+    ContentJson,
     ContentPDF,
+    ContentToolRequest,
     ContentUploaded,
     WebSource,
 )
@@ -86,7 +88,7 @@ def test_normalize_finish_reason_handles_none():
 
 
 def test_stream_content_handles_url_citation_model():
-    provider = OpenAIProvider(api_key="test", model="gpt-4.1")
+    provider = OpenAIProvider(api_key="test")
     annotation = AnnotationURLCitation(
         type="url_citation",
         url="https://example.com",
@@ -480,12 +482,12 @@ def test_openai_service_tier_affects_pricing():
 
     # Verify that cost was calculated using priority pricing
     tokens = turn.tokens
-    priority_cost = get_token_cost("OpenAI", chat.provider.model, tokens, "priority")
+    priority_cost = get_token_cost("OpenAI", chat.model, tokens, "priority")
     assert priority_cost is not None
     assert turn.cost == priority_cost
 
     # Verify priority pricing is more expensive than default
-    default_cost = get_token_cost("OpenAI", chat.provider.model, tokens, "")
+    default_cost = get_token_cost("OpenAI", chat.model, tokens, "")
     assert default_cost is not None
     assert turn.cost > default_cost
 
@@ -727,3 +729,59 @@ def test_openai_truncated_plain_text_still_returns_a_turn():
 
     assert turn.text == '{"comments": [{"body": "trunc'
     assert turn.finish_reason == "max_tokens"
+
+
+def structured_response(output: list[dict]) -> "Response":
+    return Response.construct(
+        id="resp_1",
+        object="response",
+        model="gpt-4.1-nano",
+        status="completed",
+        output=output,
+    )
+
+
+def output_message(text: str) -> dict:
+    return {
+        "type": "message",
+        "id": "m1",
+        "role": "assistant",
+        "status": "completed",
+        "content": [{"type": "output_text", "text": text, "annotations": []}],
+    }
+
+
+def test_structured_text_beside_function_call_stays_text():
+    response = structured_response(
+        [
+            output_message("Let me check."),
+            {
+                "type": "function_call",
+                "id": "fc_1",
+                "call_id": "call_1",
+                "name": "get_temp",
+                "arguments": '{"city": "Paris"}',
+            },
+        ]
+    )
+    turn = OpenAIProvider._response_as_turn(response, has_data_model=True)
+    assert [type(c) for c in turn.contents] == [ContentText, ContentToolRequest]
+
+
+def test_structured_json_beside_web_search_is_still_json():
+    response = structured_response(
+        [
+            {
+                "type": "web_search_call",
+                "id": "ws_1",
+                "status": "completed",
+                "action": {"type": "search", "query": "weather in Paris"},
+            },
+            output_message('{"city": "Paris", "temp": 21}'),
+        ]
+    )
+    turn = OpenAIProvider._response_as_turn(response, has_data_model=True)
+    assert any(
+        isinstance(c, ContentJson) and c.value == {"city": "Paris", "temp": 21}
+        for c in turn.contents
+    )

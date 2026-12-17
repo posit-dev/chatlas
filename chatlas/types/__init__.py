@@ -31,6 +31,7 @@ from .._content import (
     WebSource,
 )
 from .._files import FileMetadata
+from .._model import Model
 from .._parallel import StructuredChatResult
 from .._provider import ModelInfo
 from .._tokens import TokenUsage
@@ -72,5 +73,6 @@ __all__ = (
     "ToolInfo",
     "MISSING_TYPE",
     "MISSING",
+    "Model",
     "ModelInfo",
 )

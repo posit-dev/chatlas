@@ -261,7 +261,7 @@ def test_anthropic_tool_result_content_is_never_a_raw_content_object():
     )
 
     messages = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )._as_message_params(turns)
 
     blocks = [
@@ -563,7 +563,7 @@ def test_anthropic_puts_every_tool_result_block_first():
     )
 
     messages = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )._as_message_params(turns)
 
     types = [
@@ -605,7 +605,7 @@ def test_merge_expand_and_reorder_together():
     )
 
     messages = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )._as_message_params(turns)
 
     blocks = [

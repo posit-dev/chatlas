@@ -91,7 +91,6 @@ def _make_bedrock_converse_provider():
     from chatlas._provider_bedrock_converse import BedrockConverseProvider
 
     return BedrockConverseProvider(
-        model="vendor/model:version",
         aws_profile=None,
         aws_region="us-east-1",
         base_url=None,

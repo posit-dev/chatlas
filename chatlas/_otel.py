@@ -31,12 +31,13 @@ def capture_content() -> bool:
 
 def start_agent_span(
     provider: Provider[Any, Any, Any, Any],
+    model: str,
     conversation_id: Optional[str] = None,
 ) -> Span:
     attributes: dict[str, Any] = {
         "gen_ai.operation.name": "invoke_agent",
         "gen_ai.provider.name": provider.name.lower(),
-        "gen_ai.request.model": provider.model,
+        "gen_ai.request.model": model,
     }
     if conversation_id is not None:
         attributes["gen_ai.conversation.id"] = conversation_id
@@ -49,6 +50,7 @@ def start_agent_span(
 
 def start_chat_span(
     provider: Provider[Any, Any, Any, Any],
+    model: str,
     turns: list[Turn],
     parent: Optional[Span],
     conversation_id: Optional[str] = None,
@@ -57,14 +59,14 @@ def start_chat_span(
     attributes: dict[str, Any] = {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": provider.name.lower(),
-        "gen_ai.request.model": provider.model,
+        "gen_ai.request.model": model,
     }
     if conversation_id is not None:
         # Per the GenAI semantic conventions, only set when a conversation
         # identifier is readily available; never invent a fallback value.
         attributes["gen_ai.conversation.id"] = conversation_id
     span = tracer.start_span(
-        f"chat {provider.model}",
+        f"chat {model}",
         kind=SpanKind.CLIENT,
         attributes=attributes,
         context=ctx,
