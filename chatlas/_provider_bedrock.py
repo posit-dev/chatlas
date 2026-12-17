@@ -39,9 +39,7 @@ DEFAULT_MODEL = "us.anthropic.claude-sonnet-5-5"
 
 MANTLE_HOST = "https://bedrock-mantle.{region}.api.aws"
 
-# Model ids can carry a cross-region inference prefix, which is stripped before
-# looking them up in the table.
-CROSS_REGION_PREFIX = re.compile(r"^(us|eu|apac|au|jp|ca|global)\.")
+CROSS_REGION_PREFIX = re.compile(r"^(us|us-gov|eu|apac|au|jp|ca|in|global)\.")
 
 
 def ChatBedrock(
@@ -65,18 +63,16 @@ def ChatBedrock(
     one to use and which request format to send:
 
     * `"responses"` uses the OpenAI Responses API on the `bedrock-mantle`
-      endpoint. This is the only way to reach the GPT-5 family, Grok, and Gemma
-      on Bedrock.
+      endpoint for models such as GPT-5.6, Grok, and Gemma.
     * `"messages"` uses the Anthropic Messages API on the `bedrock-mantle`
       endpoint. Only Claude models are available here, but it includes some
       (like Claude Mythos) that no other Bedrock API serves.
     * `"converse"` uses the Converse API on the `bedrock-runtime` endpoint.
       This is the default path for models available through Converse.
 
-    By default the API is picked from `model`, falling back to `"converse"` for
-    models that aren't recognised as mantle-only. Set `api` explicitly to
-    override this -- which is also how you reach a mantle model that Converse
-    can also serve, since those aren't auto-routed.
+    The model ID determines the default API. For example, `"openai.gpt-5.6-sol"`
+    uses Responses, while `"us.openai.gpt-5.6-sol"` uses Converse with the US
+    inference profile. Set `api` explicitly to override the default.
 
     Note that the two endpoints have separate token quotas, so moving a model
     from one to the other changes which quota it consumes.
@@ -155,7 +151,7 @@ def ChatBedrock(
     ```python
     from chatlas import ChatBedrock
 
-    # Frontier OpenAI models, which only exist on bedrock-mantle
+    # GPT-5.6 through the Responses API
     chat = ChatBedrock(model="openai.gpt-5.6-sol")
     chat.chat("What is 1 + 1? Just the number.")
 
@@ -484,11 +480,8 @@ def bedrock_api_for_model(
     """
     Which Bedrock API serves `model_name` in `region`.
 
-    The table only lists models Converse *can't* serve, so anything unlisted
-    falls through to Converse. That keeps a data refresh from silently moving a
-    working call onto a different endpoint with different quotas -- it can only
-    ever turn a failure into a success -- and lets unfamiliar ids (custom ARNs,
-    new inference profiles) keep working.
+    The table maps bare model IDs to Mantle APIs. Unknown IDs default to
+    Converse so custom ARNs and new inference profiles keep working.
 
     Some models are only servable in a subset of regions, and the table marks
     those with a `"<region>/<model>"` key rather than a bare one (there may be
@@ -497,7 +490,10 @@ def bedrock_api_for_model(
     """
     if not model_name:
         return "converse"
-    bare = CROSS_REGION_PREFIX.sub("", model_name)
+    bare = bedrock_strip_region_prefix(model_name)
+    # Closed-weight GPT models require a profile on Runtime and a bare ID on Mantle.
+    if bare.startswith("openai.gpt-") and not bare.startswith("openai.gpt-oss-"):
+        return "responses" if bare == model_name else "converse"
     if region is not None:
         qualified = MODEL_APIS.get(f"{region}/{bare}")
         if qualified is not None:
