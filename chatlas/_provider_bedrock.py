@@ -138,11 +138,10 @@ def ChatBedrock(
         API caches automatically, so this must be left at `"auto"` when
         `api="responses"`.
     structured_output_mode
-        How to extract structured data (`data_model=`) when `api="converse"`.
-        `"auto"` (the default) uses Bedrock's native structured output for
+        How to extract structured data (`data_model=`). `"auto"` (the default) uses Bedrock's native structured output for
         Claude models and a forced tool call for other models; `"native"` and
         `"tool"` force one or the other. Only native mode can stream
-        structured data incrementally.
+        structured data incrementally. Not supported for `api="responses"`.
     kwargs
         Additional client arguments. For `api="converse"`, these are raw
         `httpx.Client` arguments (except `auth` and `base_url`, which
@@ -180,9 +179,9 @@ def ChatBedrock(
             f'Invalid `api` value "{api}". '
             'Must be one of "converse", "messages", or "responses".'
         )
-    if structured_output_mode != "auto" and api != "converse":
+    if structured_output_mode != "auto" and api == "responses":
         raise ValueError(
-            '`structured_output_mode` is only supported when `api="converse"`.'
+            '`structured_output_mode` is not supported when `api="responses"`.'
         )
 
     if api != "converse" and bedrock_uses_credential_chain(
@@ -245,6 +244,7 @@ def ChatBedrock(
             # The Messages API caches via cache_control blocks, which have no
             # "auto" equivalent; all Claude models support caching.
             cache="5m" if cache == "auto" else cache,
+            structured_output_mode=structured_output_mode,
             kwargs=cast("Optional[AnthropicClientArgs]", kwargs),
         ),
         model=Model(name=bedrock_strip_region_prefix(model)),
@@ -320,6 +320,7 @@ class BedrockMessagesProvider(AnthropicProvider):
         base_url: Optional[str],
         max_tokens: int = 32000,
         cache: Literal["5m", "1h", "none"] = "5m",
+        structured_output_mode: StructuredOutputMode = "auto",
         name: str = "AWS/Bedrock",
         kwargs: Optional["AnthropicClientArgs"] = None,
     ):
@@ -340,6 +341,7 @@ class BedrockMessagesProvider(AnthropicProvider):
             name=name,
             max_tokens=max_tokens,
             cache=cache,
+            structured_output_mode=structured_output_mode,
         )
 
         sync_kwargs, async_kwargs = split_http_client_kwargs(

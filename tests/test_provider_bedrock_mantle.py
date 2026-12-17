@@ -433,6 +433,24 @@ class TestMessagesProvider:
             }
         ]
 
+    def test_structured_output_mode_tool_forces_the_tool_call(self):
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+
+        chat = ChatBedrock(
+            model="anthropic.claude-haiku-4-5",
+            api="messages",
+            structured_output_mode="tool",
+            aws_region="us-east-1",
+        )
+        args = chat.provider._chat_perform_args(
+            False, [], {}, Person, model=chat.get_model_object()
+        )
+        assert "output_config" not in args
+        assert args["tool_choice"] == {"type": "tool", "name": "_structured_tool_call"}
+
 
 class TestUrlContentFallsBackToBytes:
     """Mantle can't fetch URLs, so PDF/document content built with a URL must
@@ -780,6 +798,23 @@ class TestLiveMessages:
 
     def test_data_extraction(self):
         assert_data_extraction(chat_messages)
+
+    def test_stream_data_extraction_native(self):
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        chat = chat_messages()
+        chunks = list(chat.stream("John is 15 years old.", data_model=Person))
+        assert len(chunks) > 1
+        person = Person.model_validate_json("".join(chunks))
+        assert person.name == "John"
+        assert person.age == 15
+
+    def test_data_extraction_tool_mode(self):
+        assert_data_extraction(lambda: chat_messages(structured_output_mode="tool"))
 
 
 @requires_mantle
