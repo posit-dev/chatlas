@@ -54,7 +54,7 @@ def tool_turns(func: Any, name: str) -> list[Turn]:
 def anthropic_blocks(turns: list[Turn]) -> list[dict[str, Any]]:
     """The content blocks of the final (tool result) user message."""
     messages = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )._as_message_params(turns)
     return [cast(dict[str, Any], b) for b in messages[-1]["content"]]
 
@@ -123,7 +123,7 @@ def test_error_after_partial_output_becomes_an_error_result():
 def test_anthropic_emits_single_tool_result_block():
     turns = tool_turns(text_and_image, "text_and_image")
     messages = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )._as_message_params(turns)
 
     blocks = [
@@ -148,7 +148,7 @@ def test_anthropic_emits_single_tool_result_block():
 def test_openai_responses_emits_single_function_call_output():
     turns = tool_turns(text_and_image, "text_and_image")
     inputs = OpenAIProvider(
-        model="gpt-4o", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )._turns_as_inputs(turns)
 
     outputs = [
@@ -167,7 +167,7 @@ def test_openai_responses_emits_single_function_call_output():
 def test_openai_completions_emits_single_tool_message():
     turns = tool_turns(text_and_image, "text_and_image")
     messages = OpenAICompletionsProvider(
-        model="gpt-4o", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )._turns_as_inputs(turns)
 
     tool_messages = [
@@ -184,7 +184,7 @@ def test_openai_completions_emits_single_tool_message():
 def test_google_emits_single_function_response():
     turns = tool_turns(text_and_image, "text_and_image")
     contents = GoogleProvider(
-        model="gemini-2.5-flash", api_key="dummy", name="Google/Gemini", kwargs=None
+        api_key="dummy", name="Google/Gemini", kwargs=None
     )._google_contents(turns)
 
     responses = [
@@ -197,7 +197,7 @@ def test_google_emits_single_function_response():
 
 def _anthropic_result_ids(turns: list[Turn]) -> list[str]:
     messages = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )._as_message_params(turns)
     return [
         cast(dict[str, Any], b)["tool_use_id"]
@@ -208,7 +208,7 @@ def _anthropic_result_ids(turns: list[Turn]) -> list[str]:
 
 
 def _openai_result_ids(turns: list[Turn]) -> list[str]:
-    inputs = OpenAIProvider(model="gpt-4o", api_key="dummy", kwargs=None)._turns_as_inputs(
+    inputs = OpenAIProvider(api_key="dummy", kwargs=None)._turns_as_inputs(
         turns
     )
     return [
@@ -220,7 +220,7 @@ def _openai_result_ids(turns: list[Turn]) -> list[str]:
 
 def _openai_completions_result_ids(turns: list[Turn]) -> list[str]:
     messages = OpenAICompletionsProvider(
-        model="gpt-4o", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )._turns_as_inputs(turns)
     return [
         cast(dict[str, Any], m)["tool_call_id"]
@@ -231,7 +231,7 @@ def _openai_completions_result_ids(turns: list[Turn]) -> list[str]:
 
 def _google_result_ids(turns: list[Turn]) -> list[str]:
     contents = GoogleProvider(
-        model="gemini-2.5-flash", api_key="dummy", name="Google/Gemini", kwargs=None
+        api_key="dummy", name="Google/Gemini", kwargs=None
     )._google_contents(turns)
     return [
         p.function_response.id

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Optional
 import orjson
 
 from ._chat import Chat
+from ._model import Model
 from ._provider import ModelInfo
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._utils import MISSING, MISSING_TYPE, is_testing
@@ -119,21 +120,20 @@ def ChatLMStudio(
     return Chat(
         provider=LMStudioProvider(
             api_key=api_key if api_key else "lmstudio",
-            model=model,
             base_url=base_url,
             seed=seed,
             name="LM Studio",
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
     )
 
 
 class LMStudioProvider(OpenAICompletionsProvider):
-    def __init__(self, *, api_key, model, base_url, seed, name, kwargs):
+    def __init__(self, *, api_key, base_url, seed, name, kwargs):
         super().__init__(
             api_key=api_key,
-            model=model,
             base_url=f"{base_url}/v1",
             seed=seed,
             name=name,

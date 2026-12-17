@@ -113,17 +113,17 @@ def anthropic_grounded_turns() -> list[Turn]:
 
 
 def anthropic_provider():
-    return AnthropicProvider(model="claude-sonnet-4-5", api_key="dummy", kwargs=None)
+    return AnthropicProvider(api_key="dummy", kwargs=None)
 
 
 def google_provider():
     return GoogleProvider(
-        model="gemini-2.5-flash", api_key="dummy", name="Google/Gemini", kwargs=None
+        api_key="dummy", name="Google/Gemini", kwargs=None
     )
 
 
 def openai_provider():
-    return OpenAIProvider(model="gpt-4o", api_key="dummy", kwargs=None)
+    return OpenAIProvider(api_key="dummy", kwargs=None)
 
 
 ALL_TURNS = {

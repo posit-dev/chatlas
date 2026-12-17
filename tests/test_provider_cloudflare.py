@@ -70,7 +70,7 @@ def test_cloudflare_custom_model():
         account="test-account",
         model="@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     )
-    assert chat.provider.model == "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    assert chat.model == "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 
 
 def test_cloudflare_missing_account_id():
@@ -108,7 +108,7 @@ def test_cloudflare_stream_content_coerces_numeric_content():
     # Cloudflare streams numeric-only content as a JSON number (e.g.
     # `"content": 2`), which otherwise poisons the ContentText (even repr()
     # fails) and errors on display
-    provider = CloudflareProvider(model="test")
+    provider = CloudflareProvider()
     result = provider.stream_content(_numeric_chunk(2), None)
     assert result == [ContentText(text="2")]
 
@@ -116,7 +116,7 @@ def test_cloudflare_stream_content_coerces_numeric_content():
 def test_cloudflare_stream_merge_chunks_coerces_numeric_content():
     # Without coercion, merging str + int raises
     # "TypeError: can only concatenate str (not 'int') to str"
-    provider = CloudflareProvider(model="test")
+    provider = CloudflareProvider()
     merged = provider.stream_merge_chunks(None, _numeric_chunk("The answer is "))
     merged = provider.stream_merge_chunks(merged, _numeric_chunk(2))
     assert merged is not None
@@ -125,7 +125,7 @@ def test_cloudflare_stream_merge_chunks_coerces_numeric_content():
 
 def test_cloudflare_value_turn_coerces_numeric_content():
     # The non-streaming path fails ContentText validation on numeric content
-    provider = CloudflareProvider(model="test")
+    provider = CloudflareProvider()
     completion = ChatCompletion.construct(
         id="chatcmpl-123",
         object="chat.completion",
