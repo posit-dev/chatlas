@@ -413,8 +413,12 @@ class GoogleProvider(
         config = kwargs_full.get("config")
         if config is None:
             config = GenerateContentConfig()
-        if isinstance(config, dict):
+        elif isinstance(config, dict):
             config = GenerateContentConfig.model_construct(**config)
+        else:
+            # Copy so that tools/schema set below don't stick to a config the
+            # caller reuses across requests.
+            config = config.model_copy(deep=True)
 
         if config.system_instruction is None:
             if len(turns) > 0 and isinstance(turns[0], SystemTurn):

@@ -1282,3 +1282,26 @@ def test_structured_text_beside_function_call_stays_text():
     }
     turn = provider._as_turn(completion, has_data_model=True)
     assert [type(c) for c in turn.contents] == [ContentText, ContentToolRequest]
+
+
+def test_google_reused_config_does_not_leak_tools_between_requests():
+    from chatlas._provider_google import GoogleProvider
+    from chatlas._turn import user_turn
+    from google.genai.types import GenerateContentConfig
+
+    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    config = GenerateContentConfig(temperature=0.5)
+
+    with_tools = provider._chat_perform_args(
+        turns=[user_turn("hi")],
+        tools={"double": _double_tool()},
+        kwargs={"config": config},
+    )
+    without_tools = provider._chat_perform_args(
+        turns=[user_turn("hi")], tools={}, kwargs={"config": config}
+    )
+
+    assert with_tools["config"].tools
+    assert not without_tools["config"].tools
+    assert without_tools["config"].temperature == 0.5
+    assert config.tools is None
