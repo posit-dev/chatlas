@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### New features
 
-* chatlas's OpenTelemetry integration now emits **metrics** as well as traces: request latency, token usage (including cache-read and reasoning tokens), tool execution time, and model/tool call counts, following the [GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-metrics/). Metrics use the same SDK setup as traces, so nothing changes if you don't have one configured. (#470)
+* chatlas's OpenTelemetry integration now emits **metrics** as well as traces: request latency, token usage (including cache-read and reasoning tokens), tool execution time, and model/tool call counts, following the [GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-metrics/). Metrics use the same SDK setup as traces, so nothing changes if you don't have one configured. The `otel` extra now also installs the `opentelemetry-instrument` command, which sets up both without any code: `opentelemetry-instrument --traces_exporter console --metrics_exporter console python app.py`. (#470)
 * New `chat.get_model_object()` returns the chat's model name and settings (from `set_model_params()` and `kwargs_chat`) together, as a `chatlas.types.Model`. (#502)
 * Files uploaded with `chat.files` can now be reused later from their id alone: pass the result of `chat.files.get()` (or an item from `chat.files.list()`) straight to `.chat()`, e.g. `chat.chat("Summarize this.", chat.files.get("file_011CRabc..."))`. More generally, any object with a `to_content()` method is now accepted as chat input, so other packages can make their own objects usable in a chat. (#417)
 * `.chat_structured()` can now call registered tools before returning the data (previously, a tool call made extraction fail). If your provider doesn't support tools with structured output, pass `include_tools=False`.
@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changes
 
+* `ChatAnthropic()` and other Claude providers now default `max_tokens` to 32,000 (previously 4,096), so long responses are less likely to be cut off. (#516)
 * `chat.provider.model` is deprecated; use `chat.model` instead. The model now belongs to the chat rather than its provider. If you've written your own `Provider` subclass, pass `model=chatlas.types.Model("...")` to `Chat()` instead of to your provider, and accept the `model` argument its methods now receive (e.g. `chat_perform()`). (#502)
 * `ChatOpenAI()` and `ChatOpenAICompletions()` now respect the `OPENAI_BASE_URL` environment variable, as the official OpenAI SDK does, so you can route requests through a proxy or gateway without passing `base_url` every time. If you already set `OPENAI_BASE_URL` for other tools, chatlas will now send requests (and your `OPENAI_API_KEY`) there too. (#505)
 * Structured-output requests to most OpenAI-compatible providers no longer include OpenAI's `strict` flag, which some backends reject. Requests to OpenAI, `ChatGroq()`, `ChatAzureOpenAICompletions()`, and `ChatPosit()` with `openai/` models are unchanged. If structured output becomes less reliable with your provider, pass `strict=True` to `ChatOpenAICompletions()`, `ChatOpenRouter()`, `ChatPortkey()`, or `ChatHuggingFace()`.

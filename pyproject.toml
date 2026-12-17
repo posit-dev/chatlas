@@ -15,8 +15,7 @@ dependencies = [
   "orjson",
   "rich",
   "openai",
-  # OpenTelemetry 1.30 added explicit_bucket_boundaries_advisory, used to
-  # follow the GenAI semconv's advised histogram buckets.
+  # 1.30 added the histogram bucket advisory that `_otel.py` uses.
   "opentelemetry-api>=1.30",
   # `_typing_extensions.py` backfills from here on older interpreters; 3.13+ has
   # everything in `typing`. The floor is the release that added `TypeIs`.
@@ -49,6 +48,7 @@ otel = [
     # opentelemetry-api is a hard dependency; the SDK is what users need to
     # configure a TracerProvider/exporter and actually emit chatlas spans.
     "opentelemetry-sdk>=1.30",
+    "opentelemetry-distro>=0.51b0",
 ]
 test = [
     "pyright>=1.1.379",

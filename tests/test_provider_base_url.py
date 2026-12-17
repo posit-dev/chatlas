@@ -51,9 +51,7 @@ def test_bedrock_converse_base_url(monkeypatch: pytest.MonkeyPatch):
 
 
 def test_anthropic_bedrock_base_url():
-    # AnthropicBedrockProvider.__init__() replaces the plain Anthropic
-    # client (and its base_url) that super().__init__() set up; base_url
-    # must reflect the replacement, not the discarded default.
+    # __init__() replaces the client that super().__init__() set up.
     from chatlas import ChatBedrockAnthropic
 
     chat = ChatBedrockAnthropic(

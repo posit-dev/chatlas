@@ -127,10 +127,11 @@ def ChatBedrock(
         OpenAI-compatible path, `/v1`, which serves older open-weight models
         like `gpt-oss` and rejects the models `/openai/v1` serves.
     max_tokens
-        Maximum number of tokens to generate, defaulting to 4096 when
-        `api="converse"` or `api="messages"`. Passing this when `api="responses"` raises, since
-        the Responses API has no constructor-level equivalent -- set a cap
-        per-request instead via `chat.set_model_params(max_tokens=...)`.
+        Maximum number of tokens to generate. Defaults to 4096 when
+        `api="converse"` and 32000 when `api="messages"`. Passing this when
+        `api="responses"` raises, since the Responses API has no
+        constructor-level equivalent -- set a cap per-request instead via
+        `chat.set_model_params(max_tokens=...)`.
     cache
         Prompt caching for `api="converse"` and `api="messages"`. The Responses
         API caches automatically, so this must be left at `"auto"` when
@@ -228,7 +229,7 @@ def ChatBedrock(
             aws_profile=aws_profile,
             aws_region=region,
             base_url=base_url,
-            max_tokens=4096 if isinstance(max_tokens, MISSING_TYPE) else max_tokens,
+            max_tokens=32000 if isinstance(max_tokens, MISSING_TYPE) else max_tokens,
             # The Messages API caches via cache_control blocks, which have no
             # "auto" equivalent; all Claude models support caching.
             cache="5m" if cache == "auto" else cache,
@@ -280,10 +281,8 @@ class BedrockResponsesProvider(OpenAIProvider):
         )
         self._client = BedrockOpenAI(**sync_kwargs)
         self._async_client = AsyncBedrockOpenAI(**async_kwargs)
-        # resolved_base_url can be overridden by kwargs["base_url"]
-        # (bedrock_client_kwargs() applies kwargs last) or, when that's left
-        # unset, by the SDK falling back to its own environment variable; read
-        # the URL the client actually resolved to rather than assume either.
+        # kwargs["base_url"] or the SDK's own env var can override
+        # resolved_base_url, so read what the client actually uses.
         self._base_url = str(self._client.base_url)
         self._models_base_url = bedrock_models_base_url(self._base_url)
 
@@ -307,7 +306,7 @@ class BedrockMessagesProvider(AnthropicProvider):
         aws_profile: Optional[str],
         aws_region: str,
         base_url: Optional[str],
-        max_tokens: int = 4096,
+        max_tokens: int = 32000,
         cache: Literal["5m", "1h", "none"] = "5m",
         name: str = "AWS/Bedrock",
         kwargs: Optional["AnthropicClientArgs"] = None,
