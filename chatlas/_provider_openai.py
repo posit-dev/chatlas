@@ -20,6 +20,7 @@ from openai.types.responses.response_output_text import (
 from openai.types.responses.response_output_text_annotation_added_event import (
     AnnotationURLCitation as StreamAnnotationURLCitation,
 )
+from openai.types.responses.response_usage import InputTokensDetails
 from pydantic import BaseModel
 
 from ._chat import Chat
@@ -58,6 +59,7 @@ from ._provider_openai_generic import (
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
 from ._tools_builtin import ToolWebSearch
 from ._turn import AssistantTurn, FinishReason, Turn, check_finish_reason
+from ._typing_extensions import TypedDict
 
 if TYPE_CHECKING:
     import os
@@ -485,6 +487,21 @@ class OpenAIProvider(
         service_tier = ""
         if completion is not None:
             service_tier = completion.service_tier or ""
+        if completion is not None and completion.usage is not None:
+            # GPT-5.6 and later bill cache writes at 125% of the input rate for
+            # the 30-minute lifetime and 250% for the 12-hour one, but `tokens`
+            # counts them at 100%. Only models that bill writes report the
+            # per-lifetime breakdown, so other responses add nothing.
+            # https://developers.openai.com/api/docs/guides/prompt-caching
+            ttl_30m, ttl_12h = cache_write_tokens_by_lifetime(
+                completion.usage.input_tokens_details
+            )
+            input_tokens, output_tokens, cached_tokens = tokens
+            tokens = (
+                input_tokens + int(0.25 * ttl_30m + 1.5 * ttl_12h),
+                output_tokens,
+                cached_tokens,
+            )
 
         return get_token_cost(self.name, self.model, tokens, service_tier)
 
@@ -693,6 +710,29 @@ class OpenAIProvider(
 
     async def file_delete_async(self, id: str) -> None:  # noqa: A002
         await self._async_client.files.delete(id)
+
+
+def cache_write_tokens_by_lifetime(details: InputTokensDetails) -> tuple[int, int]:
+    """Prompt-cache write tokens, split by lifetime: (30-minute, 12-hour).
+
+    `openai` only typed `cache_write_tokens_details` in 3.45; older versions
+    keep it as an extra field holding a plain dict, which pydantic still
+    exposes as an attribute, so `getattr` reaches it either way.
+    """
+    write = getattr(details, "cache_write_tokens_details", None)
+    if write is None:
+        return (0, 0)
+    if isinstance(write, dict):
+        write = cast(CacheWriteTokensDetailsDict, write)
+        return (write.get("ttl_30m_tokens") or 0, write.get("ttl_12h_tokens") or 0)
+    return (write.ttl_30m_tokens, write.ttl_12h_tokens)
+
+
+class CacheWriteTokensDetailsDict(TypedDict, total=False):
+    """The untyped shape `openai` < 3.45 reports for `cache_write_tokens_details`."""
+
+    ttl_30m_tokens: int
+    ttl_12h_tokens: int
 
 
 def openai_web_search_request(
