@@ -761,11 +761,16 @@ class GoogleProvider(
             # Must precede the JSON parse below; see check_finish_reason().
             check_finish_reason(finish_reason, "error")
 
+        # Text sent alongside a tool call is a preamble ("Let me check..."),
+        # not the structured data, which arrives after the tool loop.
+        has_tool_call = any(part.get("function_call") for part in parts)
+        parse_json = has_data_model and not has_tool_call
+
         contents: list[Content] = []
         for part in parts:
             text = part.get("text")
             if text:
-                if has_data_model:
+                if parse_json:
                     contents.append(ContentJson(value=orjson.loads(text)))
                 elif part.get("thought"):
                     thinking_extra: dict[str, object] = {}

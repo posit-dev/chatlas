@@ -1256,3 +1256,29 @@ def test_google_truncated_plain_text_still_returns_a_turn():
 
     assert turn.text == '{"comments": [{"body": "trunc'
     assert turn.finish_reason == "max_tokens"
+
+
+def test_structured_text_beside_function_call_stays_text():
+    provider = cast(GoogleProvider, chat_func().provider)
+    completion = {
+        "candidates": [
+            {
+                "index": 0,
+                "finish_reason": "STOP",
+                "content": {
+                    "role": "model",
+                    "parts": [
+                        {"text": "Let me check."},
+                        {
+                            "function_call": {
+                                "name": "get_temp",
+                                "args": {"city": "Paris"},
+                            }
+                        },
+                    ],
+                },
+            }
+        ]
+    }
+    turn = provider._as_turn(completion, has_data_model=True)
+    assert [type(c) for c in turn.contents] == [ContentText, ContentToolRequest]
