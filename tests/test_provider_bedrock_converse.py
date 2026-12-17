@@ -853,23 +853,25 @@ class TestResponseParsing:
         assert self.provider().value_tokens(usage_response()) == (100, 5, 0)
 
     @pytest.mark.parametrize(
-        "cache, multiplier", [("auto", 1.25), ("5m", 1.25), ("1h", 2.0)]
+        "cache, model, billed_input",
+        [
+            ("auto", "us.anthropic.claude-sonnet-4-6", 5101.25),
+            ("5m", "in.anthropic.claude-sonnet-5", 5101.25),
+            ("1h", "us-gov.anthropic.claude-opus-4-8", 8102),
+        ],
     )
     def test_claude_cache_writes_cost_extra(
-        self, cache: Literal["auto", "5m", "1h"], multiplier: float
+        self, cache: Literal["auto", "5m", "1h"], model: str, billed_input: float
     ):
-        model = "us.anthropic.claude-sonnet-4-6"
         provider = BedrockConverseProvider(
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
             cache=cache,
         )
-        response = usage_response(cacheWriteInputTokens=400)
+        response = usage_response(cacheWriteInputTokens=4001, totalTokens=4106)
 
-        expected = get_token_cost(
-            provider.name, model, (100 + int(400 * multiplier), 5, 0)
-        )
+        expected = get_token_cost(provider.name, model, (billed_input, 5, 0))
         assert expected is not None
         assert provider.value_cost(response, model=Model(name=model)) == pytest.approx(
             expected

@@ -753,6 +753,7 @@ class BedrockConverseProvider(
         # (1h TTL), but `tokens` counts them at 100%.
         # https://docs.claude.com/en/docs/build-with-claude/prompt-caching
         model_id = CROSS_REGION_PREFIX.sub("", model.name)
+        premium = 0.0
         if completion is not None and model_id.startswith("anthropic."):
             usage = completion["usage"]
             # Explicit cache points can mix lifetimes in a single request.
@@ -765,14 +766,13 @@ class BedrockConverseProvider(
                 premium = usage.get("cacheWriteInputTokens", 0) * (
                     1.0 if self._cache == "1h" else 0.25
                 )
-            input_tokens, output_tokens, cached_tokens = tokens
-            tokens = (
-                input_tokens + int(premium),
-                output_tokens,
-                cached_tokens,
-            )
 
-        return get_token_cost(self.name, model.name, tokens)
+        input_tokens, output_tokens, cached_tokens = tokens
+        return get_token_cost(
+            self.name,
+            model.name,
+            (input_tokens + premium, output_tokens, cached_tokens),
+        )
 
     def token_count(
         self,

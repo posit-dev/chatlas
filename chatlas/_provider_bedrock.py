@@ -41,7 +41,7 @@ MANTLE_HOST = "https://bedrock-mantle.{region}.api.aws"
 
 # Model ids can carry a cross-region inference prefix, which is stripped before
 # looking them up in the table.
-CROSS_REGION_PREFIX = re.compile(r"^(us|eu|apac|au|jp|ca|global)\.")
+CROSS_REGION_PREFIX = re.compile(r"^(us|us-gov|eu|apac|au|jp|ca|in|global)\.")
 
 
 def ChatBedrock(
