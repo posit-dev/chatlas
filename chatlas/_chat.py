@@ -29,6 +29,7 @@ from typing import (
     overload,
 )
 
+import orjson
 from pydantic import BaseModel
 
 from ._callbacks import CallbackManager
@@ -84,6 +85,7 @@ from ._turn import (
     SystemTurn,
     Turn,
     UserTurn,
+    caller_stacklevel,
     check_finish_reason,
     normalize_turns_for_provider,
     user_turn,
@@ -1812,6 +1814,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         include_tools: bool = True,
         kwargs: Optional[SubmitInputArgsT] = None,
     ) -> dict[str, Any]:
+        stream = self._resolve_stream(stream, data_model)
+
         display = self._markdown_display(echo=echo)
 
         response = ChatResponse(
@@ -1921,6 +1925,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         include_tools: bool = True,
         kwargs: Optional[SubmitInputArgsT] = None,
     ) -> dict[str, Any]:
+        stream = self._resolve_stream(stream, data_model)
+
         display = self._markdown_display(echo=echo)
 
         response = ChatResponseAsync(
@@ -2990,6 +2996,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         controller: StreamController,
         include_tools: bool = True,
     ) -> Generator[str | Content, None, None]:
+        stream = self._resolve_stream(stream, data_model)
+
         with AgentOtel(
             self.provider, self._model.name, self._conversation_id
         ) as agent_otel:
@@ -3095,6 +3103,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         controller: StreamController,
         include_tools: bool = True,
     ) -> AsyncGenerator[str | Content, None]:
+        stream = self._resolve_stream(stream, data_model)
+
         with AgentOtel(
             self.provider, self._model.name, self._conversation_id
         ) as agent_otel:
@@ -3333,9 +3343,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 emit_thinking_contents(turn, emit)
                 emit_web_contents(turn, emit)
 
-                if turn.text:
-                    emit(turn.text)
-                    yield turn.text
+                text = nonstream_yield_text(turn, data_model)
+                if text:
+                    emit(text)
+                    yield text
 
                 emit_image_contents(turn, emit)
                 if echo == "all":
@@ -3519,9 +3530,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 emit_thinking_contents(turn, emit)
                 emit_web_contents(turn, emit)
 
-                if turn.text:
-                    emit(turn.text)
-                    yield turn.text
+                text = nonstream_yield_text(turn, data_model)
+                if text:
+                    emit(text)
+                    yield text
 
                 emit_image_contents(turn, emit)
                 if echo == "all":
@@ -3531,6 +3543,15 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 otel.record_output(turn)
                 self._turns.extend([user_turn, turn])
                 otel.record_completed(response)
+
+    def _resolve_stream(self, stream: bool, data_model: type[BaseModel] | None) -> bool:
+        if not stream or self.provider.can_stream(data_model, model=self._model):
+            return stream
+        warnings.warn(
+            "This provider can't stream structured data, so it will arrive all at once.",
+            stacklevel=caller_stacklevel(),
+        )
+        return False
 
     def _collect_all_kwargs(
         self,
@@ -4008,7 +4029,8 @@ def emit_other_contents(
 
     Reasoning and web activity are excluded: both are displayed as they arrive
     (streaming) or explicitly before the text (non-streaming), so emitting them
-    from the turn's contents too would show them twice.
+    from the turn's contents too would show them twice. The same goes for
+    structured output, which is displayed as the turn's text.
     """
     # Gather other content to emit in _reverse_ order
     to_emit: list[Content | str] = []
@@ -4021,6 +4043,8 @@ def emit_other_contents(
     for content in reversed(x.contents):
         if isinstance(content, ContentText):
             has_text = True
+        elif isinstance(content, ContentJson) and isinstance(x, AssistantTurn):
+            continue
         elif isinstance(content, (ContentThinking, ContentThinkingDelta)):
             continue
         elif isinstance(content, PROVIDER_ANNOTATION_TYPES):
@@ -4099,6 +4123,16 @@ async def aclose_response(response: Any) -> None:
             await response.close()
         else:
             response.close()
+
+
+def nonstream_yield_text(turn: Turn, data_model: type[BaseModel] | None) -> str:
+    # Structured output lives in `ContentJson`, which `turn.text` doesn't include.
+    if data_model is None:
+        return turn.text
+    for content in turn.contents:
+        if isinstance(content, ContentJson):
+            return orjson.dumps(content.value).decode("utf-8")
+    return turn.text
 
 
 def finalize_assistant_turn(

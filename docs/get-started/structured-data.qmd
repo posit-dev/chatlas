@@ -256,3 +256,25 @@ This example only works with Claude, not GPT or Gemini, because only Claude supp
 
 That said, you could prompt an LLM to suggest a `BaseModel` for you from the unstructured input, and then use that to extract the data. This is a bit more work, but it can be done.
 :::
+
+
+## Streaming structured data
+
+To see structured data as it's generated, pass `data_model` to [`.stream()`](../reference/Chat.qmd#stream) (or `.stream_async()`).
+Each chunk is a fragment of JSON, so join the chunks and parse once at the end:
+
+```python
+import chatlas as ctl
+from pydantic import BaseModel
+
+class Person(BaseModel):
+    name: str
+    age: int
+
+chat = ctl.ChatOpenAI()
+chunks = list(chat.stream("John, age 15, won first prize", data_model=Person))
+person = Person.model_validate_json("".join(chunks))
+```
+
+Some providers can't stream structured data (for example, `ChatAnthropic(structured_output_mode="tool")`).
+In that case, chatlas warns and yields the complete JSON as a single chunk, so the same code still works.

@@ -125,6 +125,7 @@ When implementing a new LLM provider, follow this systematic approach:
 - `value_reasoning_tokens()`: if the API reports reasoning tokens separately from output tokens.
 - `value_reasoning_level()`: if the API takes a reasoning effort level; return the value exactly as the request sends it.
 - `structured_output_tool()`: if `data_model` is implemented through a private tool call rather than native structured output.
+- `can_stream()`: return `False` when `data_model` uses a private tool call, so `.stream(data_model=)` falls back to a single chunk.
 
 **Model-dependent API flavors** (rare): if different models need different
 APIs behind one `Chat[Name]()`, override `set_model()` to return the provider

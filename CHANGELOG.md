@@ -55,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `ChatBedrockAnthropic()` and `ChatBedrock(api="messages")` now work with anthropic SDK 2.0, which had caused `400 Invalid API version` errors for Claude models older than 4.7. (#493)
 * `ChatBedrockAnthropic()` structured output (`data_model=`) no longer fails with a 400 on Claude Opus 5.5 and Sonnet 5.5.
 * A tool that returns `Content` objects (as MCP adapters do) no longer makes the next request fail with a 400. (#494)
+* `.stream(data_model=)` and `.stream_async(data_model=)` no longer crash with `ChatAnthropic(structured_output_mode="tool")` or older Claude models. They now warn and yield the complete JSON as a single chunk. (#317)
 * `chat.app()` no longer fails on startup with shinychat 0.8.0 or later when the chat already has turns, and those earlier turns now appear in the app. To show them, `.app()` turns off shinychat's own conversation history; pass `history=True` to keep it instead. (#512)
 * `ChatBedrock()` no longer fails with a 400 when earlier turns contain tool calls but no tools are registered, such as in a restored chat. (#536)
 * Resuming a chat that ended with an unanswered tool request no longer fails on providers built on Chat Completions (`ChatOpenAICompletions()`, `ChatOpenRouter()`, `ChatGroq()`, etc.). (#476)
@@ -86,6 +87,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `ChatGoogle()` now reports the same `finish_reason` values as other providers (e.g. `"content_filter"` and `"tool_use"`) instead of raw Gemini values. (#473)
 * `content_image_url()` no longer ignores `detail` for `data:` URLs. (#467)
 * `content_image_file(resize="200x200!")` no longer errors on images larger than the target size. (#433)
+* `echo="all"` no longer shows structured-output JSON twice. (#317)
 * `ChatCloudflare()` no longer errors when a response is just a number.
 * `params(top_k=)` is no longer sent as `top_logprobs` to OpenAI-based providers. (#412)
 

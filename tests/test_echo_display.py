@@ -24,6 +24,7 @@ from chatlas._content import (
     ContentCitation,
     ContentImageInline,
     ContentImageRemote,
+    ContentJson,
     ContentText,
     ContentThinking,
     ContentThinkingDelta,
@@ -508,6 +509,33 @@ def test_echo_all_still_shows_the_user_prompt():
     res = output()
     assert "👤 User turn:" in res
     assert "what is 2+2?" in res
+
+
+def test_echo_all_shows_structured_json_exactly_once():
+    from pydantic import BaseModel
+
+    class Person(BaseModel):
+        name: str
+        age: int
+
+    chat = make_chat([[ContentJson(value={"name": "John", "age": 15})]])
+    output = capture_echo(chat)
+    chat.chat_structured("John, age 15", data_model=Person, echo="all")
+    res = output()
+
+    assert res.count('"name"') == 1
+    assert "John" in res
+
+
+def test_emit_other_contents_keeps_user_turn_json():
+    from chatlas._chat import emit_other_contents
+    from chatlas._turn import UserTurn
+
+    emitted: list = []
+    emit_other_contents(
+        UserTurn([ContentJson(value={"name": "John", "age": 15})]), emitted.append
+    )
+    assert any(isinstance(x, ContentJson) for x in emitted)
 
 
 def test_echo_does_not_truncate_a_short_tool_result():
