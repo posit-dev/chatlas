@@ -31,7 +31,6 @@ from openai.types.responses import (
 from openai.types.responses.response_output_text_annotation_added_event import (
     AnnotationURLCitation,
 )
-from openai.types.responses.response_usage import InputTokensDetails
 
 from .conftest import (
     assert_data_extraction,
@@ -861,15 +860,17 @@ def test_openai_cache_writes_without_lifetimes_cost_nothing_extra():
 
 def test_openai_cache_write_cost_with_untyped_lifetimes():
     # `openai` < 3.45 doesn't type `cache_write_tokens_details`, so it arrives
-    # as a plain dict. Simulate that by skipping validation.
+    # as a plain dict. model_copy bypasses the SDK's nested model conversion.
     provider = OpenAIProvider(api_key="dummy")
-    completion = usage_completion()
+    completion = usage_completion(cache_write_tokens=7000)
     assert completion.usage is not None
-    completion.usage.input_tokens_details = InputTokensDetails.construct(
-        cached_tokens=4000,
-        cache_write_tokens=7000,
-        cache_write_tokens_details={"ttl_30m_tokens": 7000, "ttl_12h_tokens": 0},
+    details = completion.usage.input_tokens_details.model_copy(
+        update={
+            "cache_write_tokens_details": {"ttl_30m_tokens": 7000, "ttl_12h_tokens": 0}
+        }
     )
+    assert isinstance(details.cache_write_tokens_details, dict)
+    completion.usage.input_tokens_details = details
 
     expected = get_token_cost("OpenAI", "gpt-5.6", (8000 + int(0.25 * 7000), 100, 4000))
     assert provider.value_cost(
