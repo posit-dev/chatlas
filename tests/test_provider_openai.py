@@ -21,9 +21,9 @@ from chatlas._provider_openai import (
 from chatlas.types import ContentCitation, ContentText, ContentToolRequestSearch
 from openai.types.responses import (
     Response,
+    ResponseOutputTextAnnotationAddedEvent,
     ResponseOutputMessage,
     ResponseOutputText,
-    ResponseOutputTextAnnotationAddedEvent,
 )
 from openai.types.responses.response_output_text_annotation_added_event import (
     AnnotationURLCitation,

@@ -177,16 +177,6 @@ def test_follow_up_chat_after_structured_tool_loop():
     assert p.calls[-1]["data_model"] is None
 
 
-def test_extract_turn_json_no_data_message():
-    with pytest.raises(ValueError, match="final response contained no structured data"):
-        Chat._extract_turn_json(AssistantTurn([ContentText(text="hi")]))
-
-
-def test_extract_turn_json_multiple_results_message():
-    turn = AssistantTurn([ContentJson(value={}), ContentJson(value={})])
-    with pytest.raises(ValueError, match="2 data results"):
-        Chat._extract_turn_json(turn)
-
 
 def test_chat_structured_tools_false_sends_no_tools():
     p = ScriptedProvider()

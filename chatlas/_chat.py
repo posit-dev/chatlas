@@ -1633,8 +1633,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             data_model=data_model,
             echo=echo,
             stream=stream,
-            kwargs=kwargs,
             tools=tools,
+            kwargs=kwargs,
         )
         return data_model.model_validate(dat)
 
@@ -1675,11 +1675,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         response = ChatResponse(
             self._chat_impl(
                 user_turn(*args, prior_turns=self.get_turns()),
+                data_model=data_model,
                 echo=echo,
                 content="text",
                 stream=stream,
                 kwargs=kwargs,
-                data_model=data_model,
                 controller=StreamController(),
                 tools=tools,
             )
@@ -1740,8 +1740,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             data_model=data_model,
             echo=echo,
             stream=stream,
-            kwargs=kwargs,
             tools=tools,
+            kwargs=kwargs,
         )
         return data_model.model_validate(dat)
 
@@ -1784,11 +1784,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         response = ChatResponseAsync(
             self._chat_impl_async(
                 user_turn(*args, prior_turns=self.get_turns()),
+                data_model=data_model,
                 echo=echo,
                 content="text",
                 stream=stream,
                 kwargs=kwargs,
-                data_model=data_model,
                 controller=StreamController(),
                 tools=tools,
             )
@@ -1810,11 +1810,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             if isinstance(x, ContentJson):
                 res.append(x)
 
-        if not res:
-            raise ValueError(
-                "Data extraction failed: the model's final response contained no structured data."
-            )
-        if len(res) > 1:
+        if len(res) != 1:
             raise ValueError(
                 f"Data extraction failed: {len(res)} data results received."
             )
