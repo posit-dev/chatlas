@@ -44,6 +44,7 @@ from ._provider_openai_generic import (
     batch_result_body,
     resolve_openai_base_url,
 )
+from ._tokens import get_token_cost
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
 from ._turn import (
     AssistantTurn,
@@ -422,6 +423,36 @@ class OpenAICompletionsProvider(
             usage = completion.usage
             x_groq = getattr(completion, "x_groq", None)
         return usage, (x_groq.get("usage") if x_groq else None)
+
+    def value_cost(
+        self,
+        completion: ChatCompletion,
+        tokens: tuple[int, int, int] | None = None,
+        *,
+        model: Model,
+    ) -> float | None:
+        if tokens is None:
+            tokens = self.value_tokens(completion)
+        if tokens is None:
+            return None
+
+        is_openai = self.name == "Azure/OpenAI" or (
+            self.name == "OpenAI" and self._client.base_url.host == "api.openai.com"
+        )
+        premium = 0.0
+        if (
+            is_openai
+            and model.name.startswith(("gpt-5.6", "gpt-6"))
+            and completion is not None
+            and completion.usage is not None
+        ):
+            # Cache writes bill at 125% of the input rate, but `tokens` counts
+            # them at 100%. Chat Completions only reports the 30-minute lifetime.
+            details = completion.usage.prompt_tokens_details
+            writes = getattr(details, "cache_write_tokens", None) or 0
+            premium = 0.25 * writes
+
+        return get_token_cost(self.name, model.name, tokens, premium=premium)
 
     def _turns_as_inputs(self, turns: list[Turn]) -> list["ChatCompletionMessageParam"]:
         res: list["ChatCompletionMessageParam"] = []

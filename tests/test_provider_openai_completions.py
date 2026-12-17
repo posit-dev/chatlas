@@ -3,7 +3,7 @@ from typing import Optional, cast
 
 import httpx
 import pytest
-from chatlas import ChatOpenAICompletions
+from chatlas import ChatAzureOpenAICompletions, ChatOpenAICompletions
 from chatlas._content import (
     ContentDocument,
     ContentImageInline,
@@ -20,6 +20,7 @@ from chatlas._provider_openai_completions import OpenAICompletionsProvider
 from chatlas._provider_openai_completions import (
     normalize_finish_reason as completions_normalize_finish_reason,
 )
+from chatlas._tokens import get_token_cost
 from chatlas._tools import Tool
 from chatlas._turn import AssistantTurn, UserTurn
 from openai.types.chat import ChatCompletion, ChatCompletionChunk
@@ -152,6 +153,51 @@ def test_streamed_refusal_with_empty_content_is_yielded():
     contents = provider.stream_content(chunk, provider.stream_merge_chunks(None, chunk))
 
     assert [x.text for x in contents] == ["I can't help."]
+
+
+@pytest.mark.parametrize(
+    "endpoint, model, writes, billed_input",
+    [
+        ("api.openai.com", "gpt-6.1-terra", 7001, 9750.25),
+        ("example.openai.azure.com", "gpt-5.6", 7001, 9750.25),
+        ("api.openai.com", "gpt-5.5", 7001, 8000),
+        ("example.org", "gpt-5.6", 7001, 8000),
+        ("api.openai.com", "gpt-5.6", None, 8000),
+    ],
+)
+def test_completions_cache_write_cost(
+    endpoint: str, model: str, writes: int | None, billed_input: float
+):
+    if endpoint.endswith(".azure.com"):
+        chat = ChatAzureOpenAICompletions(
+            endpoint=f"https://{endpoint}",
+            deployment_id=model,
+            api_version="2024-10-21",
+            api_key="dummy",
+        )
+    else:
+        chat = ChatOpenAICompletions(
+            base_url=f"https://{endpoint}/v1", model=model, api_key="dummy"
+        )
+    details = {"cached_tokens": 4000}
+    if writes is not None:
+        details["cache_write_tokens"] = writes
+    completion = ChatCompletion.construct(
+        model=model,
+        usage={
+            "prompt_tokens": 12000,
+            "completion_tokens": 100,
+            "total_tokens": 12100,
+            "prompt_tokens_details": details,
+        },
+    )
+    provider = chat.provider
+    assert provider.value_tokens(completion) == (8000, 100, 4000)
+    expected = get_token_cost(provider.name, model, (billed_input, 100, 4000))
+    assert expected is not None
+    assert provider.value_cost(completion, model=Model(name=model)) == pytest.approx(
+        expected
+    )
 
 
 @pytest.mark.vcr
