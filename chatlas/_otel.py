@@ -74,12 +74,15 @@ class AgentOtel:
         self.inference_calls += 1
 
     def note_turn(self, turn: AssistantTurn[Any]) -> None:
-        self.tool_calls += sum(
-            1 for c in turn.contents if isinstance(c, ContentToolRequest)
-        )
         if turn.tokens is not None:
             for i in range(3):
                 self.tokens[i] += turn.tokens[i]
+
+    # Counted when a tool invocation starts (not when it's merely requested
+    # in the turn), so a request whose stream is abandoned before the tool
+    # runs isn't counted as a call.
+    def note_tool_call(self) -> None:
+        self.tool_calls += 1
 
 
 class ChatOtel:

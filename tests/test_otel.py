@@ -1246,6 +1246,62 @@ def test_agent_metrics_and_span_attributes(
     assert "error.type" not in tool_duration.attributes
 
 
+def test_tool_calls_not_counted_until_invocation_starts(
+    otel_setup: InMemorySpanExporter, otel_metrics: InMemoryMetricReader
+):
+    # A turn requesting two tools, abandoned (content="all" consumer stops
+    # pulling) right after the first tool request is yielded and before
+    # either tool actually runs. Neither should count as a tool call.
+    chat = ChatOpenAI(model="gpt-4o-mini")
+
+    calls: list[str] = []
+
+    def tool_one() -> str:
+        calls.append("one")
+        return "1"
+
+    def tool_two() -> str:
+        calls.append("two")
+        return "2"
+
+    chat.register_tool(tool_one)
+    chat.register_tool(tool_two)
+
+    turn = AssistantTurn(
+        [
+            ContentToolRequest(id="call_1", name="tool_one", arguments={}),
+            ContentToolRequest(id="call_2", name="tool_two", arguments={}),
+        ],
+        finish_reason="tool_use",
+    )
+
+    def streaming_perform(*args, **kwargs):
+        def gen():
+            yield object()
+
+        return gen()
+
+    chat.provider.chat_perform = streaming_perform  # type: ignore[method-assign]
+    chat.provider.stream_content = lambda chunk, completion, turns=(): []  # type: ignore[method-assign]
+    chat.provider.stream_merge_chunks = (  # type: ignore[method-assign]
+        lambda result, chunk: chunk
+    )
+    chat.provider.stream_turn = (  # type: ignore[method-assign]
+        lambda completion, has_data_model, turns=(): turn
+    )
+
+    gen = chat.stream("Use the tools.", content="all")
+    first = next(gen)
+    assert isinstance(first, ContentToolRequest)
+    assert first.name == "tool_one"
+    gen.close()
+
+    assert calls == []
+
+    agent_span = _finished_span(otel_setup, "invoke_agent")
+    assert (agent_span.attributes or {}).get("gen_ai.invoke_agent.tool_calls") == 0
+
+
 def test_tool_error_duration_metric(otel_metrics: InMemoryMetricReader):
     chat = ChatOpenAI(model="gpt-4o-mini")
     request = ContentToolRequest(id="missing-tool", name="missing_tool", arguments={})

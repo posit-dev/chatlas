@@ -2873,6 +2873,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             self._echo_content(x)
                         if content == "all":
                             yield x
+                        agent_otel.note_tool_call()
                         results = self._invoke_tool(x, _otel_parent=agent_otel.span)
                         try:
                             for res in results:
@@ -2971,6 +2972,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             self._echo_content(x)
                         if content == "all":
                             yield x
+                        agent_otel.note_tool_call()
                         results = self._invoke_tool_async(
                             x, _otel_parent=agent_otel.span
                         )
