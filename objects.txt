@@ -84,12 +84,16 @@ chatlas.Chat.get_cost py:function 1 reference/Chat.html#chatlas.Chat.get_cost -
 chatlas._chat.Chat.get_cost py:function 1 reference/Chat.html#chatlas.Chat.get_cost chatlas.Chat.get_cost
 chatlas.Chat.get_last_turn py:function 1 reference/Chat.html#chatlas.Chat.get_last_turn -
 chatlas._chat.Chat.get_last_turn py:function 1 reference/Chat.html#chatlas.Chat.get_last_turn chatlas.Chat.get_last_turn
+chatlas.Chat.get_model_object py:function 1 reference/Chat.html#chatlas.Chat.get_model_object -
+chatlas._chat.Chat.get_model_object py:function 1 reference/Chat.html#chatlas.Chat.get_model_object chatlas.Chat.get_model_object
 chatlas.Chat.get_tokens py:function 1 reference/Chat.html#chatlas.Chat.get_tokens -
 chatlas._chat.Chat.get_tokens py:function 1 reference/Chat.html#chatlas.Chat.get_tokens chatlas.Chat.get_tokens
 chatlas.Chat.get_tools py:function 1 reference/Chat.html#chatlas.Chat.get_tools -
 chatlas._chat.Chat.get_tools py:function 1 reference/Chat.html#chatlas.Chat.get_tools chatlas.Chat.get_tools
 chatlas.Chat.get_turns py:function 1 reference/Chat.html#chatlas.Chat.get_turns -
 chatlas._chat.Chat.get_turns py:function 1 reference/Chat.html#chatlas.Chat.get_turns chatlas.Chat.get_turns
+chatlas.Chat.kwargs_chat py:attribute 1 reference/Chat.html#chatlas.Chat.kwargs_chat -
+chatlas._chat.Chat.kwargs_chat py:attribute 1 reference/Chat.html#chatlas.Chat.kwargs_chat chatlas.Chat.kwargs_chat
 chatlas.Chat.list_models py:function 1 reference/Chat.html#chatlas.Chat.list_models -
 chatlas._chat.Chat.list_models py:function 1 reference/Chat.html#chatlas.Chat.list_models chatlas.Chat.list_models
 chatlas.Chat.model py:attribute 1 reference/Chat.html#chatlas.Chat.model -
@@ -244,6 +248,8 @@ chatlas.Provider.value_cost py:function 1 reference/Provider.html#chatlas.Provid
 chatlas._provider.Provider.value_cost py:function 1 reference/Provider.html#chatlas.Provider.value_cost chatlas.Provider.value_cost
 chatlas.Provider py:class 1 reference/Provider.html#chatlas.Provider -
 chatlas._provider.Provider py:class 1 reference/Provider.html#chatlas.Provider chatlas.Provider
+chatlas.types.Model py:class 1 reference/types.Model.html#chatlas.types.Model -
+chatlas._model.Model py:class 1 reference/types.Model.html#chatlas.types.Model chatlas.types.Model
 chatlas.types.Content py:class 1 reference/types.Content.html#chatlas.types.Content -
 chatlas._content.Content py:class 1 reference/types.Content.html#chatlas.types.Content chatlas.types.Content
 chatlas.types.ContentCitation py:class 1 reference/types.ContentCitation.html#chatlas.types.ContentCitation -

@@ -68,7 +68,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="../site_libs/quarto-search/fuse.min.js"></script>
 <script src="../site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="../">
-<link href="../reference/types.Content.html" rel="next">
+<link href="../reference/types.Model.html" rel="next">
 <link href="../reference/token_usage.html" rel="prev">
 <link href="../images/posit-logo.png" rel="icon" type="image/png">
 <script src="../site_libs/quarto-html/quarto.js" type="module"></script>
@@ -615,6 +615,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">Provider</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Model.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Model</span></a>
+  </div>
+</li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
@@ -855,7 +861,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="chatlas.Provider" class="level1">
 <h1>Provider</h1>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>Provider(name, model)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>Provider(name, model<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A model provider interface for a <a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat"><code>Chat</code></a>.</p>
 <p>This abstract class defines the interface a model provider must implement in order to be used with a <a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat"><code>Chat</code></a> instance. The provider is responsible for performing the actual chat completion, and for handling the streaming of the completion results.</p>
 <p>Note that this class is exposed for developers who wish to implement their own provider. In general, you should not need to interact with this class directly.</p>
@@ -871,7 +877,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td><a href="#chatlas.Provider.model">model</a></td>
-<td>Get the model used by the provider</td>
+<td>Deprecated: use <a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.model"><code>model</code></a> instead.</td>
 </tr>
 <tr class="even">
 <td><a href="#chatlas.Provider.name">name</a></td>
@@ -940,7 +946,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td><a href="#chatlas.Provider.set_model">set_model</a></td>
-<td>Set the model used by the provider.</td>
+<td>Get the provider to use after the chat’s model changes to <code>value</code>.</td>
 </tr>
 <tr class="even">
 <td><a href="#chatlas.Provider.stream_content">stream_content</a></td>
@@ -982,9 +988,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="chatlas.Provider.batch_submit" class="level3">
 <h3 class="anchored" data-anchor-id="chatlas.Provider.batch_submit">batch_submit</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>Provider.batch_submit(conversations, data_model<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>Provider.batch_submit(conversations, data_model<span class="op">=</span><span class="va">None</span>, <span class="op">*</span>, model)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Submit a batch of conversations for processing.</p>
-<p>Args: conversations: List of conversation histories (each is a list of Turns) data_model: Optional structured data model for responses</p>
+<p>Args: conversations: List of conversation histories (each is a list of Turns) data_model: Optional structured data model for responses model: The model to send the conversations to</p>
 <p>Returns: BatchInfo containing batch job information</p>
 </section>
 <section id="chatlas.Provider.check_builtin_tool_support" class="level3">
@@ -1019,8 +1025,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="chatlas.Provider.set_model" class="level3">
 <h3 class="anchored" data-anchor-id="chatlas.Provider.set_model">set_model</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>Provider.set_model(value)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Set the model used by the provider.</p>
-<p>The default implementation just updates the model name and returns the provider unchanged. Providers that dispatch to a different API flavor based on the model name (e.g., Posit AI) override this to return a different provider instance when the new model belongs to another flavor.</p>
+<p>Get the provider to use after the chat’s model changes to <code>value</code>.</p>
+<p>Called when <a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.model"><code>model</code></a> is set. The default returns the provider unchanged. Providers that dispatch to a different API flavor based on the model name (e.g., Posit AI) override this to return a different provider instance when the new model belongs to another flavor. The chat keeps the model name; providers must not store it.</p>
 <section id="returns" class="level4 doc-section doc-section-returns">
 <h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns">Returns</h4>
 <table class="caption-top table">
@@ -1050,7 +1056,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="chatlas.Provider.value_cost" class="level3">
 <h3 class="anchored" data-anchor-id="chatlas.Provider.value_cost">value_cost</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>Provider.value_cost(completion, tokens<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>Provider.value_cost(completion, tokens<span class="op">=</span><span class="va">None</span>, <span class="op">*</span>, model)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Compute the cost for a completion.</p>
 <section id="parameters" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters">Parameters</h4>
@@ -1075,6 +1081,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><a href="https://docs.python.org/3/builtins/stdtypes.html#tuple">tuple</a>[<a href="https://docs.python.org/3/builtins/functions.html#int">int</a>, <a href="https://docs.python.org/3/builtins/functions.html#int">int</a>, <a href="https://docs.python.org/3/builtins/functions.html#int">int</a>] | None</td>
 <td>Optional pre-computed tokens tuple. If not provided, will be extracted from the completion.</td>
 <td><code>None</code></td>
+</tr>
+<tr class="odd">
+<td>model</td>
+<td><a href="../reference/types.Model.html#chatlas.types.Model">Model</a></td>
+<td>The model the completion was requested from.</td>
+<td><em>required</em></td>
 </tr>
 </tbody>
 </table>
@@ -1512,8 +1524,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       </a>          
   </div>
   <div class="nav-page nav-page-next">
-      <a href="../reference/types.Content.html" class="pagination-link" aria-label="types.Content">
-        <span class="nav-page-text">types.Content</span> <i class="bi bi-arrow-right-short"></i>
+      <a href="../reference/types.Model.html" class="pagination-link" aria-label="types.Model">
+        <span class="nav-page-text">types.Model</span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>

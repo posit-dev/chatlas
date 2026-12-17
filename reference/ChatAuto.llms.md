@@ -36,7 +36,7 @@ from chatlas import ChatAuto
 # Default provider (OpenAI) & model
 chat = ChatAuto()
 print(chat.provider.name)
-print(chat.provider.model)
+print(chat.model)
 
 # Different provider (Anthropic) & default model
 chat = ChatAuto("anthropic")
@@ -60,7 +60,7 @@ from chatlas import ChatAuto
 
 chat = ChatAuto()
 print(chat.provider.name)   # anthropic
-print(chat.provider.model)  # claude-sonnet-4-0
+print(chat.model)  # claude-sonnet-4-0
 ```
 
 For application-specific configurations, consider defining your own environment variables:
@@ -77,7 +77,7 @@ from chatlas import ChatAuto
 
 chat = ChatAuto(os.getenv("MYAPP_PROVIDER_MODEL"))
 print(chat.provider.name)   # google
-print(chat.provider.model)  # gemini-2.5-flash
+print(chat.model)  # gemini-2.5-flash
 ```
 
 ## Parameters

@@ -129,6 +129,7 @@ A provider-agnostic representation of content generated during an assistant/user
 |  |  |
 |----|----|
 | [Provider](../reference/Provider.llms.md#chatlas.Provider) | A model provider interface for a [`Chat`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat). |
+| [types.Model](../reference/types.Model.llms.md#chatlas.types.Model) | A model configuration. |
 
 ## User-facing types
 

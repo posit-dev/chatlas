@@ -1,7 +1,7 @@
 # Provider
 
 ``` python
-Provider(name, model)
+Provider(name, model=None)
 ```
 
 A model provider interface for a [`Chat`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat).
@@ -14,7 +14,7 @@ Note that this class is exposed for developers who wish to implement their own p
 
 | Name | Description |
 |----|----|
-| [model](#chatlas.Provider.model) | Get the model used by the provider |
+| [model](#chatlas.Provider.model) | Deprecated: use [`model`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.model) instead. |
 | [name](#chatlas.Provider.name) | Get the name of the provider |
 | [supported_builtin_tools](#chatlas.Provider.supported_builtin_tools) | The provider-agnostic built-in tool classes (e.g. `ToolWebSearch`) that this |
 | [unsupported_builtin_tool_hint](#chatlas.Provider.unsupported_builtin_tool_hint) | Provider-specific context added to the error raised by |
@@ -33,7 +33,7 @@ Note that this class is exposed for developers who wish to implement their own p
 | [close_async](#chatlas.Provider.close_async) | Asynchronous variant of `close()`. |
 | [has_batch_support](#chatlas.Provider.has_batch_support) | Returns whether this provider supports batch processing. |
 | [list_models](#chatlas.Provider.list_models) | List all available models for the provider. |
-| [set_model](#chatlas.Provider.set_model) | Set the model used by the provider. |
+| [set_model](#chatlas.Provider.set_model) | Get the provider to use after the chat’s model changes to `value`. |
 | [stream_content](#chatlas.Provider.stream_content) | Content to yield for `chunk`. |
 | [value_cost](#chatlas.Provider.value_cost) | Compute the cost for a completion. |
 
@@ -88,12 +88,12 @@ Returns: BatchStatus with processing status information
 ### batch_submit
 
 ``` python
-Provider.batch_submit(conversations, data_model=None)
+Provider.batch_submit(conversations, data_model=None, *, model)
 ```
 
 Submit a batch of conversations for processing.
 
-Args: conversations: List of conversation histories (each is a list of Turns) data_model: Optional structured data model for responses
+Args: conversations: List of conversation histories (each is a list of Turns) data_model: Optional structured data model for responses model: The model to send the conversations to
 
 Returns: BatchInfo containing batch job information
 
@@ -151,9 +151,9 @@ List all available models for the provider.
 Provider.set_model(value)
 ```
 
-Set the model used by the provider.
+Get the provider to use after the chat’s model changes to `value`.
 
-The default implementation just updates the model name and returns the provider unchanged. Providers that dispatch to a different API flavor based on the model name (e.g., Posit AI) override this to return a different provider instance when the new model belongs to another flavor.
+Called when [`model`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.model) is set. The default returns the provider unchanged. Providers that dispatch to a different API flavor based on the model name (e.g., Posit AI) override this to return a different provider instance when the new model belongs to another flavor. The chat keeps the model name; providers must not store it.
 
 #### Returns
 
@@ -176,7 +176,7 @@ Content to yield for `chunk`.
 ### value_cost
 
 ``` python
-Provider.value_cost(completion, tokens=None)
+Provider.value_cost(completion, tokens=None, *, model)
 ```
 
 Compute the cost for a completion.
@@ -187,6 +187,7 @@ Compute the cost for a completion.
 |----|----|----|----|
 | completion | `ChatCompletionT` | The completion object from the provider. | *required* |
 | tokens | [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)\[[int](https://docs.python.org/3/builtins/functions.html#int), [int](https://docs.python.org/3/builtins/functions.html#int), [int](https://docs.python.org/3/builtins/functions.html#int)\] \| None | Optional pre-computed tokens tuple. If not provided, will be extracted from the completion. | `None` |
+| model | [Model](../reference/types.Model.llms.md#chatlas.types.Model) | The model the completion was requested from. | *required* |
 
 #### Returns
 
