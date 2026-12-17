@@ -193,7 +193,6 @@ def ChatBedrock(
             )
         return Chat(
             provider=BedrockResponsesProvider(
-                model=bedrock_strip_region_prefix(model),
                 aws_profile=aws_profile,
                 aws_region=region,
                 base_url=base_url,
@@ -202,6 +201,7 @@ def ChatBedrock(
                 # runtime branch.
                 kwargs=cast("Optional[OpenAIClientArgs]", kwargs),
             ),
+            model=Model(name=bedrock_strip_region_prefix(model)),
             system_prompt=system_prompt,
         )
 
@@ -212,7 +212,6 @@ def ChatBedrock(
 
         return Chat(
             provider=BedrockConverseProvider(
-                model=model,
                 aws_profile=aws_profile,
                 aws_region=region,
                 base_url=base_url,
@@ -220,12 +219,12 @@ def ChatBedrock(
                 cache=cache,
                 kwargs=cast("Optional[ConverseClientArgs]", kwargs),
             ),
+            model=Model(name=model),
             system_prompt=system_prompt,
         )
 
     return Chat(
         provider=BedrockMessagesProvider(
-            model=bedrock_strip_region_prefix(model),
             aws_profile=aws_profile,
             aws_region=region,
             base_url=base_url,
@@ -235,6 +234,7 @@ def ChatBedrock(
             cache="5m" if cache == "auto" else cache,
             kwargs=cast("Optional[AnthropicClientArgs]", kwargs),
         ),
+        model=Model(name=bedrock_strip_region_prefix(model)),
         system_prompt=system_prompt,
     )
 
@@ -246,7 +246,6 @@ class BedrockResponsesProvider(OpenAIProvider):
     def __init__(
         self,
         *,
-        model: str,
         aws_profile: Optional[str],
         aws_region: str,
         base_url: Optional[str],
@@ -265,7 +264,6 @@ class BedrockResponsesProvider(OpenAIProvider):
 
         super().__init__(
             name=name,
-            model=model,
             base_url=resolved_base_url,
             # The Bedrock clients constructed below replace the plain OpenAI
             # clients, but the OpenAI constructor still requires some value.
@@ -301,7 +299,6 @@ class BedrockMessagesProvider(AnthropicProvider):
     def __init__(
         self,
         *,
-        model: str,
         aws_profile: Optional[str],
         aws_region: str,
         base_url: Optional[str],
@@ -325,7 +322,6 @@ class BedrockMessagesProvider(AnthropicProvider):
 
         super().__init__(
             name=name,
-            model=model,
             max_tokens=max_tokens,
             cache=cache,
         )

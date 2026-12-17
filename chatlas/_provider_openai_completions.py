@@ -141,13 +141,13 @@ def ChatOpenAICompletions(
     return Chat(
         provider=OpenAICompletionsProvider(
             api_key=api_key,
-            model=model,
             base_url=base_url,
             seed=seed,
             preserve_thinking=preserve_thinking,
             strict=strict,
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
     )
 
@@ -209,7 +209,6 @@ class OpenAICompletionsProvider(
         self,
         *,
         api_key: str | None = None,
-        model: str,
         base_url: str = "https://api.openai.com/v1",
         name: str = "OpenAI",
         seed: int | None = None,
@@ -219,7 +218,6 @@ class OpenAICompletionsProvider(
     ):
         super().__init__(
             api_key=api_key,
-            model=model,
             base_url=base_url,
             name=name,
             kwargs=kwargs,

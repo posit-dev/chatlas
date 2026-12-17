@@ -113,9 +113,9 @@ def ChatDatabricks(
 
     return Chat(
         provider=DatabricksProvider(
-            model=model,
             workspace_client=workspace_client,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
     )
 
@@ -124,7 +124,6 @@ class DatabricksProvider(OpenAICompletionsProvider):
     def __init__(
         self,
         *,
-        model: str,
         name: str = "Databricks",
         workspace_client: Optional["WorkspaceClient"] = None,
     ):
@@ -138,7 +137,6 @@ class DatabricksProvider(OpenAICompletionsProvider):
 
         super().__init__(
             name=name,
-            model=model,
             # The OpenAI() constructor will fail if no API key is present.
             # However, a dummy value is fine -- WorkspaceClient() handles the auth.
             api_key="not-used",

@@ -219,10 +219,10 @@ def ChatGoogle(
 
     return Chat(
         provider=GoogleProvider(
-            model=model,
             api_key=api_key,
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
@@ -263,7 +263,6 @@ class GoogleProvider(
     def __init__(
         self,
         *,
-        model: str,
         api_key: str | None,
         name: str = "Google/Gemini",
         kwargs: Optional["ChatClientArgs"],
@@ -275,7 +274,7 @@ class GoogleProvider(
                 f"The {self.__class__.__name__} class requires the `google-genai` package. "
                 "Install it with `pip install google-genai`."
             )
-        super().__init__(name=name, model=model)
+        super().__init__(name=name)
 
         kwargs_full: "ChatClientArgs" = {
             "api_key": api_key,
@@ -1303,11 +1302,11 @@ def ChatVertex(
 
     return Chat(
         provider=GoogleProvider(
-            model=model,
             api_key=api_key,
             name="Google/Vertex",
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
     )
 

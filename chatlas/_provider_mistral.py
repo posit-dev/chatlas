@@ -128,11 +128,11 @@ def ChatMistral(
     return Chat(
         provider=MistralProvider(
             api_key=api_key,
-            model=model,
             base_url=base_url,
             seed=seed,
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
     )
 
@@ -142,7 +142,6 @@ class MistralProvider(OpenAICompletionsProvider):
         self,
         *,
         api_key: Optional[str] = None,
-        model: str,
         base_url: str = "https://api.mistral.ai/v1/",
         seed: Optional[int] = None,
         name: str = "Mistral",
@@ -150,7 +149,6 @@ class MistralProvider(OpenAICompletionsProvider):
     ):
         super().__init__(
             api_key=api_key,
-            model=model,
             base_url=base_url,
             seed=seed,
             name=name,

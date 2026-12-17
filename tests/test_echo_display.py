@@ -18,7 +18,7 @@ from io import BytesIO, StringIO
 from typing import Any, Callable, Literal, Optional, overload
 
 import pytest
-from chatlas import Chat
+from chatlas import Chat, Model
 from chatlas._content import (
     Content,
     ContentCitation,
@@ -197,7 +197,7 @@ async def test_progressive_results_stream_async_and_combined_for_model():
     provider = RecordingProvider(
         [[tool_request(name="progress_tool", arguments={"count": 2})], [text("Done.")]]
     )
-    chat = Chat(provider=provider)
+    chat = Chat(provider=provider, model=Model(name="echo-model"))
     chat.register_tool(progress_tool)
 
     stream = await chat.stream_async("go", echo="none", content="all")
@@ -1514,7 +1514,7 @@ class EchoProvider(Provider[EchoCompletion, FakeChunk, dict[str, Any], AnyTypeDi
         *,
         finish_reason: Optional[str] = None,
     ):
-        super().__init__(name="echo", model="echo-model")
+        super().__init__(name="echo")
         self._responses = list(responses)
         self._current: list[Content] = []
         self._finish_reason = finish_reason
@@ -1677,11 +1677,14 @@ def make_chat(
     *,
     finish_reason: Optional[str] = None,
 ) -> Chat:
-    return Chat(provider=EchoProvider(responses, finish_reason=finish_reason))
+    return Chat(
+        provider=EchoProvider(responses, finish_reason=finish_reason),
+        model=Model(name="echo-model"),
+    )
 
 
 def make_raising_chat(responses: Sequence[Sequence[Content]]) -> Chat:
-    return Chat(provider=RaisingProvider(responses))
+    return Chat(provider=RaisingProvider(responses), model=Model(name="echo-model"))
 
 
 # ---------------------------------------------------------------------------
@@ -2285,7 +2288,7 @@ def test_image_label_includes_dimensions_only_when_known():
 
 def test_fork_requests_use_own_model():
     provider = RecordingProvider([[text("one")], [text("two")]])
-    chat = Chat(provider)
+    chat = Chat(provider, model=Model(name="echo-model"))
     chat.model = "a"
     fork = copy.deepcopy(chat)
     fork.model = "b"

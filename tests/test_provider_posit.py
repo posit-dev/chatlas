@@ -1,6 +1,7 @@
 import asyncio
 import json
 import time
+import warnings
 from pathlib import Path
 from typing import Any, Optional
 
@@ -416,7 +417,6 @@ def test_unrecognized_gateway_error_passes_through_unchanged():
 def test_posit_anthropic_provider_uses_anthropic_flavor_base_url():
     provider = PositAnthropicProvider(
         base_url="https://gateway.posit.ai",
-        model="claude-sonnet-4-6",
         credentials=lambda: "test-token",
     )
     # The anthropic SDK appends "/v1/messages" itself, so the base_url must
@@ -444,7 +444,6 @@ def test_posit_provider_list_models_delegates_to_list_models_posit(
 ):
     provider = PositAnthropicProvider(
         base_url="https://gateway.posit.ai",
-        model="claude-sonnet-4-6",
         credentials=lambda: "test-token",
     )
 
@@ -517,7 +516,7 @@ def test_chat_posit_dispatches_to_openai_flavor():
 
 def test_chat_posit_defaults_to_claude_sonnet():
     chat = ChatPosit(credentials=lambda: "test-token")
-    assert chat.provider.model == "claude-sonnet-5-5"
+    assert chat.model == "claude-sonnet-5-5"
 
 
 def test_chat_posit_custom_credentials_bypasses_device_flow(
@@ -544,7 +543,7 @@ def test_chat_posit_set_model_switches_from_anthropic_to_openai():
     chat.model = "qwen3-8b"
 
     assert isinstance(chat.provider, PositOpenAIProvider)
-    assert chat.provider.model == "qwen3-8b"
+    assert chat.model == "qwen3-8b"
     assert (
         str(chat.provider._client.base_url).rstrip("/")
         == "https://gateway.posit.ai/openai/v1"
@@ -556,7 +555,7 @@ def test_chat_posit_set_model_switches_from_openai_to_anthropic():
     chat.model = "claude-sonnet-4-6"
 
     assert isinstance(chat.provider, PositAnthropicProvider)
-    assert chat.provider.model == "claude-sonnet-4-6"
+    assert chat.model == "claude-sonnet-4-6"
     assert (
         str(chat.provider._client.base_url).rstrip("/")
         == "https://gateway.posit.ai/anthropic"
@@ -570,7 +569,7 @@ def test_chat_posit_set_model_within_family_is_a_noop():
     chat.model = "claude-opus-4-1"
 
     assert chat.provider is provider
-    assert chat.provider.model == "claude-opus-4-1"
+    assert chat.model == "claude-opus-4-1"
 
     chat = ChatPosit(model="qwen3-8b", credentials=lambda: "test-token")
     provider = chat.provider
@@ -578,7 +577,7 @@ def test_chat_posit_set_model_within_family_is_a_noop():
     chat.model = "gpt-4o"
 
     assert chat.provider is provider
-    assert chat.provider.model == "gpt-4o"
+    assert chat.model == "gpt-4o"
 
 
 def test_chat_posit_set_model_carries_over_credentials():
@@ -617,7 +616,6 @@ def test_chat_posit_set_model_openai_start_honors_cache_on_switch():
 def test_chat_posit_set_model_preserves_custom_name_across_family_switches():
     provider = PositAnthropicProvider(
         base_url="https://gateway.posit.ai",
-        model="claude-sonnet-4-6",
         credentials=lambda: "test-token",
         name="Custom",
     )
@@ -675,3 +673,17 @@ def test_posit_openai_provider_strict_keys_off_openai_prefix():
     # Switching models within the OpenAI family keeps the flag in sync
     assert openai_provider.set_model("qwen3-8b")._strict is False
     assert other_provider.set_model("openai/gpt-5")._strict is True
+
+
+def test_posit_swap_via_chat_model_doesnt_warn():
+    chat = ChatPosit(model="claude-sonnet-4-6", credentials=lambda: "test-token")
+    old = chat.provider
+    closed: list[bool] = []
+    old.close = lambda: closed.append(True)  # type: ignore[method-assign]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        chat.model = "openai/gpt-5"
+    assert isinstance(chat.provider, PositOpenAIProvider)
+    assert closed == [True]
+    assert chat.get_model_object().name == "openai/gpt-5"
+    assert chat.provider._strict is True

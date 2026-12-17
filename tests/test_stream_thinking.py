@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Optional
 
 import pytest
-from chatlas import Chat
+from chatlas import Chat, Model
 from chatlas._content import Content, ContentText, ContentThinkingDelta
 from chatlas._provider import Provider
 from chatlas._turn import AssistantTurn
@@ -21,7 +21,7 @@ class FakeProvider(Provider):
     """Minimal provider that yields a predetermined sequence of content chunks."""
 
     def __init__(self, chunks: Sequence[Optional[Content]]):
-        super().__init__(name="fake", model="fake-model")
+        super().__init__(name="fake")
         self._chunks = chunks
 
     def list_models(self):
@@ -81,7 +81,7 @@ class FakeProvider(Provider):
 
 def _make_chat(chunks: Sequence[Optional[Content]]) -> Chat:
     provider = FakeProvider(chunks)
-    return Chat(provider=provider)
+    return Chat(provider=provider, model=Model(name="fake-model"))
 
 
 class FinalizingAsyncProvider(FakeProvider):
@@ -247,7 +247,7 @@ class TestStreamThinkingAsync:
         provider = FinalizingAsyncProvider(
             [ContentText.model_construct(text="a"), ContentText.model_construct(text="b")]
         )
-        chat = Chat(provider=provider)
+        chat = Chat(provider=provider, model=Model(name="fake-model"))
 
         gen = await chat.stream_async("test")
         assert await anext(gen) == "a"

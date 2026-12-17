@@ -529,7 +529,6 @@ class TestRequestTransport:
             return httpx.Response(200, json=CONVERSE_RESPONSE)
 
         provider = BedrockConverseProvider(
-            model="vendor/model:version",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -563,7 +562,6 @@ class TestRequestTransport:
             return httpx.Response(200, json=CONVERSE_RESPONSE)
 
         provider = BedrockConverseProvider(
-            model="vendor/model:version",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -595,7 +593,6 @@ class TestRequestTransport:
             )
 
         provider = BedrockConverseProvider(
-            model="test-model",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -645,7 +642,6 @@ class TestRequestTransport:
             )
 
         provider = BedrockConverseProvider(
-            model="test-model",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -677,7 +673,6 @@ class TestRequestTransport:
 class TestRequestArguments:
     def test_reusing_kwargs_preserves_inference_config(self):
         provider = BedrockConverseProvider(
-            model="test-model",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -717,7 +712,6 @@ class TestRequestArguments:
 class TestProviderCapabilities:
     def provider(self) -> BedrockConverseProvider:
         return BedrockConverseProvider(
-            model="test-model",
             aws_profile="test-profile",
             aws_region="us-east-1",
             base_url=None,
@@ -821,7 +815,6 @@ class TestResponseParsing:
         from chatlas._provider_bedrock_converse import BedrockConverseProvider
 
         return BedrockConverseProvider(
-            model="us.anthropic.claude-sonnet-4-6",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -904,7 +897,6 @@ class TestResponseParsing:
 class TestStreamAccumulation:
     def provider(self):
         return BedrockConverseProvider(
-            model="test-model",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1125,7 +1117,7 @@ class TestConverseDispatch:
 
         chat = ChatBedrock(aws_region="us-east-1")
 
-        assert chat.provider.model == "us.anthropic.claude-sonnet-5-5"
+        assert chat.model == "us.anthropic.claude-sonnet-5-5"
         assert isinstance(chat.provider, BedrockConverseProvider)
 
     def test_claude_routes_to_converse_not_mantle(self):
@@ -1330,7 +1322,6 @@ class TestConverseDispatch:
 
         monkeypatch.setenv("AWS_BEARER_TOKEN_BEDROCK", "env-bedrock-key")
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile="some-profile",
             aws_region="us-east-1",
             base_url=None,
@@ -1348,7 +1339,6 @@ class TestConverseDispatch:
 
         monkeypatch.setenv("AWS_BEARER_TOKEN_BEDROCK", "env-bedrock-key")
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile="some-profile",
             aws_region="us-east-1",
             base_url=None,
@@ -1361,7 +1351,6 @@ class TestConverseDispatch:
             pass
 
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1376,7 +1365,6 @@ class TestConverseDispatch:
             pass
 
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1389,7 +1377,6 @@ class TestConverseDispatch:
     def test_sync_transport_is_only_used_by_sync_client(self):
         transport = httpx.HTTPTransport()
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1402,7 +1389,6 @@ class TestConverseDispatch:
     def test_async_transport_is_only_used_by_async_client(self):
         transport = httpx.AsyncHTTPTransport()
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1415,7 +1401,6 @@ class TestConverseDispatch:
     def test_dual_mode_transport_is_used_by_both_clients(self):
         transport = httpx.MockTransport(lambda request: httpx.Response(200))
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1428,7 +1413,6 @@ class TestConverseDispatch:
     def test_sync_mount_is_only_used_by_sync_client(self):
         transport = httpx.HTTPTransport()
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1447,7 +1431,6 @@ class TestConverseDispatch:
     def test_async_mount_is_only_used_by_async_client(self):
         transport = httpx.AsyncHTTPTransport()
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1470,7 +1453,6 @@ class TestStructuredOutputAndCaching:
         cache: Literal["auto", "5m", "1h", "none"] = "auto",
     ):
         return BedrockConverseProvider(
-            model=model,
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,

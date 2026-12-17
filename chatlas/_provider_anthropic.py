@@ -326,12 +326,12 @@ def ChatAnthropic(
     return Chat(
         provider=AnthropicProvider(
             api_key=api_key,
-            model=model,
             max_tokens=max_tokens,
             cache=cache,
             structured_output_mode=structured_output_mode,
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
@@ -383,14 +383,13 @@ class AnthropicProvider(
         self,
         *,
         max_tokens: int = 4096,
-        model: str,
         api_key: Optional[str] = None,
         name: str = "Anthropic",
         cache: Literal["5m", "1h", "none"] = "5m",
         structured_output_mode: StructuredOutputMode = "auto",
         kwargs: Optional["ChatClientArgs"] = None,
     ):
-        super().__init__(name=name, model=model)
+        super().__init__(name=name)
         try:
             from anthropic import Anthropic, AsyncAnthropic
         except ImportError:
@@ -1561,7 +1560,6 @@ def ChatBedrockAnthropic(
 
     return Chat(
         provider=AnthropicBedrockProvider(
-            model=model,
             max_tokens=max_tokens,
             cache=cache,
             structured_output_mode=structured_output_mode,
@@ -1573,6 +1571,7 @@ def ChatBedrockAnthropic(
             base_url=base_url,
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
@@ -1599,7 +1598,6 @@ class AnthropicBedrockProvider(AnthropicProvider):
     def __init__(
         self,
         *,
-        model: str,
         aws_secret_key: str | None,
         aws_access_key: str | None,
         aws_region: str | None,
@@ -1614,7 +1612,6 @@ class AnthropicBedrockProvider(AnthropicProvider):
     ):
         super().__init__(
             name=name,
-            model=model,
             max_tokens=max_tokens,
             cache=cache,
             structured_output_mode=structured_output_mode,

@@ -415,7 +415,6 @@ class BedrockConverseProvider(
     def __init__(
         self,
         *,
-        model: str,
         aws_profile: Optional[str],
         aws_region: str,
         base_url: Optional[str],
@@ -424,7 +423,7 @@ class BedrockConverseProvider(
         name: str = "AWS/Bedrock",
         kwargs: Optional[ConverseClientArgs] = None,
     ):
-        super().__init__(name=name, model=model)
+        super().__init__(name=name)
         self._aws_profile = aws_profile
         self._aws_region = aws_region
         self._max_tokens = max_tokens

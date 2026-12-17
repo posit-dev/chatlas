@@ -200,11 +200,14 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             The [](`~chatlas.Model`) to use.
         """
         if model is None:
-            model = Model(name=provider.model)
+            model = provider._chat_model
+        if model is None:
+            raise ValueError("`model` is required.")
         if kwargs_chat:
             model.extra_args.update(kwargs_chat)
         self._model = model
         self.provider = provider
+        provider._chat_model = model
         self._turns: list[Turn] = []
         self.system_prompt = system_prompt
         self._conversation_id: Optional[str] = None
@@ -553,6 +556,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         new_provider = old_provider.set_model(value)
         if new_provider is not old_provider:
             old_provider.close()
+            new_provider._chat_model = self._model
         self.provider = new_provider
 
     def get_model_object(self) -> Model:

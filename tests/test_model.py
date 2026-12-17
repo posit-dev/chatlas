@@ -1,4 +1,7 @@
-from chatlas import Model
+import warnings
+
+import pytest
+from chatlas import Chat, ChatAnthropic, ChatOpenAI, Model, Provider
 
 
 def test_model_defaults():
@@ -13,3 +16,78 @@ def test_model_defaults_not_shared():
     b = Model(name="b")
     assert a.params is not b.params
     assert a.extra_args is not b.extra_args
+
+
+class OldStyleProvider(Provider):
+    """A custom provider written against the pre-`Model` API."""
+
+    def __init__(self, model: str | None = "m"):
+        super().__init__(name="old", model=model)
+
+    def list_models(self):
+        return []
+
+    def chat_perform(self, *, model, stream, turns, tools, data_model, kwargs): ...
+
+    async def chat_perform_async(
+        self, *, model, stream, turns, tools, data_model, kwargs
+    ): ...
+
+    def stream_content(self, chunk, completion, turns=()):
+        return []
+
+    def stream_merge_chunks(self, completion, chunk):
+        return completion
+
+    def stream_turn(self, completion, has_data_model, turns=()): ...
+
+    def value_turn(self, completion, has_data_model, turns=()): ...
+
+    def value_tokens(self, completion):
+        return None
+
+    def token_count(self, turns, *, model, tools, data_model):
+        return 0
+
+    async def token_count_async(self, turns, *, model, tools, data_model):
+        return 0
+
+    def translate_model_params(self, params):
+        return {}
+
+    def supported_model_params(self):
+        return set()
+
+
+def test_provider_model_getter_deprecated():
+    chat = ChatOpenAI(model="gpt-x")
+    with pytest.warns(DeprecationWarning, match="Provider.model"):
+        assert chat.provider.model == "gpt-x"
+
+
+def test_old_style_provider_still_works():
+    with pytest.warns(DeprecationWarning, match=r"Provider\(model=\)") as record:
+        provider = OldStyleProvider()
+    assert len(record) == 1
+    chat = Chat(provider)
+    assert chat.model == "m"
+
+
+def test_provider_model_setter_reaches_chat():
+    chat = ChatOpenAI(model="gpt-x")
+    with pytest.warns(DeprecationWarning, match="Provider.model"):
+        chat.provider.model = "gpt-y"
+    assert chat.model == "gpt-y"
+
+
+def test_chat_requires_model():
+    provider = OldStyleProvider(model=None)
+    with pytest.raises(ValueError, match="`model` is required"):
+        Chat(provider)
+
+
+def test_builtin_constructors_dont_warn():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        assert ChatOpenAI(model="gpt-x").get_model_object().name == "gpt-x"
+        assert ChatAnthropic(model="claude-x").get_model_object().name == "claude-x"

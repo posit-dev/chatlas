@@ -271,7 +271,7 @@ def test_anthropic_web_search_citations():
 
 def test_anthropic_web_fetch_citation_uses_document_index_for_source():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
     completion = Message(
         id="msg",
@@ -313,7 +313,7 @@ def test_anthropic_stream_usage_takes_cumulative_message_delta_counts():
     # With server tools, message_delta carries the cumulative input and cache
     # counts, which differ from message_start (values from the
     # test_anthropic_web_search_streaming recording).
-    provider = AnthropicProvider(model="claude-haiku-4-5", api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
     start_usage = Usage(
         input_tokens=2247,
         cache_creation_input_tokens=0,
@@ -363,7 +363,7 @@ def test_anthropic_stream_usage_takes_cumulative_message_delta_counts():
 
 
 def test_anthropic_stream_usage_keeps_message_start_counts_omitted_by_delta():
-    provider = AnthropicProvider(model="claude-haiku-4-5", api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
     start = RawMessageStartEvent(
         type="message_start",
         message=Message(
@@ -398,7 +398,7 @@ def test_anthropic_stream_usage_keeps_message_start_counts_omitted_by_delta():
 
 def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
     completion = Message(
         id="msg",
@@ -441,7 +441,7 @@ def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():
 
 def test_anthropic_citation_with_url_keeps_its_own_source():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
     completion = Message(
         id="msg",
@@ -478,7 +478,7 @@ def test_anthropic_citation_with_url_keeps_its_own_source():
 
 def test_anthropic_web_fetch_citation_with_invalid_document_index_has_no_source():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
     completion = Message(
         id="msg",
@@ -515,7 +515,7 @@ def test_anthropic_web_fetch_citation_with_invalid_document_index_has_no_source(
 
 def test_anthropic_web_fetch_citation_resolves_across_turns():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
 
     turn_1_fetch = web_fetch_result("https://a.example", "First document")
@@ -575,7 +575,7 @@ def test_anthropic_web_fetch_citation_resolves_across_turns():
 
 def test_anthropic_web_fetch_citation_accounts_for_attached_document():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
 
     prior_turns = [
@@ -635,7 +635,7 @@ def test_anthropic_web_fetch_citation_accounts_for_attached_document():
 
 def test_anthropic_web_fetch_citation_uses_pdf_url_when_present():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
 
     prior_turns = [
@@ -684,7 +684,7 @@ def test_anthropic_web_fetch_citation_uses_pdf_url_when_present():
 
 def test_anthropic_web_fetch_citation_accounts_for_tool_result_documents():
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
 
     request = ContentToolRequest(id="call-1", name="lookup", arguments={})
@@ -831,7 +831,7 @@ def test_anthropic_concurrent_streams_dont_share_state():
     the provider.
     """
     provider = AnthropicProvider(
-        model="claude-sonnet-4-5", api_key="dummy", kwargs=None
+        api_key="dummy", kwargs=None
     )
 
     def events(text: str, url: str):
@@ -999,7 +999,7 @@ def test_anthropic_uploaded_cross_provider_raises():
 
 
 def test_anthropic_uploaded_triggers_beta_header():
-    provider = AnthropicProvider(model="claude-sonnet-4-6")
+    provider = AnthropicProvider()
     turn = UserTurn(
         [
             ContentUploaded(
@@ -1018,7 +1018,7 @@ def test_anthropic_uploaded_triggers_beta_header():
 
 
 def test_anthropic_no_uploaded_omits_beta_header():
-    provider = AnthropicProvider(model="claude-sonnet-4-6")
+    provider = AnthropicProvider()
     turn = UserTurn(["hello"])
     args = provider._chat_perform_args(
         stream=False,
@@ -1031,7 +1031,7 @@ def test_anthropic_no_uploaded_omits_beta_header():
 
 
 def test_anthropic_token_count_args_keeps_beta_header():
-    provider = AnthropicProvider(model="claude-sonnet-4-6")
+    provider = AnthropicProvider()
     turn = UserTurn(
         [
             ContentUploaded(
@@ -1253,7 +1253,7 @@ def test_anthropic_adaptive_effort_merges_with_structured_output():
         name: str
 
     provider = AnthropicProvider(
-        model="claude-sonnet-4-6", structured_output_mode="native"
+        structured_output_mode="native"
     )
     args = provider._chat_perform_args(
         stream=False,
@@ -1373,7 +1373,7 @@ def test_serving_model_prefers_last_fallback_blocks_to_model():
 
 
 def test_anthropic_value_cost_prices_fallback_at_serving_models_rate():
-    provider = AnthropicProvider(model="claude-fable-5")
+    provider = AnthropicProvider()
 
     completion = fallback_message()
     tokens = provider.value_tokens(completion)
@@ -1386,7 +1386,7 @@ def test_anthropic_value_cost_prices_fallback_at_serving_models_rate():
 def test_anthropic_message_params_convert_unsigned_thinking_blocks():
     from chatlas._content import ContentText, ContentThinking
 
-    provider = AnthropicProvider(model="claude-sonnet-4-5", api_key="dummy")
+    provider = AnthropicProvider(api_key="dummy")
 
     turns = [
         UserTurn("hi"),

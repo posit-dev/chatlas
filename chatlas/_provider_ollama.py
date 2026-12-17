@@ -134,22 +134,21 @@ def ChatOllama(
     return Chat(
         provider=OllamaProvider(
             api_key="ollama",  # ignored
-            model=model,
             base_url=base_url,
             seed=seed,
             name="Ollama",
             kwargs=kwargs,
         ),
+        model=Model(name=model or ""),
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
 
 
 class OllamaProvider(OpenAICompletionsProvider):
-    def __init__(self, *, api_key, model, base_url, seed, name, kwargs):
+    def __init__(self, *, api_key, base_url, seed, name, kwargs):
         super().__init__(
             api_key=api_key,
-            model=model,
             base_url=f"{base_url}/v1",
             seed=seed,
             name=name,

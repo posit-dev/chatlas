@@ -226,10 +226,10 @@ def ChatOpenAI(
     return Chat(
         provider=OpenAIProvider(
             api_key=api_key,
-            model=model,
             base_url=base_url,
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )

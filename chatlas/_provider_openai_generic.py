@@ -157,12 +157,11 @@ class OpenAIAbstractProvider(
         self,
         *,
         api_key: Optional[str] = None,
-        model: str,
         base_url: str = "https://api.openai.com/v1",
         name: str = "OpenAI",
         kwargs: Optional["ChatClientArgs"] = None,
     ):
-        super().__init__(name=name, model=model)
+        super().__init__(name=name)
 
         kwargs_full: "ChatClientArgs" = {
             "api_key": api_key,

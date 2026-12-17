@@ -159,7 +159,7 @@ def test_token_count_method():
 
 def test_get_token_prices():
     chat = ChatOpenAI(model="gpt-5.4")
-    pricing = get_price_info(chat.provider.name, chat.provider.model)
+    pricing = get_price_info(chat.provider.name, chat.model)
     assert pricing is not None
     assert pricing["provider"] == "OpenAI"
     assert pricing["model"] == "gpt-5.4"
@@ -174,12 +174,12 @@ def test_get_token_prices():
 
 def test_get_token_cost():
     chat = ChatOpenAI(model="gpt-5.4")
-    price = get_token_cost(chat.provider.name, chat.provider.model, (10, 50, 0))
+    price = get_token_cost(chat.provider.name, chat.model, (10, 50, 0))
     assert isinstance(price, float)
     assert price > 0
 
     chat = ChatOpenAI(model="ABCD")
-    price = get_token_cost(chat.provider.name, chat.provider.model, (10, 50, 0))
+    price = get_token_cost(chat.provider.name, chat.model, (10, 50, 0))
     assert price is None
 
 
@@ -202,7 +202,7 @@ def test_usage_is_none():
 def test_can_retrieve_and_log_tokens():
     tokens_reset()
 
-    provider = OpenAIProvider(api_key="fake_key", model="gpt-4.1")
+    provider = OpenAIProvider(api_key="fake_key")
     tokens_log(provider, "gpt-4.1", (10, 50, 0))
     tokens_log(provider, "gpt-4.1", (0, 10, 0))
     usage = token_usage()
@@ -319,7 +319,7 @@ def test_tokens_log_with_variant():
     """Test that tokens_log accepts variant parameter."""
     tokens_reset()
 
-    provider = OpenAIProvider(api_key="fake_key", model="gpt-4o")
+    provider = OpenAIProvider(api_key="fake_key")
 
     # Log tokens with variant
     tokens_log(provider, "gpt-4o", (100, 50, 0), variant="batches")
@@ -337,7 +337,7 @@ def test_tokens_log_with_variant():
 
 def test_provider_value_cost():
     """Test Provider.value_cost() method."""
-    provider = OpenAIProvider(api_key="fake_key", model="gpt-4o")
+    provider = OpenAIProvider(api_key="fake_key")
 
     # Test with pre-computed tokens (completion=None is valid when tokens provided)
     tokens = (1000, 500, 0)
@@ -349,7 +349,7 @@ def test_provider_value_cost():
     assert cost == expected
 
     # Test with unknown model returns None
-    provider_unknown = OpenAIProvider(api_key="fake_key", model="unknown-model")
+    provider_unknown = OpenAIProvider(api_key="fake_key")
     cost_unknown = provider_unknown.value_cost(
         completion=None, tokens=tokens, model=Model(name="unknown-model")
     )

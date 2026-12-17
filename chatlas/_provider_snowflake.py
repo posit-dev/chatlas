@@ -158,7 +158,6 @@ def ChatSnowflake(
 
     return Chat(
         provider=SnowflakeProvider(
-            model=model,
             connection_name=connection_name,
             account=account,
             user=user,
@@ -168,6 +167,7 @@ def ChatSnowflake(
             session=session,
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
     )
 
@@ -178,7 +178,6 @@ class SnowflakeProvider(
     def __init__(
         self,
         *,
-        model: str,
         connection_name: Optional[str],
         account: Optional[str],
         user: Optional[str],
@@ -198,7 +197,7 @@ class SnowflakeProvider(
                 "`snowflake-snowpark-python` packages. "
                 "Please install them via `pip install 'chatlas[snowflake]'`."
             )
-        super().__init__(name=name, model=model)
+        super().__init__(name=name)
 
         # Snowflake uses the User Agent header to identify "partner applications",
         # and this application parameter seems to be the best way to set it.
