@@ -10,7 +10,7 @@ def test_base_url_defaults_to_none():
 
     # Not a usable provider; just needs to be constructible
     MinimalProvider.__abstractmethods__ = frozenset()
-    provider = MinimalProvider(name="Test", model="test-model")
+    provider = MinimalProvider(name="Test")
     assert provider.base_url is None
 
     provider.base_url = "https://example.com"
