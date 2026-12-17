@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Optional
 
 from ._chat import Chat
 from ._logging import log_model_default
+from ._model import Model
 from ._provider_openai_completions import OpenAICompletionsProvider
 
 if TYPE_CHECKING:
@@ -135,10 +136,10 @@ def ChatHuggingFace(
     return Chat(
         provider=HuggingFaceProvider(
             api_key=api_key,
-            model=model,
             strict=strict,
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
     )
 
@@ -148,14 +149,12 @@ class HuggingFaceProvider(OpenAICompletionsProvider):
         self,
         *,
         api_key: Optional[str] = None,
-        model: str,
         strict: bool = False,
         kwargs: Optional["ChatClientArgs"] = None,
     ):
         # https://huggingface.co/docs/inference-providers/en/index?python-clients=requests#http--curl
         super().__init__(
             name="HuggingFace",
-            model=model,
             api_key=api_key,
             base_url="https://router.huggingface.co/v1",
             strict=strict,

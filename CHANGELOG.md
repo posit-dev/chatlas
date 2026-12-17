@@ -12,7 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### New features
 
+* New `chat.get_model_object()` returns the chat's model name and settings (from `set_model_params()` and `kwargs_chat`) together, as a `chatlas.types.Model`. (#502)
 * Files uploaded with `chat.files` can now be reused later from their id alone: pass the result of `chat.files.get()` (or an item from `chat.files.list()`) straight to `.chat()`, e.g. `chat.chat("Summarize this.", chat.files.get("file_011CRabc..."))`. More generally, any object with a `to_content()` method is now accepted as chat input, so other packages can make their own objects usable in a chat. (#417)
+* `.chat_structured()` can now call registered tools before returning the data (previously, a tool call made extraction fail). If your provider doesn't support tools with structured output, pass `include_tools=False`.
 * MCP tool results now keep more of what the server sends: `structuredContent` is passed to the model instead of being dropped, and the result's `_meta` is available in `ContentToolResult.extra`, so servers can send client-only hints (e.g. shinychat display options) that the model never sees.
 
 ### Improvements
@@ -28,13 +30,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changes
 
 * `ChatAnthropic()`, `ChatBedrockAnthropic()`, `ChatBedrock(api="messages")`, and `ChatPosit()`'s Claude models no longer cut off long responses by default: `max_tokens` now defaults to 32,000 (previously 4,096). Pass `max_tokens=` to the constructor, or `chat.set_model_params(max_tokens=...)` mid-conversation, to set a lower cap yourself. (#516)
+* `chat.provider.model` is deprecated; use `chat.model` instead. The model now belongs to the chat rather than its provider. If you've written your own `Provider` subclass, pass `model=chatlas.types.Model("...")` to `Chat()` instead of to your provider, and accept the `model` argument its methods now receive (e.g. `chat_perform()`). (#502)
 * `ChatOpenAI()` and `ChatOpenAICompletions()` now respect the `OPENAI_BASE_URL` environment variable, as the official OpenAI SDK does, so you can route requests through a proxy or gateway without passing `base_url` every time. If you already set `OPENAI_BASE_URL` for other tools, chatlas will now send requests (and your `OPENAI_API_KEY`) there too. (#505)
 * Structured-output requests to most OpenAI-compatible providers no longer include OpenAI's `strict` flag, which some backends reject. Requests to OpenAI, `ChatGroq()`, `ChatAzureOpenAICompletions()`, and `ChatPosit()` with `openai/` models are unchanged. If structured output becomes less reliable with your provider, pass `strict=True` to `ChatOpenAICompletions()`, `ChatOpenRouter()`, `ChatPortkey()`, or `ChatHuggingFace()`.
-* New default models: `gemini-3.7-flash` for `ChatGoogle()` and `ChatVertex()`, `databricks-claude-sonnet-5` for `ChatDatabricks()`, and `claude-sonnet-5` for `ChatSnowflake()`. (#500)
+* New default models: `claude-sonnet-5-5` for `ChatAnthropic()`, `ChatBedrockAnthropic()`, `ChatBedrock()`, `ChatPosit()`, and `ChatSnowflake()`; `gpt-6.1-terra` for `ChatOpenAI()`, `ChatOpenAICompletions()`, and `ChatOpenRouter()` (model-detection for reasoning models now also recognizes `gpt-6*`); `gemini-3.8-flash` for `ChatGoogle()` and `ChatVertex()`; `databricks-claude-sonnet-5` for `ChatDatabricks()`; and `deepseek-flash` for `ChatDeepSeek()`. (#500, #513)
 * `pip install "chatlas[eval]"` now requires Python 3.11 or later. (#493)
 
 ### Bug fixes
 
+* Changing the model of a copied chat (e.g. `copy.deepcopy(chat)`) no longer changes the original chat's model too. (#502)
 * `ChatBedrockAnthropic()` and `ChatBedrock(api="messages")` now work with anthropic SDK 2.0, which had caused `400 Invalid API version` errors for Claude models older than 4.7. (#493)
 * `ChatBedrockAnthropic()` structured output (`data_model=`) no longer fails with a 400 on Claude Opus 5.5 and Sonnet 5.5.
 * A tool that returns `Content` objects (as MCP adapters do) no longer makes the next request fail with a 400. (#494)

@@ -46,6 +46,7 @@ from ._content import (
 from ._content_file import ensure_bytes, materialize_url_content
 from ._files import FileMetadata, maybe_write, open_binary
 from ._logging import log_model_default
+from ._model import Model
 from ._provider import (
     BatchStatus,
     ModelInfo,
@@ -115,7 +116,7 @@ else:
     RawMessageStreamEvent = object
 
 
-def supports_structured_outputs(model: str) -> bool:
+def supports_structured_outputs(model_name: str) -> bool:
     """
     Check if the model supports the structured outputs API.
 
@@ -124,7 +125,7 @@ def supports_structured_outputs(model: str) -> bool:
     The pattern isn't anchored to the start, so Bedrock IDs (`anthropic.claude-...`,
     or with a cross-region prefix such as `us.anthropic.claude-...`) match too.
     """
-    return bool(re.search(r"claude-[a-z]+-(4-[5-9]|[5-9]|[1-9]\d)(-|$)", model))
+    return bool(re.search(r"claude-[a-z]+-(4-[5-9]|[5-9]|[1-9]\d)(-|$)", model_name))
 
 
 StructuredOutputMode = Literal["auto", "native", "tool"]
@@ -323,19 +324,19 @@ def ChatAnthropic(
     """
 
     if model is None:
-        model = log_model_default("claude-sonnet-5")
+        model = log_model_default("claude-sonnet-5-5")
 
     kwargs_chat = reasoning_kwargs(reasoning)
 
     return Chat(
         provider=AnthropicProvider(
             api_key=api_key,
-            model=model,
             max_tokens=max_tokens,
             cache=cache,
             structured_output_mode=structured_output_mode,
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
@@ -415,14 +416,13 @@ class AnthropicProvider(
         self,
         *,
         max_tokens: int = 32000,
-        model: str,
         api_key: Optional[str] = None,
         name: str = "Anthropic",
         cache: Literal["5m", "1h", "none"] = "5m",
         structured_output_mode: StructuredOutputMode = "auto",
         kwargs: Optional["ChatClientArgs"] = None,
     ):
-        super().__init__(name=name, model=model)
+        super().__init__(name=name)
         try:
             from anthropic import Anthropic, AsyncAnthropic
         except ImportError:
@@ -480,6 +480,7 @@ class AnthropicProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -491,6 +492,7 @@ class AnthropicProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -501,13 +503,16 @@ class AnthropicProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         add_nonstreaming_timeout(kwargs, self._client.timeout)
         return self._client.messages.create(**kwargs)  # type: ignore
 
@@ -515,6 +520,7 @@ class AnthropicProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -526,6 +532,7 @@ class AnthropicProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -536,13 +543,16 @@ class AnthropicProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         add_nonstreaming_timeout(kwargs, self._async_client.timeout)
         return await self._async_client.messages.create(**kwargs)  # type: ignore
 
@@ -553,12 +563,14 @@ class AnthropicProvider(
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
+        *,
+        model: Model,
     ) -> "SubmitInputArgs":
         tool_schemas = [self._anthropic_tool_schema(tool) for tool in tools.values()]
 
         mode = self._structured_output_mode
         use_native = mode == "native" or (
-            mode == "auto" and supports_structured_outputs(self.model)
+            mode == "auto" and supports_structured_outputs(model.name)
         )
 
         if data_model is not None and use_native:
@@ -590,7 +602,7 @@ class AnthropicProvider(
         kwargs_full: "SubmitInputArgs" = {
             "stream": stream,
             "messages": self._as_message_params(turns),
-            "model": self.model,
+            "model": model.name,
             "max_tokens": self._max_tokens,
             "tools": tool_schemas,
             **(kwargs or {}),
@@ -783,6 +795,8 @@ class AnthropicProvider(
         self,
         completion,
         tokens: tuple[int, int, int] | None = None,
+        *,
+        model: Model,
     ) -> float | None:
         """
         Compute the cost for a completion, pricing a refusal fallback at the
@@ -795,17 +809,20 @@ class AnthropicProvider(
         if tokens is None:
             return None
 
-        model = serving_model(completion) if completion is not None else self.model
-        return get_token_cost(self.name, model, tokens)
+        name = serving_model(completion) if completion is not None else model.name
+        return get_token_cost(self.name, name, tokens)
 
     def token_count(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        kwargs = self._token_count_args(turns, tools=tools, data_model=data_model)
+        kwargs = self._token_count_args(
+            turns, model=model, tools=tools, data_model=data_model
+        )
         res = self._client.messages.count_tokens(**kwargs)
         return res.input_tokens
 
@@ -813,10 +830,13 @@ class AnthropicProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        kwargs = self._token_count_args(turns, tools=tools, data_model=data_model)
+        kwargs = self._token_count_args(
+            turns, model=model, tools=tools, data_model=data_model
+        )
         res = await self._async_client.messages.count_tokens(**kwargs)
         return res.input_tokens
 
@@ -824,6 +844,7 @@ class AnthropicProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> dict[str, Any]:
@@ -832,6 +853,7 @@ class AnthropicProvider(
             turns=turns,
             tools=tools,
             data_model=data_model,
+            model=model,
         )
 
         args_to_keep = [
@@ -1175,7 +1197,12 @@ class AnthropicProvider(
             c.type == "tool_use" and c.name == "_structured_tool_call"
             for c in completion.content
         )
-        uses_new_output_format = has_data_model and not uses_old_tool_approach
+        # Text sent alongside a tool call is a preamble ("Let me check..."),
+        # not the structured data, which arrives after the tool loop.
+        has_tool_call = any(c.type == "tool_use" for c in completion.content)
+        uses_new_output_format = (
+            has_data_model and not uses_old_tool_approach and not has_tool_call
+        )
 
         for content in completion.content:
             if content.type == "text":
@@ -1238,6 +1265,8 @@ class AnthropicProvider(
         self,
         conversations: list[list[Turn]],
         data_model: Optional[type[BaseModel]] = None,
+        *,
+        model: Model,
     ):
         from anthropic import NotGiven
 
@@ -1250,11 +1279,12 @@ class AnthropicProvider(
                 turns=turns,
                 tools={},
                 data_model=data_model,
+                model=model,
             )
 
             params: "MessageCreateParamsNonStreaming" = {
                 "messages": kwargs.get("messages", {}),
-                "model": self.model,
+                "model": model.name,
                 "max_tokens": kwargs.get("max_tokens", self._max_tokens),
             }
 
@@ -1568,13 +1598,12 @@ def ChatBedrockAnthropic(
     """
 
     if model is None:
-        model = log_model_default("us.anthropic.claude-sonnet-5")
+        model = log_model_default("us.anthropic.claude-sonnet-5-5")
 
     kwargs_chat = reasoning_kwargs(reasoning)
 
     return Chat(
         provider=AnthropicBedrockProvider(
-            model=model,
             max_tokens=max_tokens,
             cache=cache,
             structured_output_mode=structured_output_mode,
@@ -1586,6 +1615,7 @@ def ChatBedrockAnthropic(
             base_url=base_url,
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
@@ -1612,7 +1642,6 @@ class AnthropicBedrockProvider(AnthropicProvider):
     def __init__(
         self,
         *,
-        model: str,
         aws_secret_key: str | None,
         aws_access_key: str | None,
         aws_region: str | None,
@@ -1627,7 +1656,6 @@ class AnthropicBedrockProvider(AnthropicProvider):
     ):
         super().__init__(
             name=name,
-            model=model,
             max_tokens=max_tokens,
             cache=cache,
             structured_output_mode=structured_output_mode,
@@ -1661,9 +1689,13 @@ class AnthropicBedrockProvider(AnthropicProvider):
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
+        *,
+        model: Model,
     ) -> "SubmitInputArgs":
         return bedrock_anthropic_version(
-            super()._chat_perform_args(stream, turns, tools, data_model, kwargs)
+            super()._chat_perform_args(
+                stream, turns, tools, data_model, kwargs, model=model
+            )
         )
 
     def list_models(self):
