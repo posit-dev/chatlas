@@ -745,15 +745,17 @@ def cache_write_tokens_by_lifetime(
     if write is None:
         # Bedrock documents only an aggregate write count and a 30-minute TTL.
         # https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html
-        if provider == "AWS/Bedrock" and model.startswith(
-            ("openai.gpt-5.6-", "openai.gpt-6")
-        ):
+        if provider == "AWS/Bedrock" and bedrock_gpt_bills_cache_writes(model):
             return (getattr(details, "cache_write_tokens", 0) or 0, 0)
         return (0, 0)
     if isinstance(write, dict):
         write = cast(CacheWriteTokensDetailsDict, write)
         return (write.get("ttl_30m_tokens") or 0, write.get("ttl_12h_tokens") or 0)
     return (write.ttl_30m_tokens, write.ttl_12h_tokens)
+
+
+def bedrock_gpt_bills_cache_writes(model: str) -> bool:
+    return model.startswith(("openai.gpt-5.6-", "openai.gpt-6"))
 
 
 class CacheWriteTokensDetailsDict(TypedDict, total=False):
