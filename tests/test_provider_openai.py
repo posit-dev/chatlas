@@ -15,6 +15,7 @@ from chatlas._content import (
     WebSource,
 )
 from chatlas._model import Model
+from chatlas._provider_bedrock import BedrockResponsesProvider
 from chatlas._provider_openai import OpenAIProvider, as_input_param
 from chatlas._provider_openai import (
     normalize_finish_reason as openai_normalize_finish_reason,
@@ -825,10 +826,12 @@ def test_openai_cache_writes_count_as_input_tokens():
 
 
 @pytest.mark.parametrize(
-    "ttl_30m, ttl_12h",
-    [(7000, 0), (0, 7000), (3000, 4000)],
+    "ttl_30m, ttl_12h, billed_input",
+    [(7001, 0, 9750.25), (0, 7001, 18501.5), (3000, 4000, 14750)],
 )
-def test_openai_cache_writes_cost_extra(ttl_30m: int, ttl_12h: int):
+def test_openai_cache_writes_cost_extra(
+    ttl_30m: int, ttl_12h: int, billed_input: float
+):
     provider = OpenAIProvider(api_key="dummy")
     completion = usage_completion(
         cache_write_tokens=ttl_30m + ttl_12h,
@@ -838,9 +841,7 @@ def test_openai_cache_writes_cost_extra(ttl_30m: int, ttl_12h: int):
         },
     )
 
-    # Writes cost 125% of the input rate for the 30-minute lifetime, 250% for 12 hours.
-    premium = int(0.25 * ttl_30m + 1.5 * ttl_12h)
-    expected = get_token_cost("OpenAI", "gpt-5.6", (8000 + premium, 100, 4000))
+    expected = get_token_cost("OpenAI", "gpt-5.6", (billed_input, 100, 4000))
     assert expected is not None
     assert provider.value_cost(
         completion, model=Model(name="gpt-5.6")
@@ -856,6 +857,33 @@ def test_openai_cache_writes_without_lifetimes_cost_nothing_extra():
     assert provider.value_cost(
         completion, model=Model(name="gpt-5.6")
     ) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "model, billed_input",
+    [
+        ("openai.gpt-5.6-sol", 9750),
+        ("openai.gpt-6.1-sol", 9750),
+        ("openai.gpt-5.5", 8000),
+    ],
+)
+def test_bedrock_responses_cache_writes_without_lifetimes(
+    model: str, billed_input: int
+):
+    provider = BedrockResponsesProvider(
+        aws_profile=None,
+        aws_region="us-east-1",
+        base_url=None,
+        kwargs={"api_key": "dummy"},
+    )
+    completion = usage_completion(cache_write_tokens=7000)
+    completion.model = model
+
+    expected = get_token_cost(provider.name, model, (billed_input, 100, 4000))
+    assert expected is not None
+    assert provider.value_cost(completion, model=Model(name=model)) == pytest.approx(
+        expected
+    )
 
 
 def test_openai_cache_write_cost_with_untyped_lifetimes():

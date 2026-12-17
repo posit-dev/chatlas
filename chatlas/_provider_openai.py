@@ -503,26 +503,27 @@ class OpenAIProvider(
         if tokens is None:
             return None
 
-        service_tier = ""
-        if completion is not None:
-            service_tier = completion.service_tier or ""
+        service_tier = (completion.service_tier or "") if completion is not None else ""
+        premium = 0.0
         if completion is not None and completion.usage is not None:
             # GPT-5.6 and later bill cache writes at 125% of the input rate for
             # the 30-minute lifetime and 250% for the 12-hour one, but `tokens`
-            # counts them at 100%. Only models that bill writes report the
-            # per-lifetime breakdown, so other responses add nothing.
+            # counts them at 100%.
             # https://developers.openai.com/api/docs/guides/prompt-caching
             ttl_30m, ttl_12h = cache_write_tokens_by_lifetime(
-                completion.usage.input_tokens_details
+                completion.usage.input_tokens_details,
+                provider=self.name,
+                model=model.name,
             )
-            input_tokens, output_tokens, cached_tokens = tokens
-            tokens = (
-                input_tokens + int(0.25 * ttl_30m + 1.5 * ttl_12h),
-                output_tokens,
-                cached_tokens,
-            )
+            premium = 0.25 * ttl_30m + 1.5 * ttl_12h
 
-        return get_token_cost(self.name, model.name, tokens, service_tier)
+        input_tokens, output_tokens, cached_tokens = tokens
+        return get_token_cost(
+            self.name,
+            model.name,
+            (input_tokens + premium, output_tokens, cached_tokens),
+            service_tier,
+        )
 
     def batch_result_turn(self, result, has_data_model: bool = False):
         response = BatchResult.model_validate(result).response
@@ -731,7 +732,9 @@ class OpenAIProvider(
         await self._async_client.files.delete(id)
 
 
-def cache_write_tokens_by_lifetime(details: InputTokensDetails) -> tuple[int, int]:
+def cache_write_tokens_by_lifetime(
+    details: InputTokensDetails, *, provider: str, model: str
+) -> tuple[int, int]:
     """Prompt-cache write tokens, split by lifetime: (30-minute, 12-hour).
 
     `openai` only typed `cache_write_tokens_details` in 3.45; older versions
@@ -740,6 +743,12 @@ def cache_write_tokens_by_lifetime(details: InputTokensDetails) -> tuple[int, in
     """
     write = getattr(details, "cache_write_tokens_details", None)
     if write is None:
+        # Bedrock documents only an aggregate write count and a 30-minute TTL.
+        # https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html
+        if provider == "AWS/Bedrock" and model.startswith(
+            ("openai.gpt-5.6-", "openai.gpt-6")
+        ):
+            return (getattr(details, "cache_write_tokens", 0) or 0, 0)
         return (0, 0)
     if isinstance(write, dict):
         write = cast(CacheWriteTokensDetailsDict, write)
