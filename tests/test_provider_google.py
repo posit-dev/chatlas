@@ -52,7 +52,13 @@ from .conftest import (
 )
 
 
+# Pinned rather than left to the provider default, so that bumping the default
+# model doesn't invalidate the cassettes (Google embeds the model in the URL).
+GOOGLE_TEST_MODEL = "gemini-3.5-flash"
+
+
 def chat_func(vertex: bool = False, **kwargs):
+    kwargs.setdefault("model", GOOGLE_TEST_MODEL)
     chat = ChatGoogle(**kwargs) if not vertex else ChatVertex(**kwargs)
     chat.set_model_params(temperature=0)
     return chat
