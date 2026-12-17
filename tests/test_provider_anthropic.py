@@ -403,12 +403,12 @@ def test_anthropic_stream_usage_keeps_message_start_counts_omitted_by_delta():
     assert provider.value_tokens(completion) == (3 + 37, 10, 17269)
 
 
-def cache_write_completion() -> Message:
+def cache_write_completion(model: str = "claude-haiku-4-5") -> Message:
     return Message(
         id="msg",
         type="message",
         role="assistant",
-        model="claude-haiku-4-5",
+        model=model,
         content=[TextBlock(type="text", text="hi")],
         stop_reason="end_turn",
         stop_sequence=None,
@@ -438,18 +438,31 @@ def test_anthropic_cache_writes_count_as_raw_tokens_but_cost_extra(
     assert provider.value_cost(completion, model=model) == pytest.approx(expected)
 
 
-def test_anthropic_session_usage_cost_includes_cache_write_premium():
+@pytest.mark.parametrize(
+    "provider_name, requested_model, response_model",
+    [
+        ("Anthropic", "claude-haiku-4-5", "claude-haiku-4-5"),
+        ("AWS/Bedrock", "us.anthropic.claude-sonnet-5", "claude-sonnet-5"),
+    ],
+)
+def test_anthropic_session_usage_cost_includes_cache_write_premium(
+    provider_name: str, requested_model: str, response_model: str
+):
     tokens_reset()
-    model = Model(name="claude-haiku-4-5")
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    model = Model(name=requested_model)
+    provider = AnthropicProvider(name=provider_name, api_key="dummy")
+    completion = cache_write_completion(response_model)
     turn = finalize_assistant_turn(
-        provider, model, AssistantTurn("hi", completion=cache_write_completion())
+        provider, model, AssistantTurn("hi", completion=completion)
     )
 
+    expected = get_token_cost(provider.name, model.name, (10 + 1250, 5, 200))
+    assert expected is not None
+    assert turn.cost == pytest.approx(expected)
     usage = token_usage()
     assert usage is not None
     assert usage[0]["input"] == 10 + 1000
-    assert usage[0]["cost"] == pytest.approx(turn.cost)
+    assert usage[0]["cost"] == pytest.approx(expected)
     tokens_reset()
 
 
