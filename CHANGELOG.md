@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * The MCP client now supports the latest MCP protocol revision (`2026-07-28`). (#456)
 * `ChatOllama()` can be created without a `model`, so `ChatOllama().list_models()` works. (#166)
 * Streamed responses now record the time to first token on the OpenTelemetry `chat` span (`gen_ai.response.time_to_first_chunk`).
-* OpenTelemetry chat spans now record more of what you need to debug a request: the server address, request parameters (temperature, max tokens, streaming, etc.), the finish reason, and cache-read/reasoning token counts; with content capture enabled, they also include the tool definitions sent. (#470)
+* OpenTelemetry chat spans now record more of what you need to debug a request: the server address, request parameters (temperature, max tokens, reasoning level, streaming, etc.), the finish reason, and cache-read/reasoning token counts; with content capture enabled, they also include the tool definitions sent. (#470)
 * Bedrock-backed providers now give a clear error for `content_image_url()`, which Bedrock can't fetch, instead of an opaque API error. Use `content_image_file()` instead. (#410)
 * When a model sends invalid JSON tool arguments to `ChatOpenAI()`, `ChatOpenAICompletions()`, or a provider built on them, the error message now shows those arguments.
 

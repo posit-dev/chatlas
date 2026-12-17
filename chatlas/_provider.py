@@ -390,6 +390,14 @@ class Provider(
         """
         return None
 
+    def value_reasoning_level(self, kwargs: SubmitInputArgsT) -> str | None:
+        """
+        The reasoning effort level that the request arguments `kwargs` send,
+        exactly as sent (e.g. "low", "high"), or None if they send no level
+        (a token budget isn't a level).
+        """
+        return None
+
     def structured_output_tool(
         self,
         data_model: type[BaseModel],

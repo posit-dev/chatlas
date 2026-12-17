@@ -124,6 +124,7 @@ When implementing a new LLM provider, follow this systematic approach:
 - `base_url`: pass the resolved endpoint to `Provider.__init__()` so spans get `server.address`/`server.port`.
 - `OTEL_PROVIDER_NAMES` in `chatlas/_otel.py`: add an entry if the [semconv registry](https://opentelemetry.io/docs/specs/semconv/registry/attributes/gen-ai/) defines a well-known `gen_ai.provider.name` for the provider.
 - `value_reasoning_tokens()`: if the API reports reasoning tokens separately from output tokens.
+- `value_reasoning_level()`: if the API takes a reasoning effort level; return the value exactly as the request sends it.
 - `structured_output_tool()`: if `data_model` is implemented through a private tool call rather than native structured output.
 
 **Model-dependent API flavors** (rare): if different models need different

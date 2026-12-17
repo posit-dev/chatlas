@@ -395,6 +395,10 @@ class OpenAICompletionsProvider(
             return None
         return getattr(details, "reasoning_tokens", None)
 
+    def value_reasoning_level(self, kwargs):
+        effort = kwargs.get("reasoning_effort")
+        return effort if isinstance(effort, str) else None
+
     @staticmethod
     def _usage_and_x_groq_usage(
         completion: Any,
