@@ -1305,3 +1305,28 @@ def test_google_reused_config_does_not_leak_tools_between_requests():
     assert not without_tools["config"].tools
     assert without_tools["config"].temperature == 0.5
     assert config.tools is None
+
+
+def test_google_config_with_uncopyable_tools_is_passed_through():
+    # Live MCP ClientSessions (which the SDK accepts in `config.tools`) can't
+    # be deep-copied.
+    from chatlas._provider_google import GoogleProvider
+    from chatlas._turn import user_turn
+    from google.genai.types import GenerateContentConfig
+
+    class Uncopyable:
+        def __call__(self) -> None: ...
+
+        def __deepcopy__(self, memo):
+            raise TypeError("cannot pickle '_asyncio.Task' object")
+
+    session = Uncopyable()
+    config = GenerateContentConfig(tools=[session])
+
+    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    args = provider._chat_perform_args(
+        turns=[user_turn("hi")], tools={}, kwargs={"config": config}
+    )
+
+    assert args["config"].tools == [session]
+    assert args["config"] is not config
