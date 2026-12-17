@@ -1600,9 +1600,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         """
         Extract structured data.
 
-        If the chat has registered tools, the model may call them (and they
-        are run) before it responds with the structured data.
-
         Parameters
         ----------
         args
@@ -1620,10 +1617,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         stream
             Whether to stream the response (i.e., have the response appear in chunks).
         tools
-            Whether to send the chat's registered tools (including built-in
-            tools such as web search) with this request. Set to `False` if the
-            provider rejects tools combined with structured output; the tools
-            stay registered on the chat.
+            Whether the model can call the chat's registered tools. Set to
+            `False` if the provider doesn't support tools with structured output.
         kwargs
             Additional keyword arguments to pass to the method used for requesting
             the response.
@@ -1711,9 +1706,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         """
         Extract structured data from the given input asynchronously.
 
-        If the chat has registered tools, the model may call them (and they
-        are run) before it responds with the structured data.
-
         Parameters
         ----------
         args
@@ -1732,10 +1724,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             Whether to stream the response (i.e., have the response appear in chunks).
             Defaults to `True` if `echo` is not "none".
         tools
-            Whether to send the chat's registered tools (including built-in
-            tools such as web search) with this request. Set to `False` if the
-            provider rejects tools combined with structured output; the tools
-            stay registered on the chat.
+            Whether the model can call the chat's registered tools. Set to
+            `False` if the provider doesn't support tools with structured output.
         kwargs
             Additional keyword arguments to pass to the method used for requesting
             the response.

@@ -384,10 +384,8 @@ async def parallel_chat_structured(
           * `"continue"`: keep going, performing every request.
           * `"stop"`: stop processing and throw an error.
     tools
-        Whether to send the chat's registered tools (including built-in tools
-        such as web search) with these requests. Set to `False` if the provider
-        rejects tools combined with structured output; the tools stay
-        registered on the chat.
+        Whether the model can call the chat's registered tools. Set to `False`
+        if the provider doesn't support tools with structured output.
     kwargs
         Additional keyword arguments to pass to the chat method.
 

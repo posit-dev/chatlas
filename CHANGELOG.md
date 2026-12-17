@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### New features
 
 * Files uploaded with `chat.files` can now be reused later from their id alone: pass the result of `chat.files.get()` (or an item from `chat.files.list()`) straight to `.chat()`, e.g. `chat.chat("Summarize this.", chat.files.get("file_011CRabc..."))`. More generally, any object with a `to_content()` method is now accepted as chat input, so other packages can make their own objects usable in a chat. (#417)
-* `.chat_structured()` can now use your registered tools: the model can call them to look things up before it returns the data. Before, a tool call made extraction fail. Tools are also now sent with structured requests to `ChatOpenAICompletions()` and the providers built on it (such as `ChatGroq()`, `ChatOllama()` and `ChatDeepSeek()`), which used to drop them silently. If a provider rejects tools combined with structured output, pass `tools=False` to `.chat_structured()`, `.chat_structured_async()` or `parallel_chat_structured()` to leave them out of that call.
+* `.chat_structured()` can now call registered tools before returning the data (previously, a tool call made extraction fail). If your provider doesn't support tools with structured output, pass `tools=False`.
 * MCP tool results now keep more of what the server sends: `structuredContent` is passed to the model instead of being dropped, and the result's `_meta` is available in `ContentToolResult.extra`, so servers can send client-only hints (e.g. shinychat display options) that the model never sees.
 
 ### Improvements
