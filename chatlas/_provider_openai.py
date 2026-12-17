@@ -48,6 +48,7 @@ from ._content import (
 from ._content_file import ensure_bytes
 from ._files import FileMetadata, maybe_write, open_binary
 from ._logging import log_model_default
+from ._model import Model
 from ._provider import StandardModelParamNames, StandardModelParams
 from ._provider_openai_completions import load_tool_request_args
 from ._provider_openai_generic import (
@@ -225,10 +226,10 @@ def ChatOpenAI(
     return Chat(
         provider=OpenAIProvider(
             api_key=api_key,
-            model=model,
             base_url=base_url,
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
@@ -267,25 +268,31 @@ class OpenAIProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         return self._client.responses.create(**kwargs)  # type: ignore
 
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         return await self._async_client.responses.create(**kwargs)  # type: ignore
 
     def _chat_perform_args(
@@ -295,11 +302,13 @@ class OpenAIProvider(
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
+        *,
+        model: Model,
     ) -> "SubmitInputArgs":
         kwargs_full: "SubmitInputArgs" = {
             "stream": stream,
             "input": self._turns_as_inputs(turns),
-            "model": self.model,
+            "model": model.name,
             "store": False,
             **(kwargs or {}),
         }
@@ -345,7 +354,7 @@ class OpenAIProvider(
 
         # Request reasoning content for reasoning models
         include = []
-        if "reasoning" in kwargs_full or is_reasoning_model(self.model):
+        if "reasoning" in kwargs_full or is_reasoning_model(model.name):
             include.append("reasoning.encrypted_content")
 
         if "log_probs" in kwargs_full:
@@ -368,10 +377,13 @@ class OpenAIProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        kwargs = self._token_count_args(turns, tools=tools, data_model=data_model)
+        kwargs = self._token_count_args(
+            turns, model=model, tools=tools, data_model=data_model
+        )
         res = self._client.responses.input_tokens.count(**kwargs)
         return res.input_tokens
 
@@ -379,10 +391,13 @@ class OpenAIProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        kwargs = self._token_count_args(turns, tools=tools, data_model=data_model)
+        kwargs = self._token_count_args(
+            turns, model=model, tools=tools, data_model=data_model
+        )
         res = await self._async_client.responses.input_tokens.count(**kwargs)
         return res.input_tokens
 
@@ -390,6 +405,7 @@ class OpenAIProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> dict[str, Any]:
@@ -398,6 +414,7 @@ class OpenAIProvider(
             turns=turns,
             tools=tools,
             data_model=data_model,
+            model=model,
         )
         # `input_tokens` accepts a subset of `responses.create` params; drop the
         # rest (e.g. stream/store/include) which the endpoint rejects.
@@ -471,6 +488,8 @@ class OpenAIProvider(
         self,
         completion,
         tokens: tuple[int, int, int] | None = None,
+        *,
+        model: Model,
     ) -> float | None:
         """
         Compute the cost for a completion, using service_tier if available.
@@ -486,7 +505,7 @@ class OpenAIProvider(
         if completion is not None:
             service_tier = completion.service_tier or ""
 
-        return get_token_cost(self.name, self.model, tokens, service_tier)
+        return get_token_cost(self.name, model.name, tokens, service_tier)
 
     def batch_result_turn(self, result, has_data_model: bool = False):
         response = BatchResult.model_validate(result).response
@@ -864,10 +883,12 @@ def check_base_url(base_url: str) -> None:
         )
 
 
-def is_reasoning_model(model: str) -> bool:
+def is_reasoning_model(model_name: str) -> bool:
     # https://platform.openai.com/docs/models/compare
     return (
-        model.startswith("o") or model.startswith("gpt-5") or model.startswith("gpt-6")
+        model_name.startswith("o")
+        or model_name.startswith("gpt-5")
+        or model_name.startswith("gpt-6")
     )
 
 

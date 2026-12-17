@@ -125,7 +125,7 @@ class BatchJob:
         turns = self.chat.get_turns(include_system_prompt=True)
         return {
             "provider": self.provider.name,
-            "model": self.provider.model,
+            "model": self.chat.get_model_object().name,
             "prompts": self._hash([str(p) for p in self.prompts]),
             "user_turns": self._hash([str(turn) for turn in turns]),
         }
@@ -158,7 +158,9 @@ class BatchJob:
             conversation = normalize_turns_for_provider(existing_turns + [turn])
             conversations.append(conversation)
 
-        self.batch = self.provider.batch_submit(conversations, self.data_model)
+        self.batch = self.provider.batch_submit(
+            conversations, self.data_model, model=self.chat.get_model_object()
+        )
         self.stage = "waiting"
         self._save_state()
         return True

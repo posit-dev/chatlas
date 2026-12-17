@@ -9,6 +9,7 @@ assertions deterministic and free of ANSI escapes.
 """
 
 import base64
+import copy
 import logging
 import re
 import sys
@@ -55,6 +56,7 @@ from chatlas._logging import _rich_handler
 from chatlas._provider import AnyTypeDict, Provider
 from chatlas._turn import AssistantTurn
 from chatlas._utils import MISSING, MISSING_TYPE, format_bytes
+from chatlas.types import Model
 from PIL import Image
 from rich.console import Console
 from rich.text import Text
@@ -196,7 +198,7 @@ async def test_progressive_results_stream_async_and_combined_for_model():
     provider = RecordingProvider(
         [[tool_request(name="progress_tool", arguments={"count": 2})], [text("Done.")]]
     )
-    chat = Chat(provider=provider)
+    chat = Chat(provider=provider, model=Model(name="echo-model"))
     chat.register_tool(progress_tool)
 
     stream = await chat.stream_async("go", echo="none", content="all")
@@ -1513,7 +1515,7 @@ class EchoProvider(Provider[EchoCompletion, FakeChunk, dict[str, Any], AnyTypeDi
         *,
         finish_reason: Optional[str] = None,
     ):
-        super().__init__(name="echo", model="echo-model")
+        super().__init__(name="echo")
         self._responses = list(responses)
         self._current: list[Content] = []
         self._finish_reason = finish_reason
@@ -1527,15 +1529,15 @@ class EchoProvider(Provider[EchoCompletion, FakeChunk, dict[str, Any], AnyTypeDi
 
     @overload
     def chat_perform(
-        self, *, stream: Literal[False], turns, tools, data_model, kwargs
+        self, *, model, stream: Literal[False], turns, tools, data_model, kwargs
     ): ...
 
     @overload
     def chat_perform(
-        self, *, stream: Literal[True], turns, tools, data_model, kwargs
+        self, *, model, stream: Literal[True], turns, tools, data_model, kwargs
     ): ...
 
-    def chat_perform(self, *, stream, turns, tools, data_model, kwargs):
+    def chat_perform(self, *, model, stream, turns, tools, data_model, kwargs):
         contents = self._next_response()
         if stream:
             return iter([FakeChunk(c) for c in contents])
@@ -1543,15 +1545,17 @@ class EchoProvider(Provider[EchoCompletion, FakeChunk, dict[str, Any], AnyTypeDi
 
     @overload
     async def chat_perform_async(
-        self, *, stream: Literal[False], turns, tools, data_model, kwargs
+        self, *, model, stream: Literal[False], turns, tools, data_model, kwargs
     ): ...
 
     @overload
     async def chat_perform_async(
-        self, *, stream: Literal[True], turns, tools, data_model, kwargs
+        self, *, model, stream: Literal[True], turns, tools, data_model, kwargs
     ): ...
 
-    async def chat_perform_async(self, *, stream, turns, tools, data_model, kwargs):
+    async def chat_perform_async(
+        self, *, model, stream, turns, tools, data_model, kwargs
+    ):
         contents = self._next_response()
 
         async def gen():
@@ -1607,7 +1611,7 @@ class EchoProvider(Provider[EchoCompletion, FakeChunk, dict[str, Any], AnyTypeDi
     def value_tokens(self, completion):
         return None
 
-    def value_cost(self, completion, tokens=None):
+    def value_cost(self, completion, tokens=None, *, model):
         return None
 
     def token_count(self, *args, **kwargs):
@@ -1629,11 +1633,31 @@ class RecordingProvider(EchoProvider):
     def __init__(self, *args: Any, **kwargs: Any):
         super().__init__(*args, **kwargs)
         self.requests: list[list[Any]] = []
+        self.models: list[str] = []
 
-    async def chat_perform_async(self, *, stream, turns, tools, data_model, kwargs):
+    def chat_perform(self, *, model, stream, turns, tools, data_model, kwargs):
+        self.models.append(model.name)
+        return super().chat_perform(
+            model=model,
+            stream=stream,
+            turns=turns,
+            tools=tools,
+            data_model=data_model,
+            kwargs=kwargs,
+        )
+
+    async def chat_perform_async(
+        self, *, model, stream, turns, tools, data_model, kwargs
+    ):
         self.requests.append(list(turns))
+        self.models.append(model.name)
         return await super().chat_perform_async(
-            stream=stream, turns=turns, tools=tools, data_model=data_model, kwargs=kwargs
+            model=model,
+            stream=stream,
+            turns=turns,
+            tools=tools,
+            data_model=data_model,
+            kwargs=kwargs,
         )
 
 
@@ -1654,11 +1678,14 @@ def make_chat(
     *,
     finish_reason: Optional[str] = None,
 ) -> Chat:
-    return Chat(provider=EchoProvider(responses, finish_reason=finish_reason))
+    return Chat(
+        provider=EchoProvider(responses, finish_reason=finish_reason),
+        model=Model(name="echo-model"),
+    )
 
 
 def make_raising_chat(responses: Sequence[Sequence[Content]]) -> Chat:
-    return Chat(provider=RaisingProvider(responses))
+    return Chat(provider=RaisingProvider(responses), model=Model(name="echo-model"))
 
 
 # ---------------------------------------------------------------------------
@@ -2258,3 +2285,14 @@ def test_image_label_includes_dimensions_only_when_known():
         image_label("image/png", data, (800, 600))
         == "🖼 image/png · 800×600 · 219 KB"
     )
+
+
+def test_fork_requests_use_own_model():
+    provider = RecordingProvider([[text("one")], [text("two")]])
+    chat = Chat(provider, model=Model(name="echo-model"))
+    chat.model = "a"
+    fork = copy.deepcopy(chat)
+    fork.model = "b"
+    chat.chat("hi", echo="none")
+    fork.chat("hi", echo="none")
+    assert provider.models == ["a", "b"]

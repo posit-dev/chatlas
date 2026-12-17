@@ -539,7 +539,8 @@ def test_check_finish_reason_warning_points_past_intervening_chatlas_frames():
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        finalize_assistant_turn(ChatAnthropic().provider, turn)
+        chat = ChatAnthropic()
+        finalize_assistant_turn(chat.provider, chat.get_model_object(), turn)
 
     assert caught[0].filename == __file__
 

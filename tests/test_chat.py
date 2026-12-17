@@ -1,3 +1,4 @@
+import copy
 import re
 import tempfile
 import warnings
@@ -108,12 +109,10 @@ async def test_simple_streaming_chat_async():
 def test_model_property_get_and_set():
     chat = ChatOpenAI(model="gpt-4o")
     assert chat.model == "gpt-4o"
-    assert chat.provider.model == "gpt-4o"
 
     # The model name is intentionally not validated.
     chat.model = "some-unvalidated-model"
     assert chat.model == "some-unvalidated-model"
-    assert chat.provider.model == "some-unvalidated-model"
 
 
 def test_basic_repr(snapshot):
@@ -967,7 +966,7 @@ def test_truncated_plain_chat_warns():
     turn = AssistantTurn("partial ans", finish_reason="max_tokens")
 
     with pytest.warns(UserWarning, match="max_tokens"):
-        finalize_assistant_turn(chat.provider, turn)
+        finalize_assistant_turn(chat.provider, chat.get_model_object(), turn)
 
 
 def test_complete_plain_chat_does_not_warn():
@@ -976,7 +975,7 @@ def test_complete_plain_chat_does_not_warn():
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        finalize_assistant_turn(chat.provider, turn)
+        finalize_assistant_turn(chat.provider, chat.get_model_object(), turn)
 
 
 def test_app_builds_ui_when_chat_already_has_turns(monkeypatch):
@@ -1100,3 +1099,32 @@ def test_app_explicit_history_true_overrides_the_auto_disable(monkeypatch):
         chat, monkeypatch, history=True
     )
     assert not any("the answer is 4080085" in msg for msg in sent_messages)
+
+
+def test_get_model_object():
+    chat = ChatOpenAI(model="gpt-x")
+    assert chat.get_model_object().name == "gpt-x"
+    chat.model = "gpt-y"
+    assert chat.get_model_object().name == "gpt-y"
+
+
+def test_set_model_params_lands_on_model():
+    chat = ChatOpenAI(model="gpt-x")
+    chat.set_model_params(temperature=0.5)
+    assert chat.get_model_object().params == {"temperature": 0.5}
+
+
+def test_kwargs_chat_backed_by_model():
+    chat = ChatOpenAI(model="gpt-x", service_tier="flex")
+    assert chat.get_model_object().extra_args == {"service_tier": "flex"}
+    chat.kwargs_chat = {"temperature": 0.2}
+    assert chat.get_model_object().extra_args == {"temperature": 0.2}
+
+
+def test_fork_has_independent_model():
+    chat = ChatOpenAI(model="gpt-x")
+    fork = copy.deepcopy(chat)
+    fork.model = "gpt-y"
+    assert chat.model == "gpt-x"
+    assert fork.model == "gpt-y"
+    assert chat.get_model_object() is not fork.get_model_object()
