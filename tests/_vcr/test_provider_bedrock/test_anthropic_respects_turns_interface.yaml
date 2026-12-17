@@ -1,6 +1,6 @@
 interactions:
 - request:
-    body: '{"max_tokens": 4096, "messages": [{"role": "user", "content": [{"text":
+    body: '{"max_tokens": 32000, "messages": [{"role": "user", "content": [{"text":
       "What is the name of Winnie the Pooh''s human friend?", "type": "text"}]}],
       "system": [{"type": "text", "text": "Return very minimal output, AND ONLY USE
       UPPERCASE."}], "tools": [], "anthropic_version": "bedrock-2023-05-31"}'
@@ -99,7 +99,7 @@ interactions:
       code: 200
       message: OK
 - request:
-    body: '{"max_tokens": 4096, "messages": [{"role": "user", "content": [{"text":
+    body: '{"max_tokens": 32000, "messages": [{"role": "user", "content": [{"text":
       "What is the name of Winnie the Pooh''s human friend?", "type": "text"}]}],
       "system": [{"type": "text", "text": "Return very minimal output, AND ONLY USE
       UPPERCASE."}], "tools": [], "anthropic_version": "bedrock-2023-05-31"}'
@@ -202,7 +202,7 @@ interactions:
       code: 200
       message: OK
 - request:
-    body: '{"max_tokens": 4096, "messages": [{"role": "user", "content": [{"text":
+    body: '{"max_tokens": 32000, "messages": [{"role": "user", "content": [{"text":
       "My name is Steve", "type": "text"}]}, {"role": "assistant", "content": [{"text":
       "Hello Steve, how can I help you today?", "type": "text"}]}, {"role": "user",
       "content": [{"text": "What is my name?", "type": "text"}]}], "tools": [], "anthropic_version":
