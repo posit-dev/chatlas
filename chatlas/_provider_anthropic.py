@@ -772,8 +772,15 @@ class AnthropicProvider(
         # Cache writes are billed at 125% of the input rate (5m TTL) or 200%
         # (1h TTL), but `tokens` counts them at 100%.
         # https://docs.claude.com/en/docs/build-with-claude/prompt-caching
-        cache_write = completion.usage.cache_creation_input_tokens or 0
-        premium = 1.0 if self._cache == "1h" else 0.25
+        writes = completion.usage.cache_creation_input_tokens or 0
+        details = completion.usage.cache_creation
+        if details is not None:
+            # During streaming only the total is updated. Server tools always
+            # add 5-minute writes, so the initial 1-hour count still holds.
+            writes_1h = details.ephemeral_1h_input_tokens
+        else:
+            writes_1h = writes if self._cache == "1h" else 0
+        premium = writes_1h + (writes - writes_1h) * 0.25
         input_tokens, output_tokens, cached_tokens = tokens
         # Bedrock returns a bare Claude name, omitting the region and provider
         # prefixes that determine the price of the requested model.
@@ -783,7 +790,7 @@ class AnthropicProvider(
         return get_token_cost(
             self.name,
             price_model,
-            (input_tokens + int(cache_write * premium), output_tokens, cached_tokens),
+            (input_tokens + premium, output_tokens, cached_tokens),
         )
 
     def token_count(
