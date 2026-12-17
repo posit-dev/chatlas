@@ -145,3 +145,12 @@ def test_model_with_uncopyable_extra_args():
     chat = Chat(provider, model=Model(name="gpt-x", extra_args={"tools": [session]}))
     assert chat.get_model_object().extra_args["tools"] == [session]
     assert copy.deepcopy(chat).kwargs_chat["tools"] == [session]
+
+
+def test_model_copies_dont_share_stop_sequences():
+    provider = ChatOpenAI(model="gpt-x").provider
+    chat = Chat(provider, model=Model(name="gpt-x", params={"stop_sequences": ["a"]}))
+    chat.get_model_object().params["stop_sequences"].append("b")
+    fork = copy.deepcopy(chat)
+    fork._model.params["stop_sequences"].append("c")
+    assert chat.get_model_object().params["stop_sequences"] == ["a"]

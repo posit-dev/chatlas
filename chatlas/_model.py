@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -78,11 +79,10 @@ class Model:
 
 
 def copy_model(model: Model) -> Model:
-    # Copy the settings dicts, not their values: `extra_args` may hold live
-    # handles (e.g., an MCP ClientSession in Google's `config.tools`) that
-    # can't be deep-copied.
+    # `extra_args` is copied shallowly: it may hold live handles (e.g., an MCP
+    # ClientSession in Google's `config.tools`) that can't be deep-copied.
     return Model(
         name=model.name,
-        params=model.params.copy(),
+        params=copy.deepcopy(model.params),
         extra_args=model.extra_args.copy(),
     )
