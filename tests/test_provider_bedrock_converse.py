@@ -1672,14 +1672,22 @@ class TestStructuredOutputAndCaching:
         with pytest.raises(ValueError, match="max_tokens"):
             self.provider().value_turn(response, has_data_model=True)
 
-    def test_cache_auto_adds_a_cache_point_for_claude(self):
+    @pytest.mark.parametrize(
+        "model",
+        [
+            "us.anthropic.claude-sonnet-4-6",
+            "in.anthropic.claude-sonnet-5",
+            "us-gov.anthropic.claude-opus-4-8",
+        ],
+    )
+    def test_cache_auto_adds_a_cache_point_for_claude(self, model: str):
         from chatlas._turn import SystemTurn
 
         args = self.provider(cache="auto")._chat_perform_args(
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi")],
             tools={},
-            model=Model(name="us.anthropic.claude-sonnet-4-6"),
+            model=Model(name=model),
         )
 
         self.assert_cache_point(args, expected=True)
