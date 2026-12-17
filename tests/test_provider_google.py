@@ -1296,16 +1296,18 @@ def test_google_reused_config_does_not_leak_tools_between_requests():
     from chatlas._turn import user_turn
     from google.genai.types import GenerateContentConfig
 
-    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
+    model = Model(name="gemini-3.5-flash")
     config = GenerateContentConfig(temperature=0.5)
 
     with_tools = provider._chat_perform_args(
         turns=[user_turn("hi")],
         tools={"double": _double_tool()},
         kwargs={"config": config},
+        model=model,
     )
     without_tools = provider._chat_perform_args(
-        turns=[user_turn("hi")], tools={}, kwargs={"config": config}
+        turns=[user_turn("hi")], tools={}, kwargs={"config": config}, model=model
     )
 
     assert with_tools["config"].tools
@@ -1330,9 +1332,12 @@ def test_google_config_with_uncopyable_tools_is_passed_through():
     session = Uncopyable()
     config = GenerateContentConfig(tools=[session])
 
-    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
     args = provider._chat_perform_args(
-        turns=[user_turn("hi")], tools={}, kwargs={"config": config}
+        turns=[user_turn("hi")],
+        tools={},
+        kwargs={"config": config},
+        model=Model(name="gemini-3.5-flash"),
     )
 
     assert args["config"].tools == [session]

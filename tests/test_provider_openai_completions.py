@@ -692,12 +692,13 @@ def test_tools_are_sent_with_structured_output():
         """Get the temperature for a city."""
         return 21
 
-    provider = OpenAICompletionsProvider(api_key="fake", model="test")
+    provider = OpenAICompletionsProvider(api_key="fake")
     args = provider._chat_perform_args(
         stream=False,
         turns=[],
         tools={"get_temp": Tool.from_func(get_temp)},
         data_model=_Person,
+        model=Model(name="test"),
     )
     assert "tools" in args
     assert "response_format" in args
