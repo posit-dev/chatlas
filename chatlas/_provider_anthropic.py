@@ -318,7 +318,7 @@ def ChatAnthropic(
     """
 
     if model is None:
-        model = log_model_default("claude-sonnet-5")
+        model = log_model_default("claude-sonnet-5-5")
 
     kwargs_chat = reasoning_kwargs(reasoning)
 
@@ -1144,7 +1144,12 @@ class AnthropicProvider(
             c.type == "tool_use" and c.name == "_structured_tool_call"
             for c in completion.content
         )
-        uses_new_output_format = has_data_model and not uses_old_tool_approach
+        # Text sent alongside a tool call is a preamble ("Let me check..."),
+        # not the structured data, which arrives after the tool loop.
+        has_tool_call = any(c.type == "tool_use" for c in completion.content)
+        uses_new_output_format = (
+            has_data_model and not uses_old_tool_approach and not has_tool_call
+        )
 
         for content in completion.content:
             if content.type == "text":
@@ -1533,7 +1538,7 @@ def ChatBedrockAnthropic(
     """
 
     if model is None:
-        model = log_model_default("us.anthropic.claude-sonnet-5")
+        model = log_model_default("us.anthropic.claude-sonnet-5-5")
 
     kwargs_chat = reasoning_kwargs(reasoning)
 

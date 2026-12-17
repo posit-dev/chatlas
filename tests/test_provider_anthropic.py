@@ -16,11 +16,15 @@ from anthropic.types import (
     RawMessageDeltaEvent,
     RawMessageStartEvent,
     ServerToolUsage,
+    ServerToolUseBlock,
     TextBlock,
     TextDelta,
+    ToolUseBlock,
     Usage,
     WebFetchBlock,
     WebFetchToolResultBlock,
+    WebSearchResultBlock,
+    WebSearchToolResultBlock,
 )
 from chatlas import (
     AssistantTurn,
@@ -34,6 +38,7 @@ from chatlas._chat import finalize_assistant_turn
 from chatlas._content import (
     ContentDocument,
     ContentImageInline,
+    ContentJson,
     ContentPDF,
     ContentUploaded,
 )
@@ -1459,3 +1464,67 @@ def test_anthropic_message_params_convert_unsigned_thinking_blocks():
     assert messages[1]["content"] == [
         {"text": "<thinking>\nhmm\n</thinking>\n", "type": "text"}
     ]
+
+
+def structured_message(content: list, stop_reason: str = "end_turn") -> "Message":
+    return Message.construct(
+        id="msg_1",
+        type="message",
+        role="assistant",
+        model="claude-haiku-5-5",
+        stop_reason=stop_reason,
+        stop_sequence=None,
+        content=content,
+        usage=None,
+    )
+
+
+def test_structured_text_beside_tool_use_stays_text():
+    provider = cast(AnthropicProvider, chat_func().provider)
+    msg = structured_message(
+        [
+            TextBlock(type="text", text="I'll look that up."),
+            ToolUseBlock(
+                type="tool_use",
+                id="toolu_1",
+                name="get_temp",
+                input={"city": "Paris"},
+            ),
+        ],
+        stop_reason="tool_use",
+    )
+    turn = provider._as_turn(msg, has_data_model=True)
+    assert [type(c) for c in turn.contents] == [ContentText, ContentToolRequest]
+
+
+def test_structured_json_beside_web_search_is_still_json():
+    provider = cast(AnthropicProvider, chat_func().provider)
+    msg = structured_message(
+        [
+            ServerToolUseBlock(
+                type="server_tool_use",
+                id="srvtoolu_1",
+                name="web_search",
+                input={"query": "weather in Paris"},
+            ),
+            WebSearchToolResultBlock(
+                type="web_search_tool_result",
+                tool_use_id="srvtoolu_1",
+                content=[
+                    WebSearchResultBlock(
+                        type="web_search_result",
+                        url="https://example.com",
+                        title="Paris weather",
+                        encrypted_content="x",
+                        page_age=None,
+                    )
+                ],
+            ),
+            TextBlock(type="text", text='{"city": "Paris", "temp": 21}'),
+        ]
+    )
+    turn = provider._as_turn(msg, has_data_model=True)
+    assert any(
+        isinstance(c, ContentJson) and c.value == {"city": "Paris", "temp": 21}
+        for c in turn.contents
+    )

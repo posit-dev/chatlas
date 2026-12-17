@@ -197,7 +197,7 @@ def test_groq_batch_support_via_inheritance():
 @pytest.mark.vcr
 def test_can_submit_google_batch():
     with tempfile.NamedTemporaryFile() as temp_file:
-        chat = ChatGoogle()
+        chat = ChatGoogle(model="gemini-3.5-flash")
         prompts = ["What's the capital of France?", "What's the capital of Germany?"]
         job = BatchJob(chat, prompts, temp_file.name, wait=False)
         assert job.stage == "submitting"

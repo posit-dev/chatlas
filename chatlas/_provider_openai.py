@@ -208,7 +208,7 @@ def ChatOpenAI(
         check_base_url(base_url)
 
     if model is None:
-        model = log_model_default("gpt-5.6-terra")
+        model = log_model_default("gpt-6.1-terra")
 
     kwargs_chat: "SubmitInputArgs" = {}
 
@@ -509,6 +509,11 @@ class OpenAIProvider(
             # Must precede the JSON parse below; see check_finish_reason().
             check_finish_reason(finish_reason, "error")
 
+        # Text sent alongside a tool call is a preamble ("Let me check..."),
+        # not the structured data, which arrives after the tool loop.
+        has_tool_call = any(x.type == "function_call" for x in completion.output)
+        parse_json = has_data_model and not has_tool_call
+
         contents: list[Content] = []
         for output in completion.output:
             if output.type == "message":
@@ -516,7 +521,7 @@ class OpenAIProvider(
                     # TODO: handle refusals?
                     if x.type != "output_text":
                         continue
-                    if has_data_model:
+                    if parse_json:
                         data = orjson.loads(x.text)
                         contents.append(ContentJson(value=data))
                     else:
@@ -861,7 +866,9 @@ def check_base_url(base_url: str) -> None:
 
 def is_reasoning_model(model: str) -> bool:
     # https://platform.openai.com/docs/models/compare
-    return model.startswith("o") or model.startswith("gpt-5")
+    return (
+        model.startswith("o") or model.startswith("gpt-5") or model.startswith("gpt-6")
+    )
 
 
 def openai_uploaded(obj: "FileObject", mime_type: Optional[str]) -> ContentUploaded:

@@ -195,7 +195,7 @@ def ChatGoogle(
     """
 
     if model is None:
-        model = log_model_default("gemini-3.7-flash")
+        model = log_model_default("gemini-3.8-flash")
 
     kwargs_chat: "SubmitInputArgs" = {}
     if reasoning is not None:
@@ -413,8 +413,17 @@ class GoogleProvider(
         config = kwargs_full.get("config")
         if config is None:
             config = GenerateContentConfig()
-        if isinstance(config, dict):
+        elif isinstance(config, dict):
             config = GenerateContentConfig.model_construct(**config)
+        else:
+            # Copy so that tools/schema set below don't stick to a config the
+            # caller reuses across requests. `tools` is copied shallowly
+            # because it may hold a live MCP ClientSession, which can't be
+            # deep-copied (mirrors the SDK's `deep_copy_config_except_tools`).
+            caller_tools = config.tools
+            config = config.model_copy(update={"tools": None}).model_copy(deep=True)
+            if caller_tools is not None:
+                config.tools = list(caller_tools)
 
         if config.system_instruction is None:
             if len(turns) > 0 and isinstance(turns[0], SystemTurn):
@@ -761,11 +770,16 @@ class GoogleProvider(
             # Must precede the JSON parse below; see check_finish_reason().
             check_finish_reason(finish_reason, "error")
 
+        # Text sent alongside a tool call is a preamble ("Let me check..."),
+        # not the structured data, which arrives after the tool loop.
+        has_tool_call = any(part.get("function_call") for part in parts)
+        parse_json = has_data_model and not has_tool_call
+
         contents: list[Content] = []
         for part in parts:
             text = part.get("text")
             if text:
-                if has_data_model:
+                if parse_json:
                     contents.append(ContentJson(value=orjson.loads(text)))
                 elif part.get("thought"):
                     thinking_extra: dict[str, object] = {}
@@ -1280,7 +1294,7 @@ def ChatVertex(
     kwargs["location"] = location
 
     if model is None:
-        model = log_model_default("gemini-3.7-flash")
+        model = log_model_default("gemini-3.8-flash")
 
     return Chat(
         provider=GoogleProvider(
@@ -1377,7 +1391,7 @@ def google_supports_mixed_tools(model: str) -> bool:
     support this; older models reject the combination outright.
     """
     # `list_models()` surfaces IDs prefixed with "models/" (e.g.
-    # "models/gemini-3.7-flash"), so strip that before matching.
+    # "models/gemini-3.8-flash"), so strip that before matching.
     model = model.removeprefix("models/")
     return bool(re.match(r"^gemini-([3-9]|[0-9]{2,})", model))
 

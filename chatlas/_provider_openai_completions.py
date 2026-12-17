@@ -132,7 +132,7 @@ def ChatOpenAICompletions(
     base_url, _ = resolve_openai_base_url(base_url, kwargs)
 
     if model is None:
-        model = log_model_default("gpt-5.6-terra")
+        model = log_model_default("gpt-6.1-terra")
 
     if strict is None:
         strict = urlparse(base_url).hostname == "api.openai.com"
@@ -301,10 +301,6 @@ class OpenAICompletionsProvider(
                 "type": "json_schema",
                 "json_schema": json_schema,
             }
-            # Apparently OpenAI gets confused if you include
-            # both response_format and tools
-            if "tools" in kwargs_full:
-                del kwargs_full["tools"]
 
         if stream and "stream_options" not in kwargs_full:
             kwargs_full["stream_options"] = {"include_usage": True}
@@ -524,8 +520,13 @@ class OpenAICompletionsProvider(
         if reasoning:
             contents.append(ContentThinking(thinking=reasoning))
 
+        # Text sent alongside a tool call is a preamble ("Let me check..."),
+        # not the structured data, which arrives after the tool loop.
+        has_tool_call = any(x.type == "function" for x in message.tool_calls or [])
+        parse_json = has_data_model and not has_tool_call
+
         if message.content:
-            if has_data_model:
+            if parse_json:
                 data = message.content
                 # Some providers (e.g., Cloudflare) may already provide a dict
                 if not isinstance(data, dict):

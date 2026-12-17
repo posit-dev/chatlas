@@ -122,7 +122,7 @@ def ChatDeepSeek(
     ```
     """
     if model is None:
-        model = log_model_default("deepseek-v4-flash")
+        model = log_model_default("deepseek-flash")
 
     if api_key is None:
         api_key = os.getenv("DEEPSEEK_API_KEY")

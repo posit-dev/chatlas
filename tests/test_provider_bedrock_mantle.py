@@ -289,8 +289,8 @@ class TestMessagesProvider:
         from chatlas._provider_bedrock import DEFAULT_MODEL
 
         chat = ChatBedrock(api="messages", aws_region="us-east-1")
-        assert chat.provider.model == "anthropic.claude-sonnet-5"
-        assert DEFAULT_MODEL == "us.anthropic.claude-sonnet-5"
+        assert chat.provider.model == "anthropic.claude-sonnet-5-5"
+        assert DEFAULT_MODEL == "us.anthropic.claude-sonnet-5-5"
 
     def test_cross_region_prefix_is_stripped_from_the_messages_model(self):
         chat = ChatBedrock(model="us.anthropic.claude-mythos-5", aws_region="us-east-1")

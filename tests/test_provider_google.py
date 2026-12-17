@@ -52,7 +52,13 @@ from .conftest import (
 )
 
 
+# Pinned rather than left to the provider default, so that bumping the default
+# model doesn't invalidate the cassettes (Google embeds the model in the URL).
+GOOGLE_TEST_MODEL = "gemini-3.5-flash"
+
+
 def chat_func(vertex: bool = False, **kwargs):
+    kwargs.setdefault("model", GOOGLE_TEST_MODEL)
     chat = ChatGoogle(**kwargs) if not vertex else ChatVertex(**kwargs)
     chat.set_model_params(temperature=0)
     return chat
@@ -1250,3 +1256,77 @@ def test_google_truncated_plain_text_still_returns_a_turn():
 
     assert turn.text == '{"comments": [{"body": "trunc'
     assert turn.finish_reason == "max_tokens"
+
+
+def test_structured_text_beside_function_call_stays_text():
+    provider = cast(GoogleProvider, chat_func().provider)
+    completion = {
+        "candidates": [
+            {
+                "index": 0,
+                "finish_reason": "STOP",
+                "content": {
+                    "role": "model",
+                    "parts": [
+                        {"text": "Let me check."},
+                        {
+                            "function_call": {
+                                "name": "get_temp",
+                                "args": {"city": "Paris"},
+                            }
+                        },
+                    ],
+                },
+            }
+        ]
+    }
+    turn = provider._as_turn(completion, has_data_model=True)
+    assert [type(c) for c in turn.contents] == [ContentText, ContentToolRequest]
+
+
+def test_google_reused_config_does_not_leak_tools_between_requests():
+    from chatlas._provider_google import GoogleProvider
+    from chatlas._turn import user_turn
+    from google.genai.types import GenerateContentConfig
+
+    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    config = GenerateContentConfig(temperature=0.5)
+
+    with_tools = provider._chat_perform_args(
+        turns=[user_turn("hi")],
+        tools={"double": _double_tool()},
+        kwargs={"config": config},
+    )
+    without_tools = provider._chat_perform_args(
+        turns=[user_turn("hi")], tools={}, kwargs={"config": config}
+    )
+
+    assert with_tools["config"].tools
+    assert not without_tools["config"].tools
+    assert without_tools["config"].temperature == 0.5
+    assert config.tools is None
+
+
+def test_google_config_with_uncopyable_tools_is_passed_through():
+    # Live MCP ClientSessions (which the SDK accepts in `config.tools`) can't
+    # be deep-copied.
+    from chatlas._provider_google import GoogleProvider
+    from chatlas._turn import user_turn
+    from google.genai.types import GenerateContentConfig
+
+    class Uncopyable:
+        def __call__(self) -> None: ...
+
+        def __deepcopy__(self, memo):
+            raise TypeError("cannot pickle '_asyncio.Task' object")
+
+    session = Uncopyable()
+    config = GenerateContentConfig(tools=[session])
+
+    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    args = provider._chat_perform_args(
+        turns=[user_turn("hi")], tools={}, kwargs={"config": config}
+    )
+
+    assert args["config"].tools == [session]
+    assert args["config"] is not config
