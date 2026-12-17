@@ -491,9 +491,9 @@ def bedrock_api_for_model(
     if not model_name:
         return "converse"
     bare = bedrock_strip_region_prefix(model_name)
-    # GPT-5.6 requires an inference profile on Runtime and a bare ID on Mantle.
-    if bare != model_name and bare.startswith("openai.gpt-5.6-"):
-        return "converse"
+    # Closed-weight GPT models require a profile on Runtime and a bare ID on Mantle.
+    if bare.startswith("openai.gpt-") and not bare.startswith("openai.gpt-oss-"):
+        return "responses" if bare == model_name else "converse"
     if region is not None:
         qualified = MODEL_APIS.get(f"{region}/{bare}")
         if qualified is not None:
