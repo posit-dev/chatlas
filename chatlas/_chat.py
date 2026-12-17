@@ -2812,8 +2812,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 assert turn is not None
                 user_turn_result = None
 
-                # Don't invoke tools if the stream was cancelled
-                if controller.cancelled:
+                if controller.cancelled or not tools:
                     break
 
                 all_results: list[ContentToolResult] = []
@@ -2907,8 +2906,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 assert turn is not None
                 user_turn_result = None
 
-                # Don't invoke tools if the stream was cancelled
-                if controller.cancelled:
+                if controller.cancelled or not tools:
                     break
 
                 all_results: list[ContentToolResult] = []

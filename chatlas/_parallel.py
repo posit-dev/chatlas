@@ -542,8 +542,7 @@ async def _parallel_chat_impl(
             finally:
                 on_complete()
 
-            # Only check for tool requests if no error occurred
-            if conv.error is None:
+            if tools and conv.error is None:
                 last_turn = conv.chat.get_last_turn(role="assistant")
                 assert last_turn is not None
                 tool_requests = [
