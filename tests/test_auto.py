@@ -151,23 +151,26 @@ def test_deprecated_model_without_provider_error():
 
 def test_parse_provider_model_with_model():
     """Test _parse_provider_model with provider/model format."""
-    provider = ChatAuto("openai/gpt-4o").provider
+    chat = ChatAuto("openai/gpt-4o")
+    provider = chat.provider
     assert provider.name.lower() == "openai"
-    assert provider.model == "gpt-4o"
+    assert chat.model == "gpt-4o"
 
 
 def test_parse_provider_model_without_model():
     """Test _parse_provider_model with just provider."""
-    provider = ChatAuto("openai").provider
+    chat = ChatAuto("openai")
+    provider = chat.provider
     assert provider.name.lower() == "openai"
-    assert provider.model is not None
+    assert chat.model is not None
 
 
 def test_parse_provider_model_with_multiple_slashes():
     """Test _parse_provider_model handles multiple slashes correctly."""
-    provider = ChatAuto("open-router/model/with/slashes").provider
+    chat = ChatAuto("open-router/model/with/slashes")
+    provider = chat.provider
     assert provider.name.lower() == "openrouter"
-    assert provider.model == "model/with/slashes"
+    assert chat.model == "model/with/slashes"
 
 
 def chat_to_kebab_case(s):
@@ -241,7 +244,7 @@ def test_claude_alias_for_anthropic():
     chat = ChatAuto("claude/claude-sonnet-4-5-20250514")
     assert isinstance(chat, Chat)
     assert isinstance(chat.provider, AnthropicProvider)
-    assert chat.provider.model == "claude-sonnet-4-5-20250514"
+    assert chat.model == "claude-sonnet-4-5-20250514"
 
 
 def test_kwargs_priority_over_env_args(monkeypatch):

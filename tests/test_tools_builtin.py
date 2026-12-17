@@ -3,7 +3,6 @@
 from typing import cast
 
 import pytest
-
 from chatlas import (
     ChatAnthropic,
     ChatBedrockAnthropic,
@@ -15,6 +14,7 @@ from chatlas import (
     tool_web_search,
 )
 from chatlas._content import ToolAnnotations
+from chatlas._model import Model
 from chatlas._provider_anthropic import AnthropicBedrockProvider, AnthropicProvider
 from chatlas._provider_google import GoogleProvider
 from chatlas._provider_openai import OpenAIProvider
@@ -484,27 +484,38 @@ class TestUnsupportedProvidersAtRequestTime:
         provider = cast(OpenAICompletionsProvider, ChatOpenAICompletions().provider)
         with pytest.raises(ValueError, match="`web_search`.*not supported"):
             provider._chat_perform_args(
-                stream=False, turns=[], tools={"web_search": tool_web_search()}
+                stream=False,
+                turns=[],
+                tools={"web_search": tool_web_search()},
+                model=Model(name="test-model"),
             )
 
     def test_openai_responses_request_raises_for_fetch(self):
         provider = cast(OpenAIProvider, ChatOpenAI().provider)
         with pytest.raises(ValueError, match="`web_fetch`.*not supported"):
             provider._chat_perform_args(
-                stream=False, turns=[], tools={"web_fetch": tool_web_fetch()}
+                stream=False,
+                turns=[],
+                tools={"web_fetch": tool_web_fetch()},
+                model=Model(name="test-model"),
             )
 
     def test_bedrock_request_raises(self):
         provider = cast(AnthropicBedrockProvider, bedrock_chat().provider)
         with pytest.raises(ValueError, match="`web_search`.*not supported"):
             provider._chat_perform_args(
-                stream=False, turns=[], tools={"web_search": tool_web_search()}
+                stream=False,
+                turns=[],
+                tools={"web_search": tool_web_search()},
+                model=Model(name="test-model"),
             )
 
     def test_google_request_allows_web_search(self):
         provider = cast(GoogleProvider, ChatGoogle().provider)
         kwargs = provider._chat_perform_args(
-            turns=[], tools={"web_search": tool_web_search()}
+            turns=[],
+            tools={"web_search": tool_web_search()},
+            model=Model(name="test-model"),
         )
         config = kwargs["config"]
         assert not isinstance(config, dict) and config is not None
@@ -513,7 +524,10 @@ class TestUnsupportedProvidersAtRequestTime:
     def test_openai_responses_request_allows_web_search(self):
         provider = cast(OpenAIProvider, ChatOpenAI().provider)
         kwargs = provider._chat_perform_args(
-            stream=False, turns=[], tools={"web_search": tool_web_search()}
+            stream=False,
+            turns=[],
+            tools={"web_search": tool_web_search()},
+            model=Model(name="test-model"),
         )
         assert kwargs["tools"] == [{"type": "web_search"}]
 
@@ -524,6 +538,7 @@ class TestUnsupportedProvidersAtRequestTime:
             stream=False,
             turns=[],
             tools={"raw": ToolBuiltIn(name="raw", definition=definition)},
+            model=Model(name="test-model"),
         )
         assert kwargs["tools"] == [definition]
 
@@ -533,6 +548,7 @@ class TestUnsupportedProvidersAtRequestTime:
             stream=False,
             turns=[],
             tools={"web_search": tool_web_search(), "web_fetch": tool_web_fetch()},
+            model=Model(name="test-model"),
         )
         assert kwargs["tools"] == [
             {"name": "web_search", "type": "web_search_20250305"},

@@ -6,10 +6,14 @@ from typing import TYPE_CHECKING, Optional
 from urllib.parse import urlparse
 
 import orjson
+from pydantic import BaseModel
 
 from ._chat import Chat
+from ._model import Model
 from ._provider import ModelInfo
 from ._provider_openai_completions import OpenAICompletionsProvider
+from ._tools import Tool, ToolBuiltIn
+from ._turn import Turn
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
 if TYPE_CHECKING:
@@ -130,22 +134,21 @@ def ChatOllama(
     return Chat(
         provider=OllamaProvider(
             api_key="ollama",  # ignored
-            model=model,
             base_url=base_url,
             seed=seed,
             name="Ollama",
             kwargs=kwargs,
         ),
+        model=Model(name=model or ""),
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
 
 
 class OllamaProvider(OpenAICompletionsProvider):
-    def __init__(self, *, api_key, model, base_url, seed, name, kwargs):
+    def __init__(self, *, api_key, base_url, seed, name, kwargs):
         super().__init__(
             api_key=api_key,
-            model=model,
             base_url=f"{base_url}/v1",
             seed=seed,
             name=name,
@@ -159,13 +162,24 @@ class OllamaProvider(OpenAICompletionsProvider):
     def list_models(self):
         return ollama_model_info(self._discovery_base_url)
 
-    def _chat_perform_args(self, *args, **kwargs):
-        if not self.model:
+    def _chat_perform_args(
+        self,
+        stream: bool,
+        turns: list[Turn],
+        tools: dict[str, Tool | ToolBuiltIn],
+        data_model: Optional[type[BaseModel]] = None,
+        kwargs: Optional["SubmitInputArgs"] = None,
+        *,
+        model: Model,
+    ) -> "SubmitInputArgs":
+        if not model.name:
             model_ids = ", ".join(
                 m["id"] for m in ollama_model_info(self._discovery_base_url)
             )
             raise ValueError(f"Must specify model. Available models: {model_ids}")
-        return super()._chat_perform_args(*args, **kwargs)
+        return super()._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
 
 
 def ollama_model_info(base_url: str) -> list[ModelInfo]:

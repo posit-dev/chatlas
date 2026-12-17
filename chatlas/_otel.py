@@ -37,10 +37,12 @@ class AgentOtel:
     def __init__(
         self,
         provider: Provider[Any, Any, Any, Any],
+        model_name: str,
         conversation_id: Optional[str],
     ) -> None:
         self.provider = provider
-        self.span = start_agent_span(provider, conversation_id)
+        self.model_name = model_name
+        self.span = start_agent_span(provider, model_name, conversation_id)
         self.start = time.monotonic()
         self.inference_calls = 0
         self.tool_calls = 0
@@ -91,6 +93,7 @@ class ChatOtel:
     def __init__(
         self,
         provider: Provider[Any, Any, Any, Any],
+        model_name: str,
         turns: list[Turn],
         parent: Optional[Span],
         conversation_id: Optional[str],
@@ -100,9 +103,11 @@ class ChatOtel:
         tools: Mapping[str, Any],
     ) -> None:
         self.provider = provider
+        self.model_name = model_name
         self.parent = parent
         self.span = start_chat_span(
             provider,
+            model_name,
             turns,
             parent,
             conversation_id,
@@ -126,9 +131,13 @@ class ChatOtel:
     ) -> None:
         if isinstance(exc, Exception):
             start = None if self.completed else self.start
-            record_chat_span_error(self.span, self.provider, exc, start)
+            record_chat_span_error(
+                self.span, self.provider, self.model_name, exc, start
+            )
         elif not self.completed:
-            record_chat_span_interrupted(self.span, self.provider, self.start)
+            record_chat_span_interrupted(
+                self.span, self.provider, self.model_name, self.start
+            )
         end_span(self.span)
 
     def record_request_params(self, params: StandardModelParams) -> None:
@@ -139,9 +148,9 @@ class ChatOtel:
     # between pulls.
     def record_chunk(self) -> None:
         if self.last_chunk_time is None:
-            record_chat_ttft(self.provider, self.start)
+            record_chat_ttft(self.provider, self.model_name, self.start)
         else:
-            record_chat_chunk(self.provider, self.last_chunk_time)
+            record_chat_chunk(self.provider, self.model_name, self.last_chunk_time)
         self.last_chunk_time = time.monotonic()
 
     def record_text(self) -> None:
@@ -150,7 +159,7 @@ class ChatOtel:
             self.ttft_recorded = True
 
     def record_response(self, result: Any) -> None:
-        record_chat_span_response(self.span, self.provider, result)
+        record_chat_span_response(self.span, self.provider, self.model_name, result)
 
     def record_output(self, turn: Turn) -> None:
         record_chat_span_output(self.span, turn)
@@ -161,7 +170,11 @@ class ChatOtel:
     def record_completed(self, result: Any, *, cancelled: bool = False) -> None:
         error_type = "cancelled" if cancelled else None
         record_chat_duration(
-            self.provider, self.start, error_type=error_type, result=result
+            self.provider,
+            self.model_name,
+            self.start,
+            error_type=error_type,
+            result=result,
         )
         record_chat_span_status(self.span, error_type)
         self.completed = True
@@ -215,12 +228,13 @@ def capture_content() -> bool:
 
 def start_agent_span(
     provider: Provider[Any, Any, Any, Any],
+    model_name: str,
     conversation_id: Optional[str] = None,
 ) -> Span:
     attributes: dict[str, Any] = {
         "gen_ai.operation.name": "invoke_agent",
         "gen_ai.provider.name": otel_provider_name(provider),
-        "gen_ai.request.model": provider.model,
+        "gen_ai.request.model": model_name,
     }
     if conversation_id is not None:
         attributes["gen_ai.conversation.id"] = conversation_id
@@ -234,6 +248,7 @@ def start_agent_span(
 
 def start_chat_span(
     provider: Provider[Any, Any, Any, Any],
+    model_name: str,
     turns: list[Turn],
     parent: Optional[Span],
     conversation_id: Optional[str] = None,
@@ -246,7 +261,7 @@ def start_chat_span(
     attributes: dict[str, Any] = {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": otel_provider_name(provider),
-        "gen_ai.request.model": provider.model,
+        "gen_ai.request.model": model_name,
         **otel_server_attributes(provider),
     }
     if conversation_id is not None:
@@ -259,14 +274,14 @@ def start_chat_span(
     if data_model is not None:
         attributes["gen_ai.output.type"] = "json"
     span = tracer.start_span(
-        f"chat {provider.model}",
+        f"chat {model_name}",
         kind=SpanKind.CLIENT,
         attributes=attributes,
         context=ctx,
     )
 
     if capture_content() and span.is_recording():
-        definitions = otel_tool_definitions(provider, tools, data_model)
+        definitions = otel_tool_definitions(provider, model_name, tools, data_model)
         if definitions:
             span.set_attribute("gen_ai.tool.definitions", to_json(definitions))
 
@@ -282,6 +297,7 @@ def start_chat_span(
 
 def otel_tool_definitions(
     provider: Provider[Any, Any, Any, Any],
+    model_name: str,
     tools: Optional[Mapping[str, Any]],
     data_model: Optional[type[BaseModel]] = None,
 ) -> list[dict[str, Any]]:
@@ -293,7 +309,7 @@ def otel_tool_definitions(
         if isinstance(tool, Tool)
     ]
     if data_model is not None:
-        structured_tool = provider.structured_output_tool(data_model)
+        structured_tool = provider.structured_output_tool(data_model, model_name)
         if structured_tool is not None:
             definitions.append(as_otel_tool_definition(structured_tool))
     return definitions
@@ -372,9 +388,10 @@ def otel_request_attributes(params: StandardModelParams) -> dict[str, Any]:
 def record_chat_span_response(
     span: Span,
     provider: Provider[Any, Any, Any, Any],
+    model_name: str,
     result: Any,
 ) -> None:
-    attributes = otel_metric_attributes(provider, result)
+    attributes = otel_metric_attributes(provider, model_name, result)
     tokens = safe_value_tokens(provider, result)
     reasoning = safe_value_reasoning_tokens(provider, result) or 0
     input_tokens = output_tokens = cached_input = 0
@@ -424,6 +441,7 @@ def record_chat_span_response(
 
 def record_chat_duration(
     provider: Provider[Any, Any, Any, Any],
+    model_name: str,
     start: float,
     *,
     error_type: Optional[str] = None,
@@ -432,7 +450,10 @@ def record_chat_duration(
     record_histogram(
         "gen_ai.client.inference.duration",
         time.monotonic() - start,
-        {**otel_metric_attributes(provider, result), "error.type": error_type},
+        {
+            **otel_metric_attributes(provider, model_name, result),
+            "error.type": error_type,
+        },
     )
 
 
@@ -470,11 +491,14 @@ def record_chat_span_output(span: Span, turn: Turn) -> None:
 def record_chat_span_error(
     span: Span,
     provider: Provider[Any, Any, Any, Any],
+    model_name: str,
     error: Exception,
     start: Optional[float],
 ) -> None:
     if start is not None:
-        record_chat_duration(provider, start, error_type=type(error).__name__)
+        record_chat_duration(
+            provider, model_name, start, error_type=type(error).__name__
+        )
     record_error(span, error)
     if span.is_recording():
         span.set_attribute("gen_ai.response.finish_reasons", ["error"])
@@ -483,9 +507,10 @@ def record_chat_span_error(
 def record_chat_span_interrupted(
     span: Span,
     provider: Provider[Any, Any, Any, Any],
+    model_name: str,
     start: float,
 ) -> None:
-    record_chat_duration(provider, start, error_type="interrupted")
+    record_chat_duration(provider, model_name, start, error_type="interrupted")
     if not span.is_recording():
         return
     span.set_status(StatusCode.ERROR)
@@ -497,28 +522,30 @@ def record_chat_span_interrupted(
 # whether or not it contains model output.
 def record_chat_ttft(
     provider: Provider[Any, Any, Any, Any],
+    model_name: str,
     start: float,
 ) -> None:
     record_histogram(
         "gen_ai.client.inference.time_to_first_chunk",
         time.monotonic() - start,
-        otel_metric_attributes(provider),
+        otel_metric_attributes(provider, model_name),
     )
 
 
 def record_chat_chunk(
     provider: Provider[Any, Any, Any, Any],
+    model_name: str,
     previous_chunk_time: float,
 ) -> None:
     record_histogram(
         "gen_ai.client.inference.time_per_output_chunk",
         time.monotonic() - previous_chunk_time,
-        otel_metric_attributes(provider),
+        otel_metric_attributes(provider, model_name),
     )
 
 
 def record_agent_otel(agent: AgentOtel, error_type: Optional[str]) -> None:
-    attributes = otel_metric_attributes(agent.provider)
+    attributes = otel_metric_attributes(agent.provider, agent.model_name)
     attributes["gen_ai.operation.name"] = "invoke_agent"
 
     duration = time.monotonic() - agent.start
@@ -669,12 +696,13 @@ def otel_server_attributes(provider: Provider[Any, Any, Any, Any]) -> dict[str, 
 
 def otel_metric_attributes(
     provider: Provider[Any, Any, Any, Any],
+    model_name: str,
     result: Any = None,
 ) -> dict[str, Any]:
     attributes: dict[str, Any] = {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": otel_provider_name(provider),
-        "gen_ai.request.model": provider.model,
+        "gen_ai.request.model": model_name,
         **otel_server_attributes(provider),
     }
     model = otel_response_model(result)

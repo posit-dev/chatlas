@@ -11,6 +11,7 @@ import httpx
 from ._chat import Chat
 from ._content_file import materialize_url_content
 from ._logging import log_model_default
+from ._model import Model
 from ._provider import ModelInfo, no_file_management
 from ._provider_anthropic import AnthropicProvider, bedrock_anthropic_version
 from ._provider_openai import OpenAIProvider
@@ -34,7 +35,7 @@ if TYPE_CHECKING:
 
 BedrockAPI = Literal["converse", "messages", "responses"]
 
-DEFAULT_MODEL = "us.anthropic.claude-sonnet-5"
+DEFAULT_MODEL = "us.anthropic.claude-sonnet-5-5"
 
 MANTLE_HOST = "https://bedrock-mantle.{region}.api.aws"
 
@@ -106,7 +107,7 @@ def ChatBedrock(
         A system prompt to set the behavior of the assistant.
     model
         The model to use for the chat. Defaults to
-        `"us.anthropic.claude-sonnet-5"`.
+        `"us.anthropic.claude-sonnet-5-5"`.
     api
         Which Bedrock API to use. The default, `None`, picks the API from
         `model`.
@@ -192,7 +193,6 @@ def ChatBedrock(
             )
         return Chat(
             provider=BedrockResponsesProvider(
-                model=bedrock_strip_region_prefix(model),
                 aws_profile=aws_profile,
                 aws_region=region,
                 base_url=base_url,
@@ -201,6 +201,7 @@ def ChatBedrock(
                 # runtime branch.
                 kwargs=cast("Optional[OpenAIClientArgs]", kwargs),
             ),
+            model=Model(name=bedrock_strip_region_prefix(model)),
             system_prompt=system_prompt,
         )
 
@@ -211,7 +212,6 @@ def ChatBedrock(
 
         return Chat(
             provider=BedrockConverseProvider(
-                model=model,
                 aws_profile=aws_profile,
                 aws_region=region,
                 base_url=base_url,
@@ -219,12 +219,12 @@ def ChatBedrock(
                 cache=cache,
                 kwargs=cast("Optional[ConverseClientArgs]", kwargs),
             ),
+            model=Model(name=model),
             system_prompt=system_prompt,
         )
 
     return Chat(
         provider=BedrockMessagesProvider(
-            model=bedrock_strip_region_prefix(model),
             aws_profile=aws_profile,
             aws_region=region,
             base_url=base_url,
@@ -234,6 +234,7 @@ def ChatBedrock(
             cache="5m" if cache == "auto" else cache,
             kwargs=cast("Optional[AnthropicClientArgs]", kwargs),
         ),
+        model=Model(name=bedrock_strip_region_prefix(model)),
         system_prompt=system_prompt,
     )
 
@@ -245,7 +246,6 @@ class BedrockResponsesProvider(OpenAIProvider):
     def __init__(
         self,
         *,
-        model: str,
         aws_profile: Optional[str],
         aws_region: str,
         base_url: Optional[str],
@@ -264,7 +264,6 @@ class BedrockResponsesProvider(OpenAIProvider):
 
         super().__init__(
             name=name,
-            model=model,
             base_url=resolved_base_url,
             # The Bedrock clients constructed below replace the plain OpenAI
             # clients, but the OpenAI constructor still requires some value.
@@ -305,7 +304,6 @@ class BedrockMessagesProvider(AnthropicProvider):
     def __init__(
         self,
         *,
-        model: str,
         aws_profile: Optional[str],
         aws_region: str,
         base_url: Optional[str],
@@ -329,7 +327,6 @@ class BedrockMessagesProvider(AnthropicProvider):
 
         super().__init__(
             name=name,
-            model=model,
             max_tokens=max_tokens,
             cache=cache,
         )
@@ -374,9 +371,13 @@ class BedrockMessagesProvider(AnthropicProvider):
         tools: dict[str, "Tool | ToolBuiltIn"],
         data_model: Optional["type[BaseModel]"] = None,
         kwargs: Optional["AnthropicSubmitInputArgs"] = None,
+        *,
+        model: Model,
     ) -> "AnthropicSubmitInputArgs":
         return bedrock_anthropic_version(
-            super()._chat_perform_args(stream, turns, tools, data_model, kwargs)
+            super()._chat_perform_args(
+                stream, turns, tools, data_model, kwargs, model=model
+            )
         )
 
     @staticmethod
@@ -479,10 +480,10 @@ MODEL_APIS = load_model_apis()
 
 
 def bedrock_api_for_model(
-    model: Optional[str], region: Optional[str] = None
+    model_name: Optional[str], region: Optional[str] = None
 ) -> BedrockAPI:
     """
-    Which Bedrock API serves `model` in `region`.
+    Which Bedrock API serves `model_name` in `region`.
 
     The table only lists models Converse *can't* serve, so anything unlisted
     falls through to Converse. That keeps a data refresh from silently moving a
@@ -495,9 +496,9 @@ def bedrock_api_for_model(
     no bare entry at all). `region` is checked first so those are found before
     falling back to the bare id.
     """
-    if not model:
+    if not model_name:
         return "converse"
-    bare = CROSS_REGION_PREFIX.sub("", model)
+    bare = CROSS_REGION_PREFIX.sub("", model_name)
     if region is not None:
         qualified = MODEL_APIS.get(f"{region}/{bare}")
         if qualified is not None:
@@ -505,9 +506,9 @@ def bedrock_api_for_model(
     return MODEL_APIS.get(bare, "converse")
 
 
-def bedrock_strip_region_prefix(model: str) -> str:
+def bedrock_strip_region_prefix(model_name: str) -> str:
     """
-    Strip a cross-region inference prefix (e.g. `"us."`) from `model`.
+    Strip a cross-region inference prefix (e.g. `"us."`) from `model_name`.
 
     Converse needs the prefix on the model id it's sent, since that's how it
     picks the inference profile. Mantle's Anthropic and OpenAI-compatible
@@ -515,7 +516,7 @@ def bedrock_strip_region_prefix(model: str) -> str:
     must be stripped from the model id used in requests to `"messages"` and
     `"responses"`.
     """
-    return CROSS_REGION_PREFIX.sub("", model)
+    return CROSS_REGION_PREFIX.sub("", model_name)
 
 
 def aws_endpoint_url(var: str, default: str) -> str:

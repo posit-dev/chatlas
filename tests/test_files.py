@@ -27,7 +27,7 @@ def fake_download(provider: OpenAIProvider, data: bytes) -> None:
 # creates), and Google only serves model-GENERATED files. So exercise chatlas's
 # own write-through logic here rather than a real upload/download round trip.
 def test_download_returns_bytes_and_writes_to_path(tmp_path):
-    provider = OpenAIProvider(model="gpt-4o", api_key="dummy", kwargs=None)
+    provider = OpenAIProvider(api_key="dummy", kwargs=None)
     fake_download(provider, b"%PDF-1.4 payload")
 
     dest = tmp_path / "out.pdf"
@@ -38,7 +38,7 @@ def test_download_returns_bytes_and_writes_to_path(tmp_path):
 
 
 def test_download_without_path_writes_nothing(tmp_path):
-    provider = OpenAIProvider(model="gpt-4o", api_key="dummy", kwargs=None)
+    provider = OpenAIProvider(api_key="dummy", kwargs=None)
     fake_download(provider, b"bytes")
 
     assert provider.file_download("file-abc") == b"bytes"

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 from collections.abc import AsyncIterator, Iterator, Sequence
 from types import SimpleNamespace
@@ -927,8 +928,6 @@ async def test_async_generator_tool_internal_span_nests_under_tool_span(
 
 
 # ---------------------------------------------------------------------------
-# GenAI semantic convention attributes and metrics
-# ---------------------------------------------------------------------------
 
 
 def test_agent_and_chat_span_kinds(otel_setup: InMemorySpanExporter):
@@ -1067,17 +1066,17 @@ def test_anthropic_structured_output_tool_modes():
 
     # claude-3-5 lacks native structured outputs, so a private tool is used
     chat = ChatAnthropic(model="claude-3-5-sonnet-latest")
-    tool = chat.provider.structured_output_tool(Person)
+    tool = chat.provider.structured_output_tool(Person, chat.model)
     assert tool is not None
     assert tool.name == "_structured_tool_call"
 
     # Claude 4.5+ uses native structured outputs, so no tool is needed
     chat = ChatAnthropic(model="claude-sonnet-4-5")
-    assert chat.provider.structured_output_tool(Person) is None
+    assert chat.provider.structured_output_tool(Person, chat.model) is None
 
     # ...unless tool mode is forced
     chat = ChatAnthropic(model="claude-sonnet-4-5", structured_output_mode="tool")
-    assert chat.provider.structured_output_tool(Person) is not None
+    assert chat.provider.structured_output_tool(Person, chat.model) is not None
 
 
 def test_otel_provider_name_mapping():
@@ -1284,7 +1283,7 @@ def test_duration_metric_tagged_with_error_when_finalize_fails(
     chat = ChatOpenAI(model="gpt-4o-mini")
     _mock_completion(chat)
 
-    def bad_finalize(provider, turn):
+    def bad_finalize(provider, model, turn):
         raise ValueError("finalization blew up")
 
     monkeypatch.setattr(_chat, "finalize_assistant_turn", bad_finalize)
@@ -1527,3 +1526,29 @@ def test_histogram_buckets_follow_semconv_advisory(
         points["gen_ai.client.inference.operation.input_tokens"][0].explicit_bounds
     )
     assert token_bounds == _otel.TOKEN_BUCKETS
+
+
+def test_span_model_follows_chat_not_shared_provider(
+    otel_setup: InMemorySpanExporter,
+):
+    # A fork shares the provider; changing the fork's model must not change
+    # the model recorded on the original chat's spans.
+    chat = ChatOpenAI(model="gpt-4o-mini")
+    fork = copy.deepcopy(chat)
+    fork.model = "other"
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("provider blew up")
+
+    chat.provider.chat_perform = boom  # type: ignore[method-assign]
+
+    with pytest.raises(RuntimeError, match="provider blew up"):
+        chat.chat("Say hello.")
+
+    spans = otel_setup.get_finished_spans()
+    chat_spans = [s for s in spans if s.name.startswith("chat ")]
+    agent_spans = [s for s in spans if s.name == "invoke_agent"]
+    assert [s.name for s in chat_spans] == ["chat gpt-4o-mini"]
+    for span in (*agent_spans, *chat_spans):
+        attrs = span.attributes or {}
+        assert attrs.get("gen_ai.request.model") == "gpt-4o-mini"

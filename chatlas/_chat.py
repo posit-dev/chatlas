@@ -24,6 +24,7 @@ from typing import (
     Sequence,
     TypeVar,
     Union,
+    cast,
     overload,
 )
 
@@ -62,6 +63,7 @@ from ._display import (
 )
 from ._logging import log_tool_error
 from ._mcp_manager import MCPSessionManager
+from ._model import Model, copy_model
 from ._otel import AgentOtel, ChatOtel, ToolOtel, activate_span
 from ._provider import ModelInfo, Provider, StandardModelParams, SubmitInputArgsT
 from ._stream_controller import StreamController
@@ -166,6 +168,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         provider: Provider,
         system_prompt: Optional[str] = None,
         kwargs_chat: Optional[SubmitInputArgsT] = None,
+        *,
+        model: Optional[Model] = None,
     ):
         """
         Create a new chat object.
@@ -181,12 +185,26 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             These arguments persist across all chat interactions and will be
             merged with any kwargs passed to individual methods like `chat()` or
             `stream()`. They also take precedence over any parameters set via
-            `set_model_params()`.
+            `set_model_params()`. Stored on the chat's [](`~chatlas.types.Model`) as
+            `extra_args`.
+        model
+            The [](`~chatlas.types.Model`) to use.
         """
+        if model is not None:
+            # The chat owns its Model; don't share settings with the caller's.
+            model = copy_model(model)
+        elif provider._chat_model is not None:
+            # Only the name: settings belong to whichever chat stashed it.
+            model = Model(name=provider._chat_model.name)
+        else:
+            raise ValueError("`model` is required.")
+        if kwargs_chat:
+            model.extra_args.update(kwargs_chat)
+        self._model = model
         self.provider = provider
+        provider._chat_model = model
         self._turns: list[Turn] = []
         self.system_prompt = system_prompt
-        self.kwargs_chat: SubmitInputArgsT = kwargs_chat or {}
         self._conversation_id: Optional[str] = None
 
         self._tools: dict[str, Tool | ToolBuiltIn] = {}
@@ -195,9 +213,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         self._current_display: Optional[MarkdownDisplay] = None
         self.set_echo_options()
         self._mcp_manager = MCPSessionManager()
-
-        # Chat input parameters from `set_model_params()`
-        self._standard_model_params: StandardModelParams = {}
 
     def close(self) -> None:
         """
@@ -527,15 +542,39 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         str
             The model currently used by the chat.
         """
-        return self.provider.model
+        return self._model.name
 
     @model.setter
     def model(self, value: str):
         old_provider = self.provider
         new_provider = old_provider.set_model(value)
+        self._model.name = value
         if new_provider is not old_provider:
             old_provider.close()
+            new_provider._chat_model = self._model
         self.provider = new_provider
+
+    def get_model_object(self) -> Model:
+        """
+        Get the chat's [](`~chatlas.types.Model`).
+
+        This is for expert use: most of the time, [](`~chatlas.Chat.model`),
+        [](`~chatlas.Chat.set_model_params`), and `kwargs_chat` are all you
+        need. The returned object is a copy, so changing it doesn't affect the
+        chat; use those instead.
+        """
+        return copy_model(self._model)
+
+    @property
+    def kwargs_chat(self) -> SubmitInputArgsT:
+        """
+        Additional arguments sent with every request (see `Chat(kwargs_chat=)`).
+        """
+        return cast("SubmitInputArgsT", self._model.extra_args)
+
+    @kwargs_chat.setter
+    def kwargs_chat(self, value: SubmitInputArgsT):
+        self._model.extra_args = dict(value)
 
     @property
     def conversation_id(self) -> str | None:
@@ -709,12 +748,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
             # Try to compute cost from pricing database
             if tokens is not None:
-                cost = get_token_cost(self.provider.name, self.provider.model, tokens)
+                cost = get_token_cost(self.provider.name, self._model.name, tokens)
                 if cost is not None:
                     return cost
                 raise KeyError(
                     f"We could not locate pricing information for model "
-                    f"'{self.provider.model}' from provider '{self.provider.name}'. "
+                    f"'{self._model.name}' from provider '{self.provider.name}'. "
                     "If you know the pricing for this model, specify it in `token_price`."
                 )
 
@@ -795,6 +834,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
         return self.provider.token_count(
             self._token_count_turns(include, *args),
+            model=self._model,
             tools=self._tools,
             data_model=data_model,
         )
@@ -851,6 +891,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
         return await self.provider.token_count_async(
             self._token_count_turns(include, *args),
+            model=self._model,
             tools=self._tools,
             data_model=data_model,
         )
@@ -1114,7 +1155,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
         (imodel, isolver, _) = try_import_inspect()
 
-        model = self.provider.model
+        model = self._model.name
 
         @isolver.solver(f"chatlas_{self.provider.name}_{model}")
         def _solver():
@@ -1588,6 +1629,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: type[BaseModelT],
         echo: EchoOptions = "none",
         stream: bool = False,
+        include_tools: bool = True,
         kwargs: Optional[SubmitInputArgsT] = None,
     ) -> BaseModelT:
         """
@@ -1609,6 +1651,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
               - `"none"`: Do not echo any content.
         stream
             Whether to stream the response (i.e., have the response appear in chunks).
+        include_tools
+            Whether the model can call the chat's registered tools. Set to
+            `False` if the provider doesn't support tools with structured output.
         kwargs
             Additional keyword arguments to pass to the method used for requesting
             the response.
@@ -1623,6 +1668,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             data_model=data_model,
             echo=echo,
             stream=stream,
+            include_tools=include_tools,
             kwargs=kwargs,
         )
         return data_model.model_validate(dat)
@@ -1656,18 +1702,21 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: type[BaseModel],
         echo: EchoOptions = "none",
         stream: bool = False,
+        include_tools: bool = True,
         kwargs: Optional[SubmitInputArgsT] = None,
     ) -> dict[str, Any]:
         display = self._markdown_display(echo=echo)
 
         response = ChatResponse(
-            self._submit_turns(
+            self._chat_impl(
                 user_turn(*args, prior_turns=self.get_turns()),
                 data_model=data_model,
                 echo=echo,
+                content="text",
                 stream=stream,
                 kwargs=kwargs,
                 controller=StreamController(),
+                include_tools=include_tools,
             )
         )
 
@@ -1686,6 +1735,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: type[BaseModelT],
         echo: EchoOptions = "none",
         stream: bool = False,
+        include_tools: bool = True,
         kwargs: Optional[SubmitInputArgsT] = None,
     ) -> BaseModelT:
         """
@@ -1708,6 +1758,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         stream
             Whether to stream the response (i.e., have the response appear in chunks).
             Defaults to `True` if `echo` is not "none".
+        include_tools
+            Whether the model can call the chat's registered tools. Set to
+            `False` if the provider doesn't support tools with structured output.
         kwargs
             Additional keyword arguments to pass to the method used for requesting
             the response.
@@ -1722,6 +1775,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             data_model=data_model,
             echo=echo,
             stream=stream,
+            include_tools=include_tools,
             kwargs=kwargs,
         )
         return data_model.model_validate(dat)
@@ -1757,18 +1811,21 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: type[BaseModel],
         echo: EchoOptions = "none",
         stream: bool = False,
+        include_tools: bool = True,
         kwargs: Optional[SubmitInputArgsT] = None,
     ) -> dict[str, Any]:
         display = self._markdown_display(echo=echo)
 
         response = ChatResponseAsync(
-            self._submit_turns_async(
+            self._chat_impl_async(
                 user_turn(*args, prior_turns=self.get_turns()),
                 data_model=data_model,
                 echo=echo,
+                content="text",
                 stream=stream,
                 kwargs=kwargs,
                 controller=StreamController(),
+                include_tools=include_tools,
             )
         )
 
@@ -1900,11 +1957,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             discard.append("stop_sequences")
 
         for key in discard:
-            if key in self._standard_model_params:
-                del self._standard_model_params[key]
+            if key in self._model.params:
+                del self._model.params[key]
 
         # Update the standard model parameters
-        self._standard_model_params.update(params)
+        self._model.params.update(params)
 
     async def register_mcp_tools_http_stream_async(
         self,
@@ -2716,7 +2773,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
         input_messages = []
         for x in input_turns:
-            input_messages.extend(x.to_inspect_messages(self.provider.model))
+            input_messages.extend(x.to_inspect_messages(self._model.name))
 
         from inspect_ai.dataset import Sample
 
@@ -2740,6 +2797,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: Optional[type[BaseModel]] = None,
         *,
         controller: StreamController,
+        include_tools: bool = True,
     ) -> Generator[str, None, None]: ...
 
     @overload
@@ -2753,6 +2811,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: Optional[type[BaseModel]] = None,
         *,
         controller: StreamController,
+        include_tools: bool = True,
     ) -> Generator[StreamedContent, None, None]: ...
 
     def _chat_impl(
@@ -2765,8 +2824,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: Optional[type[BaseModel]] = None,
         *,
         controller: StreamController,
+        include_tools: bool = True,
     ) -> Generator[str | Content, None, None]:
-        with AgentOtel(self.provider, self._conversation_id) as agent_otel:
+        with AgentOtel(
+            self.provider, self._model.name, self._conversation_id
+        ) as agent_otel:
             user_turn_result: UserTurn | None = user_turn
             while user_turn_result is not None:
                 agent_otel.note_request()
@@ -2779,6 +2841,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     content_mode=content,
                     controller=controller,
                     _otel_parent=agent_otel.span,
+                    include_tools=include_tools,
                 )
                 try:
                     for chunk in turn_generator:
@@ -2797,6 +2860,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 # Don't invoke tools if the stream was cancelled
                 if controller.cancelled:
                     agent_otel.cancelled = True
+                if controller.cancelled or not include_tools:
                     break
 
                 all_results: list[ContentToolResult] = []
@@ -2834,6 +2898,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: Optional[type[BaseModel]] = None,
         *,
         controller: StreamController,
+        include_tools: bool = True,
     ) -> AsyncGenerator[str, None]: ...
 
     @overload
@@ -2847,6 +2912,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: Optional[type[BaseModel]] = None,
         *,
         controller: StreamController,
+        include_tools: bool = True,
     ) -> AsyncGenerator[StreamedContent, None]: ...
 
     async def _chat_impl_async(
@@ -2859,8 +2925,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         data_model: Optional[type[BaseModel]] = None,
         *,
         controller: StreamController,
+        include_tools: bool = True,
     ) -> AsyncGenerator[str | Content, None]:
-        with AgentOtel(self.provider, self._conversation_id) as agent_otel:
+        with AgentOtel(
+            self.provider, self._model.name, self._conversation_id
+        ) as agent_otel:
             user_turn_result: UserTurn | None = user_turn
             while user_turn_result is not None:
                 agent_otel.note_request()
@@ -2873,6 +2942,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     content_mode=content,
                     controller=controller,
                     _otel_parent=agent_otel.span,
+                    include_tools=include_tools,
                 )
                 try:
                     async for chunk in turn_generator:
@@ -2888,6 +2958,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 # Don't invoke tools if the stream was cancelled
                 if controller.cancelled:
                     agent_otel.cancelled = True
+                if controller.cancelled or not include_tools:
                     break
 
                 all_results: list[ContentToolResult] = []
@@ -2930,6 +3001,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         *,
         controller: StreamController,
         _otel_parent: Optional[Span] = None,
+        include_tools: bool = True,
     ) -> Generator[str, None, None]: ...
 
     @overload
@@ -2944,6 +3016,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         content_mode: Literal["all"],
         controller: StreamController,
         _otel_parent: Optional[Span] = None,
+        include_tools: bool = True,
     ) -> Generator[str | Content, None, None]: ...
 
     def _submit_turns(
@@ -2957,14 +3030,17 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         _otel_parent: Optional[Span] = None,
         *,
         controller: StreamController,
+        include_tools: bool = True,
     ) -> Generator[str | Content, None, None]:
-        if any(isinstance(x, Tool) and x._is_async for x in self._tools.values()):
+        request_tools = self._tools if include_tools else {}
+        if any(isinstance(x, Tool) and x._is_async for x in request_tools.values()):
             raise ValueError("Cannot use async tools in a synchronous chat")
 
         request_turns = [*self._turns, user_turn]
         provider_turns = normalize_turns_for_provider(request_turns)
         with ChatOtel(
             self.provider,
+            self._model.name,
             request_turns,
             _otel_parent,
             self._conversation_id,
@@ -2996,7 +3072,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             # Start collecting additional keyword args (from model parameters)
             all_kwargs = self._collect_all_kwargs(kwargs)
 
-            otel.record_request_params(self._standard_model_params)
+            otel.record_request_params(self._model.params)
 
             if stream:
                 # Activate the chat span only around the bounded provider calls
@@ -3006,9 +3082,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 # consumer's scope.
                 with activate_span(otel.span):
                     response = self.provider.chat_perform(
+                        model=self._model,
                         stream=True,
                         turns=provider_turns,
-                        tools=self._tools,
+                        tools=request_tools,
                         data_model=data_model,
                         kwargs=all_kwargs,
                     )
@@ -3052,7 +3129,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         emit_image_contents(turn, emit)
                         if echo == "all":
                             emit_other_contents(turn, emit)
-                        turn = finalize_assistant_turn(self.provider, turn)
+                        turn = finalize_assistant_turn(self.provider, self._model, turn)
                         otel.record_output(turn)
                         acc.complete_turn(turn)
                     else:
@@ -3068,9 +3145,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             else:
                 with activate_span(otel.span):
                     response = self.provider.chat_perform(
+                        model=self._model,
                         stream=False,
                         turns=provider_turns,
-                        tools=self._tools,
+                        tools=request_tools,
                         data_model=data_model,
                         kwargs=all_kwargs,
                     )
@@ -3093,7 +3171,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 if echo == "all":
                     emit_other_contents(turn, emit)
 
-                turn = finalize_assistant_turn(self.provider, turn)
+                turn = finalize_assistant_turn(self.provider, self._model, turn)
                 otel.record_output(turn)
                 self._turns.extend([user_turn, turn])
                 otel.record_completed(response)
@@ -3110,6 +3188,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         *,
         controller: StreamController,
         _otel_parent: Optional[Span] = None,
+        include_tools: bool = True,
     ) -> AsyncGenerator[str, None]: ...
 
     @overload
@@ -3124,6 +3203,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         content_mode: Literal["all"],
         controller: StreamController,
         _otel_parent: Optional[Span] = None,
+        include_tools: bool = True,
     ) -> AsyncGenerator[str | Content, None]: ...
 
     async def _submit_turns_async(
@@ -3137,11 +3217,14 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         _otel_parent: Optional[Span] = None,
         *,
         controller: StreamController,
+        include_tools: bool = True,
     ) -> AsyncGenerator[str | Content, None]:
+        request_tools = self._tools if include_tools else {}
         request_turns = [*self._turns, user_turn]
         provider_turns = normalize_turns_for_provider(request_turns)
         with ChatOtel(
             self.provider,
+            self._model.name,
             request_turns,
             _otel_parent,
             self._conversation_id,
@@ -3173,7 +3256,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             # Start collecting additional keyword args (from model parameters)
             all_kwargs = self._collect_all_kwargs(kwargs)
 
-            otel.record_request_params(self._standard_model_params)
+            otel.record_request_params(self._model.params)
 
             if stream:
                 # Activate the chat span only around the bounded provider calls
@@ -3183,9 +3266,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 # consumer's scope.
                 with activate_span(otel.span):
                     response = await self.provider.chat_perform_async(
+                        model=self._model,
                         stream=True,
                         turns=provider_turns,
-                        tools=self._tools,
+                        tools=request_tools,
                         data_model=data_model,
                         kwargs=all_kwargs,
                     )
@@ -3231,7 +3315,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         emit_image_contents(turn, emit)
                         if echo == "all":
                             emit_other_contents(turn, emit)
-                        turn = finalize_assistant_turn(self.provider, turn)
+                        turn = finalize_assistant_turn(self.provider, self._model, turn)
                         otel.record_output(turn)
                         acc.complete_turn(turn)
                     else:
@@ -3247,9 +3331,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             else:
                 with activate_span(otel.span):
                     response = await self.provider.chat_perform_async(
+                        model=self._model,
                         stream=False,
                         turns=provider_turns,
-                        tools=self._tools,
+                        tools=request_tools,
                         data_model=data_model,
                         kwargs=all_kwargs,
                     )
@@ -3272,7 +3357,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 if echo == "all":
                     emit_other_contents(turn, emit)
 
-                turn = finalize_assistant_turn(self.provider, turn)
+                turn = finalize_assistant_turn(self.provider, self._model, turn)
                 otel.record_output(turn)
                 self._turns.extend([user_turn, turn])
                 otel.record_completed(response)
@@ -3283,11 +3368,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
     ) -> SubmitInputArgsT:
         # Start collecting additional keyword args (from model parameters)
         all_kwargs = self.provider.translate_model_params(
-            params=self._standard_model_params,
+            params=self._model.params,
         )
 
         # Add any additional kwargs provided by the user
-        if self.kwargs_chat:
+        if self._model.extra_args:
             all_kwargs.update(self.kwargs_chat)
 
         if kwargs:
@@ -3578,7 +3663,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         costs = [t.cost for t in complete_assistant_turns if t.cost is not None]
         total_cost = sum(costs) if costs else None
 
-        res = f"<Chat {self.provider.name}/{self.provider.model} turns={len(turns)}"
+        res = f"<Chat {self.provider.name}/{self._model.name} turns={len(turns)}"
         token_info = format_tokens(tokens, total_cost)
         if token_info:
             res += f" {token_info}"
@@ -3610,10 +3695,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
         # Copy all attributes except the problematic provider attribute
         for key, value in self.__dict__.items():
-            if key != "provider":
-                setattr(result, key, copy.deepcopy(value, memo))
-            else:
+            if key == "provider":
                 setattr(result, key, value)
+            elif key == "_model":
+                setattr(result, key, copy_model(value))
+            else:
+                setattr(result, key, copy.deepcopy(value, memo))
 
         return result
 
@@ -3883,7 +3970,9 @@ async def aclose_response(response: Any) -> None:
             response.close()
 
 
-def finalize_assistant_turn(provider: Provider, turn: Turn) -> AssistantTurn:
+def finalize_assistant_turn(
+    provider: Provider, model: Model, turn: Turn
+) -> AssistantTurn:
     """Validate turn type, warn on incomplete responses, compute tokens and cost."""
     if not isinstance(turn, AssistantTurn):
         raise TypeError(f"Expected turn to be AssistantTurn, got {type(turn).__name__}")
@@ -3893,9 +3982,9 @@ def finalize_assistant_turn(provider: Provider, turn: Turn) -> AssistantTurn:
     if turn.tokens is None and turn.completion:
         turn.tokens = provider.value_tokens(turn.completion)
     if turn.cost is None and turn.completion:
-        turn.cost = provider.value_cost(turn.completion, turn.tokens)
+        turn.cost = provider.value_cost(turn.completion, turn.tokens, model=model)
     if turn.tokens is not None:
-        tokens_log(provider, turn.tokens)
+        tokens_log(provider, model.name, turn.tokens)
     return turn
 
 

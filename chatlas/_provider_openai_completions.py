@@ -39,6 +39,7 @@ from ._content import (
 from ._content_file import ensure_bytes
 from ._logging import log_model_default
 from ._merge import merge_dicts
+from ._model import Model
 from ._provider import StandardModelParamNames, StandardModelParams
 from ._provider_openai_generic import (
     BatchResult,
@@ -133,7 +134,7 @@ def ChatOpenAICompletions(
     base_url, _ = resolve_openai_base_url(base_url, kwargs)
 
     if model is None:
-        model = log_model_default("gpt-5.6-terra")
+        model = log_model_default("gpt-6.1-terra")
 
     if strict is None:
         strict = urlparse(base_url).hostname == "api.openai.com"
@@ -141,13 +142,13 @@ def ChatOpenAICompletions(
     return Chat(
         provider=OpenAICompletionsProvider(
             api_key=api_key,
-            model=model,
             base_url=base_url,
             seed=seed,
             preserve_thinking=preserve_thinking,
             strict=strict,
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
     )
 
@@ -209,7 +210,6 @@ class OpenAICompletionsProvider(
         self,
         *,
         api_key: str | None = None,
-        model: str,
         base_url: str = "https://api.openai.com/v1",
         name: str = "OpenAI",
         seed: int | None = None,
@@ -219,7 +219,6 @@ class OpenAICompletionsProvider(
     ):
         super().__init__(
             api_key=api_key,
-            model=model,
             base_url=base_url,
             name=name,
             kwargs=kwargs,
@@ -231,26 +230,35 @@ class OpenAICompletionsProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         return self._client.chat.completions.create(**kwargs)  # type: ignore
 
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         return await self._async_client.chat.completions.create(**kwargs)  # type: ignore
+
+    def _use_strict(self, model: Model) -> bool:
+        return self._strict
 
     def _chat_perform_args(
         self,
@@ -259,6 +267,8 @@ class OpenAICompletionsProvider(
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
+        *,
+        model: Model,
     ) -> "SubmitInputArgs":
         tool_schemas = []
         for tool in tools.values():
@@ -271,7 +281,7 @@ class OpenAICompletionsProvider(
         kwargs_full: "SubmitInputArgs" = {
             "stream": stream,
             "messages": self._turns_as_inputs(turns),
-            "model": self.model,
+            "model": model.name,
             **(kwargs or {}),
         }
 
@@ -296,16 +306,12 @@ class OpenAICompletionsProvider(
             # Strict mode (constrained decoding) is an OpenAI implementation
             # detail, not part of JSON Schema; only opt in for backends that
             # actually enforce it.
-            if self._strict:
+            if self._use_strict(model):
                 json_schema["strict"] = True
             kwargs_full["response_format"] = {
                 "type": "json_schema",
                 "json_schema": json_schema,
             }
-            # Apparently OpenAI gets confused if you include
-            # both response_format and tools
-            if "tools" in kwargs_full:
-                del kwargs_full["tools"]
 
         if stream and "stream_options" not in kwargs_full:
             kwargs_full["stream_options"] = {"include_usage": True}
@@ -552,8 +558,13 @@ class OpenAICompletionsProvider(
         if reasoning:
             contents.append(ContentThinking(thinking=reasoning))
 
+        # Text sent alongside a tool call is a preamble ("Let me check..."),
+        # not the structured data, which arrives after the tool loop.
+        has_tool_call = any(x.type == "function" for x in message.tool_calls or [])
+        parse_json = has_data_model and not has_tool_call
+
         if message.content:
-            if has_data_model:
+            if parse_json:
                 data = message.content
                 # Some providers (e.g., Cloudflare) may already provide a dict
                 if not isinstance(data, dict):

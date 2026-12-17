@@ -188,7 +188,7 @@ class TestChatBedrockDispatch:
         chat = ChatBedrock(model="openai.gpt-5.6-sol", aws_region="us-east-1")
         assert isinstance(chat.provider, BedrockResponsesProvider)
         assert chat.provider.name == "AWS/Bedrock"
-        assert chat.provider.model == "openai.gpt-5.6-sol"
+        assert chat.model == "openai.gpt-5.6-sol"
 
     def test_client_points_at_the_openai_v1_mantle_path(self):
         chat = ChatBedrock(model="xai.grok-4.3", aws_region="us-west-2")
@@ -199,7 +199,7 @@ class TestChatBedrockDispatch:
 
     def test_cross_region_prefix_is_stripped_from_the_responses_model(self):
         chat = ChatBedrock(model="us.openai.gpt-5.6-sol", aws_region="us-east-1")
-        assert chat.provider.model == "openai.gpt-5.6-sol"
+        assert chat.model == "openai.gpt-5.6-sol"
 
     def test_list_models_uses_the_v1_mantle_path(self):
         # Mantle serves model listings at /v1/models; /openai/v1/models 404s,
@@ -310,12 +310,12 @@ class TestMessagesProvider:
         from chatlas._provider_bedrock import DEFAULT_MODEL
 
         chat = ChatBedrock(api="messages", aws_region="us-east-1")
-        assert chat.provider.model == "anthropic.claude-sonnet-5"
-        assert DEFAULT_MODEL == "us.anthropic.claude-sonnet-5"
+        assert chat.model == "anthropic.claude-sonnet-5-5"
+        assert DEFAULT_MODEL == "us.anthropic.claude-sonnet-5-5"
 
     def test_cross_region_prefix_is_stripped_from_the_messages_model(self):
         chat = ChatBedrock(model="us.anthropic.claude-mythos-5", aws_region="us-east-1")
-        assert chat.provider.model == "anthropic.claude-mythos-5"
+        assert chat.model == "anthropic.claude-mythos-5"
 
     def test_cache_auto_becomes_a_5m_ttl(self):
         chat = ChatBedrock(
