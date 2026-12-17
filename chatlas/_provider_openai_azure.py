@@ -6,6 +6,7 @@ from openai import AsyncAzureOpenAI, AzureOpenAI
 from openai.types.chat import ChatCompletion
 
 from ._chat import Chat
+from ._model import Model
 from ._provider import no_file_management
 from ._provider_openai import OpenAIProvider
 from ._provider_openai_completions import OpenAICompletionsProvider
@@ -121,6 +122,7 @@ def ChatAzureOpenAI(
             api_key=api_key,
             kwargs=kwargs,
         ),
+        model=Model(name=deployment_id),
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
@@ -137,12 +139,10 @@ class OpenAIAzureProvider(OpenAIProvider):
         api_version: Optional[str] = None,
         api_key: Optional[str] = None,
         name: str = "Azure/OpenAI",
-        model: Optional[str] = "UnusedValue",
         kwargs: Optional["ChatAzureClientArgs"] = None,
     ):
         super().__init__(
             name=name,
-            model=deployment_id,
             # The OpenAI() constructor will fail if no API key is present.
             # However, a dummy value is fine -- AzureOpenAI() handles the auth.
             api_key=api_key or "not-used",
@@ -191,6 +191,7 @@ def ChatAzureOpenAICompletions(
             seed=seed,
             kwargs=kwargs,
         ),
+        model=Model(name=deployment_id),
         system_prompt=system_prompt,
     )
 
@@ -205,12 +206,10 @@ class OpenAIAzureCompletionsProvider(OpenAICompletionsProvider):
         api_key: Optional[str] = None,
         seed: int | None = None,
         name: str = "Azure/OpenAI",
-        model: Optional[str] = "UnusedValue",
         kwargs: Optional["ChatAzureClientArgs"] = None,
     ):
         super().__init__(
             name=name,
-            model=deployment_id,
             seed=seed,
             # Azure OpenAI supports OpenAI's strict mode for structured outputs
             strict=True,

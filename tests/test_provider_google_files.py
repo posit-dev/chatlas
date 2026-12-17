@@ -15,7 +15,7 @@ FILE_URI = "https://generativelanguage.googleapis.com/v1beta/files/abc"
 
 
 def test_google_uploaded_part():
-    prov = GoogleProvider(model="gemini-2.0-flash", api_key="dummy", kwargs=None)
+    prov = GoogleProvider(api_key="dummy", kwargs=None)
     c = ContentUploaded(id=FILE_URI, mime_type="application/pdf", provider="google")
     part = prov._as_part_type(c)
     assert part.file_data is not None
@@ -24,7 +24,7 @@ def test_google_uploaded_part():
 
 
 def test_google_uploaded_part_wrong_provider_raises():
-    prov = GoogleProvider(model="gemini-2.0-flash", api_key="dummy", kwargs=None)
+    prov = GoogleProvider(api_key="dummy", kwargs=None)
     c = ContentUploaded(id="file_123", mime_type="application/pdf", provider="openai")
     with pytest.raises(ValueError, match="uploaded to provider 'openai'"):
         prov._as_part_type(c)
@@ -50,7 +50,7 @@ def google_file(state: str, *, uri: str | None = FILE_URI, error: object = None)
 def test_google_upload_waits_for_active(monkeypatch):
     from unittest.mock import MagicMock
 
-    prov = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    prov = GoogleProvider(api_key="dummy", kwargs=None)
     monkeypatch.setattr("chatlas._provider_google.time.sleep", lambda _: None)
     prov._client.files.upload = MagicMock(return_value=google_file("PROCESSING"))
     get = MagicMock(
@@ -70,7 +70,7 @@ def test_google_upload_waits_for_active(monkeypatch):
 def test_google_upload_raises_on_failed_state(monkeypatch):
     from unittest.mock import MagicMock
 
-    prov = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    prov = GoogleProvider(api_key="dummy", kwargs=None)
     monkeypatch.setattr("chatlas._provider_google.time.sleep", lambda _: None)
     prov._client.files.upload = MagicMock(return_value=google_file("PROCESSING"))
     prov._client.files.get = MagicMock(
@@ -85,7 +85,7 @@ def test_google_upload_raises_on_failed_state(monkeypatch):
 async def test_google_upload_async_waits_for_active(monkeypatch):
     from unittest.mock import AsyncMock
 
-    prov = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    prov = GoogleProvider(api_key="dummy", kwargs=None)
 
     async def no_sleep(_):
         return None
@@ -151,7 +151,6 @@ def test_google_meta_to_content_accepts_active_file():
 
 def test_google_files_api_raises_on_vertex():
     prov = GoogleProvider(
-        model="gemini-2.0-flash",
         api_key="dummy",
         name="Google/Vertex",
         kwargs={"vertexai": True},

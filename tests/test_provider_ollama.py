@@ -1,5 +1,4 @@
 import pytest
-
 from chatlas import ChatOllama
 from chatlas._provider_ollama import is_local_ollama
 
@@ -123,3 +122,15 @@ def test_ollama_model_with_explicit_latest_tag_accepted(monkeypatch):
     )
 
     ChatOllama(model="llama3.2:latest", base_url="http://localhost:11434")
+
+
+def test_ollama_no_model_still_errors_on_chat(monkeypatch):
+    monkeypatch.setattr("chatlas._provider_ollama.has_ollama", lambda base_url: True)
+    monkeypatch.setattr(
+        "chatlas._provider_ollama.ollama_model_info", lambda base_url: _MODELS
+    )
+
+    chat = ChatOllama()
+    assert [m["id"] for m in chat.list_models()] == ["qwen3:4b", "llama3.2"]
+    with pytest.raises(ValueError, match="Must specify model"):
+        chat.chat("hi", echo="none")
