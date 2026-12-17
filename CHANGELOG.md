@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### New features
 
 * Files uploaded with `chat.files` can now be reused later from their id alone: pass the result of `chat.files.get()` (or an item from `chat.files.list()`) straight to `.chat()`, e.g. `chat.chat("Summarize this.", chat.files.get("file_011CRabc..."))`. More generally, any object with a `to_content()` method is now accepted as chat input, so other packages can make their own objects usable in a chat. (#417)
+* New `content_audio_file()` lets you hand a chat an audio file the same way `content_image_file()` already handles images, e.g. `chat.chat(content_audio_file("standup.mp3"), "What action items were assigned?")`. `ChatGoogle()`/`ChatVertex()` accept wav, mp3, aiff, aac, ogg, and flac; `ChatOpenAICompletions()` accepts wav/mp3 only. `ChatAnthropic()` and `ChatOpenAI()` raise a clear error, since neither supports audio input. (#346)
 * MCP tool results now keep more of what the server sends: `structuredContent` is passed to the model instead of being dropped, and the result's `_meta` is available in `ContentToolResult.extra`, so servers can send client-only hints (e.g. shinychat display options) that the model never sees.
 
 ### Improvements
@@ -40,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `chat.app()` no longer fails on startup with shinychat 0.8.0 or later when the chat already has turns, and those earlier turns now appear in the app. To show them, `.app()` turns off shinychat's own conversation history; pass `history=True` to keep it instead. (#512)
 * Resuming a chat that ended with an unanswered tool request no longer fails on providers built on Chat Completions (`ChatOpenAICompletions()`, `ChatOpenRouter()`, `ChatGroq()`, etc.). (#476)
 * Token usage and cost are no longer under-reported for `ChatGoogle()`/`ChatVertex()` with built-in tools such as URL context and search, or for streamed `ChatAnthropic()`/`ChatBedrockAnthropic()` turns that use server tools such as web search. (#485, #466)
+* `ChatGoogle()` no longer crashes with a validation error on a response that contains audio, such as Gemini text-to-speech or native-audio output; the audio is now represented as content you can inspect instead. (#346)
 * `ChatBedrock()` now works with models that some AWS regions serve only through the Responses or Messages API (e.g. Gemma 4 in `eu-central-1`). (#512)
 * Generator tools ("progressive results") now work with `.chat_async()` and `.stream_async()`.
 * MCP tools registered with a `namespace` can now be called. (#458)
