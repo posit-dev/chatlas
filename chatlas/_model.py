@@ -1,0 +1,49 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    # _provider imports this module, so a runtime import would be circular
+    from ._provider import StandardModelParams
+
+
+@dataclass
+class Model:
+    """
+    A model configuration.
+
+    A `Model` captures the details of a specific model: its name, standard
+    parameters, and any extra arguments to include in the API request body.
+    It's paired with a [](`~chatlas.Provider`), which captures *who* you're
+    talking to, while the `Model` captures *what* you're asking for.
+
+    You generally don't need to create `Model` objects directly; they're
+    created for you by `Chat*()` functions like [](`~chatlas.ChatOpenAI`) and
+    [](`~chatlas.ChatAnthropic`). Use [](`~chatlas.Chat.get_model_object`) to
+    get the one a chat is using.
+
+    Parameters
+    ----------
+    name
+        Name of the model (e.g. `"gpt-4.1"`, `"claude-sonnet-4-6"`).
+    params
+        Standard model parameters, as set by
+        [](`~chatlas.Chat.set_model_params`).
+    extra_args
+        Extra arguments to include in every request body (the same as
+        `Chat(kwargs_chat=)`).
+
+    Examples
+    --------
+    ```python
+    from chatlas import Model
+
+    Model(name="gpt-4.1")
+    Model(name="claude-sonnet-4-6", params={"temperature": 0})
+    ```
+    """
+
+    name: str
+    params: StandardModelParams = field(default_factory=lambda: {})
+    extra_args: dict[str, Any] = field(default_factory=lambda: {})

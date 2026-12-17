@@ -225,6 +225,7 @@ quartodoc:
     - title: Implement a model provider
       contents:
         - Provider
+        - Model
     - title: User-facing types
       contents:
         - types.Content
