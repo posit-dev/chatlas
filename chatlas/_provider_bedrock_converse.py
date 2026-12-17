@@ -52,7 +52,7 @@ from ._provider_bedrock import (
     bedrock_credentials,
     bedrock_strip_region_prefix,
 )
-from ._tokens import get_price_info
+from ._tokens import get_price_info, get_token_cost
 from ._tools import Tool, ToolBuiltIn
 from ._turn import (
     AssistantTurn,
@@ -736,6 +736,43 @@ class BedrockConverseProvider(
     ) -> tuple[int, int, int] | None:
         return converse_tokens(completion["usage"])
 
+    def value_cost(
+        self,
+        completion: ConverseResponseTypeDef | None,
+        tokens: tuple[int, int, int] | None = None,
+        *,
+        model: Model,
+    ) -> float | None:
+        if tokens is None and completion is not None:
+            tokens = self.value_tokens(completion)
+        if tokens is None:
+            return None
+
+        # Claude bills cache writes at 125% of the input rate (5m TTL) or 200%
+        # (1h TTL), but `tokens` counts them at 100%.
+        # https://docs.claude.com/en/docs/build-with-claude/prompt-caching
+        model_id = bedrock_strip_region_prefix(model.name)
+        premium = 0.0
+        if completion is not None and model_id.startswith("anthropic."):
+            usage = completion["usage"]
+            # Explicit cache points can mix lifetimes in a single request.
+            if details := usage.get("cacheDetails"):
+                premium = sum(
+                    entry["inputTokens"] * (1.0 if entry["ttl"] == "1h" else 0.25)
+                    for entry in details
+                )
+            else:
+                premium = usage.get("cacheWriteInputTokens", 0) * (
+                    1.0 if self._cache == "1h" else 0.25
+                )
+
+        input_tokens, output_tokens, cached_tokens = tokens
+        return get_token_cost(
+            self.name,
+            model.name,
+            (input_tokens + premium, output_tokens, cached_tokens),
+        )
+
     def token_count(
         self,
         turns: list[Turn],
@@ -1026,7 +1063,7 @@ def converse_stop_reason(reason: str) -> str:
 
 def converse_tokens(usage: TokenUsageTypeDef) -> tuple[int, int, int]:
     return (
-        usage["inputTokens"],
+        usage["inputTokens"] + usage.get("cacheWriteInputTokens", 0),
         usage["outputTokens"],
         usage.get("cacheReadInputTokens", 0),
     )

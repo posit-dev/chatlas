@@ -29,6 +29,7 @@ from chatlas._provider_bedrock_converse import (
     decode_eventstream,
     decode_eventstream_async,
 )
+from chatlas._tokens import get_token_cost
 from chatlas._turn import UserTurn
 
 from .conftest import (
@@ -486,9 +487,7 @@ class TestContentSerialization:
         assert as_converse_content(
             ContentThinking(thinking="hmm", extra={"signature": "sig"})
         ) == {
-            "reasoningContent": {
-                "reasoningText": {"text": "hmm", "signature": "sig"}
-            }
+            "reasoningContent": {"reasoningText": {"text": "hmm", "signature": "sig"}}
         }
 
 
@@ -810,6 +809,21 @@ CONVERSE_RESPONSE = cast(
 )
 
 
+def usage_response(**usage: int) -> "ConverseResponseTypeDef":
+    return cast(
+        "ConverseResponseTypeDef",
+        {
+            **CONVERSE_RESPONSE,
+            "usage": {
+                "inputTokens": 100,
+                "outputTokens": 5,
+                "totalTokens": 105,
+                **usage,
+            },
+        },
+    )
+
+
 class TestResponseParsing:
     def provider(self):
         from chatlas._provider_bedrock_converse import BedrockConverseProvider
@@ -830,6 +844,64 @@ class TestResponseParsing:
         assert turn.tokens is not None
         assert turn.tokens[0] == 19
         assert turn.tokens[1] == 5
+
+    def test_cache_writes_count_as_input_tokens(self):
+        response = usage_response(cacheReadInputTokens=20, cacheWriteInputTokens=400)
+        assert self.provider().value_tokens(response) == (100 + 400, 5, 20)
+
+    def test_missing_cache_write_field_counts_as_zero(self):
+        assert self.provider().value_tokens(usage_response()) == (100, 5, 0)
+
+    @pytest.mark.parametrize(
+        "cache, model, billed_input",
+        [
+            ("auto", "us.anthropic.claude-sonnet-4-6", 5101.25),
+            ("5m", "in.anthropic.claude-sonnet-5", 5101.25),
+            ("1h", "us-gov.anthropic.claude-opus-4-8", 8102),
+        ],
+    )
+    def test_claude_cache_writes_cost_extra(
+        self, cache: Literal["auto", "5m", "1h"], model: str, billed_input: float
+    ):
+        provider = BedrockConverseProvider(
+            aws_profile=None,
+            aws_region="us-east-1",
+            base_url=None,
+            cache=cache,
+        )
+        response = usage_response(cacheWriteInputTokens=4001, totalTokens=4106)
+
+        expected = get_token_cost(provider.name, model, (billed_input, 5, 0))
+        assert expected is not None
+        assert provider.value_cost(response, model=Model(name=model)) == pytest.approx(
+            expected
+        )
+
+    def test_claude_cache_writes_use_reported_lifetimes(self):
+        provider = self.provider()
+        model = Model(name="us.anthropic.claude-sonnet-4-6")
+        response = usage_response(cacheWriteInputTokens=8000, totalTokens=8105)
+        response["usage"]["cacheDetails"] = [
+            {"ttl": "1h", "inputTokens": 6000},
+            {"ttl": "5m", "inputTokens": 2000},
+        ]
+
+        expected = get_token_cost(provider.name, model.name, (100 + 12000 + 2500, 5, 0))
+        assert expected is not None
+        assert provider.value_cost(response, model=model) == pytest.approx(expected)
+
+    def test_other_models_cost_cache_writes_as_regular_input(self):
+        model = "amazon.nova-pro-v1:0"
+        provider = BedrockConverseProvider(
+            aws_profile=None, aws_region="us-east-1", base_url=None
+        )
+        response = usage_response(cacheWriteInputTokens=400)
+
+        expected = get_token_cost(provider.name, model, (100 + 400, 5, 0))
+        assert expected is not None
+        assert provider.value_cost(response, model=Model(name=model)) == pytest.approx(
+            expected
+        )
 
     def test_tool_use_response_becomes_a_tool_request(self):
         from chatlas._content import ContentToolRequest
@@ -1181,9 +1253,7 @@ class TestConverseDispatch:
             "https://bedrock-mantle.us-west-2.api.aws/openai/v1"
         )
 
-    def test_mantle_base_url_defaults_to_mantle_endpoint_env_var(
-        self, monkeypatch
-    ):
+    def test_mantle_base_url_defaults_to_mantle_endpoint_env_var(self, monkeypatch):
         from chatlas._provider_bedrock import bedrock_base_url
 
         # Trailing slash is stripped before the API-specific path is appended.
@@ -1213,12 +1283,14 @@ class TestConverseDispatch:
             "AWS_ENDPOINT_URL_BEDROCK_MANTLE", "https://mantle.example.com"
         )
 
-        assert bedrock_models_base_url(
-            bedrock_base_url("responses", "us-west-2")
-        ) == "https://mantle.example.com/v1"
-        assert bedrock_models_base_url(
-            bedrock_base_url("messages", "us-west-2")
-        ) == "https://mantle.example.com/v1"
+        assert (
+            bedrock_models_base_url(bedrock_base_url("responses", "us-west-2"))
+            == "https://mantle.example.com/v1"
+        )
+        assert (
+            bedrock_models_base_url(bedrock_base_url("messages", "us-west-2"))
+            == "https://mantle.example.com/v1"
+        )
 
     def test_explicit_converse_forwards_config_without_validating_credentials(
         self, monkeypatch
