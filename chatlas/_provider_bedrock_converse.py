@@ -46,7 +46,11 @@ from ._provider import (
     StandardModelParamNames,
     StandardModelParams,
 )
-from ._provider_anthropic import AnthropicProvider
+from ._provider_anthropic import (
+    AnthropicProvider,
+    StructuredOutputMode,
+    supports_structured_outputs,
+)
 from ._provider_bedrock import (
     bedrock_base_url,
     bedrock_credentials,
@@ -92,6 +96,7 @@ if TYPE_CHECKING:
         ConverseResponseTypeDef,
         InferenceConfigurationTypeDef,
         MessageUnionTypeDef,
+        OutputConfigTypeDef,
         SystemContentBlockTypeDef,
         TokenUsageTypeDef,
         ToolChoiceTypeDef,
@@ -421,6 +426,7 @@ class BedrockConverseProvider(
         base_url: Optional[str],
         max_tokens: int = 4096,
         cache: Literal["auto", "5m", "1h", "none"] = "auto",
+        structured_output_mode: StructuredOutputMode = "auto",
         name: str = "AWS/Bedrock",
         kwargs: Optional[ConverseClientArgs] = None,
     ):
@@ -429,6 +435,7 @@ class BedrockConverseProvider(
         self._aws_region = aws_region
         self._max_tokens = max_tokens
         self._cache: Literal["auto", "5m", "1h", "none"] = cache
+        self._structured_output_mode = structured_output_mode
 
         resolved_base_url = base_url or bedrock_base_url("converse", aws_region)
         self._base_url = resolved_base_url
@@ -573,15 +580,26 @@ class BedrockConverseProvider(
             return self._converse_stream_async(args)
         return await self._converse_async(args)
 
+    def tool_history_requires_config(self) -> bool:
+        # Converse 400s with "The toolConfig field must be defined when using
+        # toolUse and toolResult content blocks" (it doesn't check that the
+        # specs match the history's tool names).
+        return True
+
     def can_stream(
         self, data_model: Optional[type[BaseModel]], *, model: Model
     ) -> bool:
-        # Structured data extraction is tool-based (a forced `toolChoice` on a
-        # tool whose input is `{"data": ...}`-wrapped), and Converse streams
-        # tool input in its own event type rather than as text, so a streamed
-        # response can't honor the extracted-JSON contract (`"".join(chunks)`
-        # would be empty). Fall back to a single non-streaming request.
-        return data_model is None
+        # Native structured output (`outputConfig`) streams JSON as ordinary
+        # text deltas. The tool-based strategy streams `{"data": ...}`-wrapped
+        # tool input in its own event type, which can't honor the
+        # `"".join(chunks)` contract, so `Chat` falls back to non-streaming.
+        return data_model is None or self._use_native_structured_output(model)
+
+    def _use_native_structured_output(self, model: Model) -> bool:
+        mode = self._structured_output_mode
+        return mode == "native" or (
+            mode == "auto" and supports_structured_outputs(model.name)
+        )
 
     def stream_content(
         self,
@@ -816,9 +834,9 @@ class BedrockConverseProvider(
 
     def structured_output_tool(
         self, data_model: type[BaseModel], model_name: str
-    ) -> Tool:
-        # The Converse API has no native structured output support, so
-        # `data_model` is always implemented via a private tool call.
+    ) -> Optional[Tool]:
+        if self._use_native_structured_output(Model(name=model_name)):
+            return None
         return AnthropicProvider.create_data_model_tool(data_model)
 
     def translate_model_params(self, params: StandardModelParams) -> ConverseSubmitArgs:
@@ -858,12 +876,15 @@ class BedrockConverseProvider(
             "inferenceConfig": inference_config,
         }
 
+        use_native_output = data_model is not None and (
+            self._use_native_structured_output(model)
+        )
         data_model_tool: Optional[Tool] = None
         tool_specs = [converse_tool_spec(tool) for tool in tools.values()]
         tool_config: Optional[ToolConfigurationTypeDef] = None
         if data_model is not None:
             data_model_tool = self.structured_output_tool(data_model, model.name)
-            assert data_model_tool is not None
+        if data_model_tool is not None:
             tool_specs.append(converse_tool_spec(data_model_tool))
 
         if tool_specs:
@@ -883,6 +904,27 @@ class BedrockConverseProvider(
         if extra_inference_config:
             inference_config.update(extra_inference_config)
         args.update(extra)
+
+        if data_model is not None and use_native_output:
+            from anthropic import transform_schema
+
+            # After `args.update(extra)`, so chatlas's `outputConfig` wins
+            # over a user-supplied one (mirroring `ChatAnthropic`).
+            args["outputConfig"] = cast(
+                "OutputConfigTypeDef",
+                {
+                    "textFormat": {
+                        "type": "json_schema",
+                        "structure": {
+                            "jsonSchema": {
+                                # The schema is a JSON *string* on the wire.
+                                "schema": json.dumps(transform_schema(data_model)),
+                                "name": data_model.__name__,
+                            }
+                        },
+                    }
+                },
+            )
 
         extra_system = extra.get("system")
         system = (
@@ -988,10 +1030,27 @@ class BedrockConverseProvider(
         message = completion["output"].get("message")
         contents: list[Content] = []
         if message is not None:
+            # Structured output arrives in one of two forms, depending on
+            # `structured_output_mode`: a `_structured_tool_call` toolUse
+            # block (tool mode), or as ordinary text (native `outputConfig`
+            # mode) -- mirroring `AnthropicProvider._as_turn`.
+            uses_tool_approach = has_data_model and any(
+                (cast(dict, block).get("toolUse") or {}).get("name")
+                == "_structured_tool_call"
+                for block in message["content"]
+            )
+            # In native mode, an ordinary registered tool call can arrive
+            # alongside a text preamble (e.g. "Let me check that.") on the
+            # way to the final JSON answer. Only the tool-free message is
+            # the terminal structured output -- a message with a tool call
+            # still needs Chat's tool loop, so its text isn't JSON yet.
+            has_ordinary_tool_use = not uses_tool_approach and any(
+                "toolUse" in cast(dict, block) for block in message["content"]
+            )
             for block in message["content"]:
                 tool_use = cast(dict, block).get("toolUse")
                 if (
-                    has_data_model
+                    uses_tool_approach
                     and tool_use
                     and tool_use["name"] == "_structured_tool_call"
                 ):
@@ -1006,6 +1065,13 @@ class BedrockConverseProvider(
                             "Expected data extraction tool to return a 'data' dictionary."
                         )
                     contents.append(ContentJson(value=data))
+                elif (
+                    has_data_model
+                    and not uses_tool_approach
+                    and not has_ordinary_tool_use
+                    and (text := cast(dict, block).get("text")) is not None
+                ):
+                    contents.append(ContentJson(value=json.loads(text)))
                 elif (content := content_from_converse_block(block)) is not None:
                     contents.append(content)
         return AssistantTurn(

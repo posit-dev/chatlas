@@ -3034,6 +3034,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         include_tools: bool = True,
     ) -> Generator[str | Content, None, None]:
         request_tools = self._tools if include_tools else {}
+        request_tools = self._keep_tools_for_history(include_tools, request_tools)
         if any(isinstance(x, Tool) and x._is_async for x in request_tools.values()):
             raise ValueError("Cannot use async tools in a synchronous chat")
 
@@ -3222,6 +3223,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         include_tools: bool = True,
     ) -> AsyncGenerator[str | Content, None]:
         request_tools = self._tools if include_tools else {}
+        request_tools = self._keep_tools_for_history(include_tools, request_tools)
         request_turns = [*self._turns, user_turn]
         provider_turns = normalize_turns_for_provider(request_turns)
         with ChatOtel(
@@ -3364,6 +3366,26 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 otel.record_output(turn)
                 self._turns.extend([user_turn, turn])
                 otel.record_completed(response)
+
+    def _keep_tools_for_history(
+        self, include_tools: bool, request_tools: dict[str, Tool | ToolBuiltIn]
+    ) -> dict[str, Tool | ToolBuiltIn]:
+        """Force tool specs back on when `include_tools=False` can't be honored.
+
+        Some providers (e.g. Bedrock Converse) reject a request whose turn
+        history contains tool-call content but whose current request omits
+        tool specs. `include_tools=False` (e.g. from `chat_structured()`) must
+        yield to that constraint rather than produce a broken request.
+        """
+        if include_tools or not self._tools:
+            return request_tools
+        if self.provider.tool_history_requires_config() and any(
+            isinstance(content, (ContentToolRequest, ContentToolResult))
+            for turn in self._turns
+            for content in turn.contents
+        ):
+            return self._tools
+        return request_tools
 
     def _resolve_stream(
         self,

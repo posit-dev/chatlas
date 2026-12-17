@@ -1515,11 +1515,15 @@ class TestStructuredOutputAndCaching:
         model: str = "us.anthropic.claude-sonnet-4-6",
         cache: Literal["auto", "5m", "1h", "none"] = "auto",
     ):
+        # These tests exercise the tool-based structured output strategy, so
+        # pin `structured_output_mode="tool"` (the default "auto" uses native
+        # `outputConfig` for this model).
         return BedrockConverseProvider(
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
             cache=cache,
+            structured_output_mode="tool",
         )
 
     def test_data_model_forces_a_tool_choice(self):
@@ -1929,10 +1933,13 @@ class TestStreamWithDataModel:
     """
 
     def provider(self) -> BedrockConverseProvider:
+        # The downgrade only happens in tool mode; "auto" uses native
+        # `outputConfig` for this model, which streams for real.
         return BedrockConverseProvider(
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
+            structured_output_mode="tool",
         )
 
     def test_stream_with_data_model_downgrades_gracefully(self):
@@ -2006,6 +2013,452 @@ class TestStreamWithDataModel:
         assert len(turn.contents) == 1
         assert isinstance(turn.contents[0], ContentJson)
         assert turn.contents[0].value == {"name": "John", "age": 15}
+
+
+class TestStructuredOutputMode:
+    """`structured_output_mode` selects native `outputConfig` vs forced tool call."""
+
+    @staticmethod
+    def provider(
+        mode: Literal["auto", "native", "tool"] = "auto",
+    ) -> BedrockConverseProvider:
+        return BedrockConverseProvider(
+            aws_profile=None,
+            aws_region="us-east-1",
+            base_url=None,
+            structured_output_mode=mode,
+        )
+
+    def test_can_stream_matrix(self):
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        default_model = Model(name="us.anthropic.claude-sonnet-4-6")
+
+        # No data_model always streams.
+        assert self.provider().can_stream(None, model=default_model) is True
+        # "auto" streams natively on supported models, and falls back to
+        # non-streaming tool calls elsewhere.
+        assert self.provider().can_stream(Person, model=default_model) is True
+        assert (
+            self.provider().can_stream(
+                Person, model=Model(name="amazon.nova-lite-v1:0")
+            )
+            is False
+        )
+        # "native" forces streaming even on unsupported models ...
+        assert (
+            self.provider(mode="native").can_stream(
+                Person, model=Model(name="amazon.nova-lite-v1:0")
+            )
+            is True
+        )
+        # ... and "tool" never streams with a data_model.
+        assert (
+            self.provider(mode="tool").can_stream(Person, model=default_model) is False
+        )
+
+    @staticmethod
+    def _chat_with_fake_response(
+        provider: BedrockConverseProvider,
+        model: str = "us.anthropic.claude-sonnet-4-6",
+    ) -> dict:
+        """Chat with a mocked `_converse`; return the captured request args."""
+        from unittest.mock import patch
+
+        from chatlas import Chat
+
+        request: dict = {}
+
+        def fake_converse(args):
+            request.update(args)
+            return _fake_data_model_converse_response()
+
+        chat = Chat(provider=provider, model=Model(name=model))
+        with patch.object(provider, "_converse", side_effect=fake_converse):
+            from pydantic import BaseModel
+
+            class Person(BaseModel):
+                name: str
+                age: int
+
+            chat.chat_structured("John, age 15", data_model=Person)
+        return request
+
+    def test_native_mode_sends_output_config(self):
+        request = self._chat_with_fake_response(self.provider())
+        assert "toolConfig" not in request
+        output_config = request["outputConfig"]
+        text_format = output_config["textFormat"]
+        assert text_format["type"] == "json_schema"
+        json_schema = text_format["structure"]["jsonSchema"]
+        assert json_schema["name"] == "Person"
+        schema = json.loads(json_schema["schema"])
+        assert schema["type"] == "object"
+        assert set(schema["properties"]) == {"name", "age"}
+
+    def test_tool_mode_forces_tool_call(self):
+        request = self._chat_with_fake_response(self.provider(mode="tool"))
+        assert "outputConfig" not in request
+        assert request["toolConfig"]["toolChoice"] == {
+            "tool": {"name": "_structured_tool_call"}
+        }
+
+    def test_auto_mode_unsupported_model_uses_tool_call(self):
+        request = self._chat_with_fake_response(
+            self.provider(), model="us.anthropic.claude-sonnet-4"
+        )
+        assert "outputConfig" not in request
+        assert request["toolConfig"]["toolChoice"] == {
+            "tool": {"name": "_structured_tool_call"}
+        }
+
+    def test_native_mode_forces_output_config_on_unsupported_model(self):
+        request = self._chat_with_fake_response(
+            self.provider(mode="native"), model="amazon.nova-lite-v1:0"
+        )
+        assert "outputConfig" in request
+        assert "toolConfig" not in request
+
+    @staticmethod
+    def _fake_native_converse_response():
+        return cast(
+            "ConverseResponseTypeDef",
+            {
+                "output": {
+                    "message": {
+                        "role": "assistant",
+                        "content": [{"text": '{"name": "John", "age": 15}'}],
+                    }
+                },
+                "stopReason": "end_turn",
+                "usage": {"inputTokens": 1, "outputTokens": 1, "totalTokens": 2},
+            },
+        )
+
+    @staticmethod
+    def _fake_native_stream_events() -> list[dict]:
+        return [
+            {"messageStart": {"role": "assistant"}},
+            {
+                "contentBlockDelta": {
+                    "contentBlockIndex": 0,
+                    "delta": {"text": '{"name": "Joh'},
+                }
+            },
+            {
+                "contentBlockDelta": {
+                    "contentBlockIndex": 0,
+                    "delta": {"text": 'n", "age": 15}'},
+                }
+            },
+            {"contentBlockStop": {"contentBlockIndex": 0}},
+            {"messageStop": {"stopReason": "end_turn"}},
+            {
+                "metadata": {
+                    "usage": {"inputTokens": 1, "outputTokens": 1, "totalTokens": 2}
+                }
+            },
+        ]
+
+    def test_native_response_text_becomes_content_json(self):
+        from unittest.mock import patch
+
+        from chatlas import Chat
+        from chatlas._content import ContentJson
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        provider = self.provider()
+        chat = Chat(
+            provider=provider, model=Model(name="us.anthropic.claude-sonnet-4-6")
+        )
+        with patch.object(
+            provider,
+            "_converse",
+            return_value=self._fake_native_converse_response(),
+        ):
+            chat.chat_structured("John, age 15", data_model=Person)
+
+        turn = chat.get_last_turn()
+        assert turn is not None
+        assert len(turn.contents) == 1
+        assert isinstance(turn.contents[0], ContentJson)
+        assert turn.contents[0].value == {"name": "John", "age": 15}
+
+    def test_native_mode_text_preamble_before_tool_call_is_not_json(self):
+        # A registered tool call can arrive with a text preamble on the way
+        # to the final JSON answer. The preamble isn't the terminal
+        # structured output, so it must not be parsed as JSON (which would
+        # raise before Chat's tool loop runs the tool).
+        from chatlas._content import ContentJson, ContentText, ContentToolRequest
+
+        completion = cast(
+            "ConverseResponseTypeDef",
+            {
+                "output": {
+                    "message": {
+                        "role": "assistant",
+                        "content": [
+                            {"text": "Let me check that."},
+                            {
+                                "toolUse": {
+                                    "toolUseId": "t1",
+                                    "name": "get_weather",
+                                    "input": {"city": "Chicago"},
+                                }
+                            },
+                        ],
+                    }
+                },
+                "stopReason": "tool_use",
+                "usage": {"inputTokens": 1, "outputTokens": 1, "totalTokens": 2},
+            },
+        )
+
+        turn = self.provider()._as_turn(completion, has_data_model=True)
+
+        assert not any(isinstance(c, ContentJson) for c in turn.contents)
+        assert any(
+            isinstance(c, ContentText) and c.text == "Let me check that."
+            for c in turn.contents
+        )
+        tool_requests = [c for c in turn.contents if isinstance(c, ContentToolRequest)]
+        assert len(tool_requests) == 1
+        assert tool_requests[0].name == "get_weather"
+
+    def test_native_mode_streams_incrementally(self):
+        import warnings
+        from unittest.mock import patch
+
+        from chatlas import Chat
+        from chatlas._content import ContentJson
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        provider = self.provider(mode="native")
+        chat = Chat(
+            provider=provider, model=Model(name="us.anthropic.claude-sonnet-4-6")
+        )
+        with patch.object(
+            provider,
+            "_converse_stream",
+            side_effect=lambda args: iter(self._fake_native_stream_events()),
+        ):
+            with warnings.catch_warnings():
+                # Native mode streams for real: no fallback warning.
+                warnings.simplefilter("error")
+                chunks = list(chat.stream("John, age 15", data_model=Person))
+
+        # Two text deltas arrive as two chunks, joining to the full JSON.
+        assert chunks == ['{"name": "Joh', 'n", "age": 15}']
+        person = Person.model_validate_json("".join(chunks))
+        assert person == Person(name="John", age=15)
+
+        turn = chat.get_last_turn()
+        assert turn is not None
+        assert isinstance(turn.contents[0], ContentJson)
+        assert turn.contents[0].value == {"name": "John", "age": 15}
+
+    def test_chat_bedrock_forwards_mode_to_converse(self):
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        # Default model (us.anthropic.claude-sonnet-5) matches the native
+        # support regex, so the mode alone decides can_stream here.
+        chat = ChatBedrock(
+            api="converse", aws_region="us-east-1", structured_output_mode="tool"
+        )
+        assert chat.provider.can_stream(Person, model=chat.get_model_object()) is False
+        chat = ChatBedrock(
+            api="converse", aws_region="us-east-1", structured_output_mode="native"
+        )
+        assert chat.provider.can_stream(Person, model=chat.get_model_object()) is True
+
+    def test_structured_output_mode_rejected_off_converse(self):
+        for api in ("messages", "responses"):
+            with pytest.raises(ValueError, match="structured_output_mode"):
+                ChatBedrock(
+                    api=api,  # type: ignore[arg-type]
+                    aws_region="us-east-1",
+                    structured_output_mode="native",
+                )
+
+    def test_data_model_request_advertises_registered_tools(self):
+        # At the provider level, tools are advertised so multi-step
+        # extraction can work through the streaming tool loop; `Chat` decides
+        # what to send (see the chat_structured test below).
+        from chatlas._tools import Tool
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        def get_weather(city: str) -> str:
+            """Get the weather for a city."""
+            return city
+
+        weather_tool = Tool.from_func(get_weather)
+        tools = {weather_tool.name: weather_tool}
+        turns = [UserTurn("John, age 15")]
+
+        model = Model(name="us.anthropic.claude-sonnet-4-6")
+
+        # Native mode: tools advertised alongside `outputConfig`.
+        args = self.provider()._chat_perform_args(
+            stream=False, turns=turns, tools=tools, data_model=Person, model=model
+        )
+        assert "outputConfig" in args
+        tool_names = [t["toolSpec"]["name"] for t in args["toolConfig"]["tools"]]
+        assert weather_tool.name in tool_names
+
+        # Tool mode: tools advertised, but the structured call is forced.
+        args = self.provider(mode="tool")._chat_perform_args(
+            stream=False, turns=turns, tools=tools, data_model=Person, model=model
+        )
+        assert args["toolConfig"]["toolChoice"] == {
+            "tool": {"name": "_structured_tool_call"}
+        }
+
+    def test_chat_structured_advertises_registered_tools_by_default(self):
+        # `chat_structured()` runs the tool loop by default (see
+        # `tests/test_chat_structured_tools.py`), so Bedrock Converse should
+        # see both `outputConfig` and the registered tool in `toolConfig`.
+        from unittest.mock import patch
+
+        from chatlas import Chat
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        def get_weather(city: str) -> str:
+            """Get the weather for a city."""
+            return city
+
+        provider = self.provider()
+        chat = Chat(
+            provider=provider, model=Model(name="us.anthropic.claude-sonnet-4-6")
+        )
+        chat.register_tool(get_weather)
+
+        request: dict = {}
+
+        def fake_converse(args):
+            request.update(args)
+            return self._fake_native_converse_response()
+
+        with patch.object(provider, "_converse", side_effect=fake_converse):
+            result = chat.chat_structured("John, age 15", data_model=Person)
+
+        assert result == Person(name="John", age=15)
+        assert "outputConfig" in request
+        tool_names = [t["toolSpec"]["name"] for t in request["toolConfig"]["tools"]]
+        assert "get_weather" in tool_names
+
+    def test_chat_structured_after_tool_use_keeps_tool_config(self):
+        # Converse rejects a request whose history has toolUse/toolResult
+        # blocks but no toolConfig, so `include_tools=False` can't drop the
+        # registered specs once that history exists.
+        from unittest.mock import patch
+
+        from chatlas import Chat
+        from chatlas._content import ContentToolRequest, ContentToolResult
+        from chatlas._turn import AssistantTurn
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        def get_weather(city: str) -> str:
+            """Get the weather for a city."""
+            return city
+
+        provider = self.provider()
+        chat = Chat(
+            provider=provider, model=Model(name="us.anthropic.claude-sonnet-4-6")
+        )
+        chat.register_tool(get_weather)
+        tool_request = ContentToolRequest(
+            id="toolu_x", name="get_weather", arguments={"city": "Paris"}
+        )
+        chat.add_turn(UserTurn("What's the weather in Paris?"))
+        chat.add_turn(AssistantTurn([tool_request]))
+        chat.add_turn(
+            UserTurn([ContentToolResult(value="72F and sunny", request=tool_request)])
+        )
+
+        request: dict = {}
+
+        def fake_converse(args):
+            request.update(args)
+            return self._fake_native_converse_response()
+
+        with patch.object(provider, "_converse", side_effect=fake_converse):
+            result = chat.chat_structured(
+                "Extract the weather.", data_model=Person, include_tools=False
+            )
+
+        assert isinstance(result, Person)
+        tool_names = [t["toolSpec"]["name"] for t in request["toolConfig"]["tools"]]
+        assert "get_weather" in tool_names
+        assert "outputConfig" in request
+
+    @staticmethod
+    def _native_rejection() -> ValueError:
+        return ValueError(
+            "Bedrock Converse request failed with status 400: The model "
+            "returned the following errors: output_config.format: Extra "
+            "inputs are not permitted"
+        )
+
+    @pytest.mark.asyncio
+    async def test_native_mode_streams_incrementally_async(self):
+        from unittest.mock import patch
+
+        from chatlas import Chat
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        provider = self.provider(mode="native")
+        chat = Chat(
+            provider=provider, model=Model(name="us.anthropic.claude-sonnet-4-6")
+        )
+
+        events = self._fake_native_stream_events()
+
+        async def fake_stream(args):
+            for event in events:
+                yield event
+
+        with patch.object(provider, "_converse_stream_async", fake_stream):
+            chunks = [
+                chunk
+                async for chunk in await chat.stream_async(
+                    "John, age 15", data_model=Person
+                )
+            ]
+
+        person = Person.model_validate_json("".join(chunks))
+        assert person == Person(name="John", age=15)
 
 
 def test_blocked_network_skips_live_converse_before_credential_probe(monkeypatch):
@@ -2110,6 +2563,20 @@ class TestLiveConverse:
 
     def test_data_extraction(self):
         assert_data_extraction(ChatBedrock)
+
+    def test_stream_data_extraction_native(self):
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        chat = ChatBedrock()
+        chunks = list(chat.stream("Extract: John is 15 years old.", data_model=Person))
+        assert len(chunks) > 1
+        person = Person.model_validate_json("".join(chunks))
+        assert person.name == "John"
+        assert person.age == 15
 
     def test_images(self):
         assert_images_inline(ChatBedrock)
