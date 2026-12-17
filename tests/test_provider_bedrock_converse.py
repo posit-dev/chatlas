@@ -875,6 +875,19 @@ class TestResponseParsing:
             expected
         )
 
+    def test_claude_cache_writes_use_reported_lifetimes(self):
+        provider = self.provider()
+        model = Model(name="us.anthropic.claude-sonnet-4-6")
+        response = usage_response(cacheWriteInputTokens=8000, totalTokens=8105)
+        response["usage"]["cacheDetails"] = [
+            {"ttl": "1h", "inputTokens": 6000},
+            {"ttl": "5m", "inputTokens": 2000},
+        ]
+
+        expected = get_token_cost(provider.name, model.name, (100 + 12000 + 2500, 5, 0))
+        assert expected is not None
+        assert provider.value_cost(response, model=model) == pytest.approx(expected)
+
     def test_other_models_cost_cache_writes_as_regular_input(self):
         model = "amazon.nova-pro-v1:0"
         provider = BedrockConverseProvider(
