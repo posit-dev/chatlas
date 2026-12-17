@@ -4,6 +4,7 @@ import httpx
 import httpx2
 import pytest
 from anthropic.types import (
+    CacheCreation,
     CitationCharLocation,
     CitationsDelta,
     CitationsWebSearchResultLocation,
@@ -320,9 +321,12 @@ def test_anthropic_stream_usage_takes_cumulative_message_delta_counts():
     # With server tools, message_delta carries the cumulative input and cache
     # counts, which differ from message_start (values from the
     # test_anthropic_web_search_streaming recording).
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(api_key="dummy", cache="1h")
     start_usage = Usage(
         input_tokens=2247,
+        cache_creation=CacheCreation(
+            ephemeral_5m_input_tokens=0, ephemeral_1h_input_tokens=0
+        ),
         cache_creation_input_tokens=0,
         cache_read_input_tokens=0,
         output_tokens=26,
@@ -367,6 +371,11 @@ def test_anthropic_stream_usage_takes_cumulative_message_delta_counts():
         web_search_requests=1, web_fetch_requests=0
     )
     assert provider.value_tokens(completion) == (2254 + 17269, 110, 0)
+    # Server tools add five-minute writes even with a one-hour prompt cache.
+    model = Model(name=completion.model)
+    expected = get_token_cost(provider.name, model.name, (2254 + 17269 * 1.25, 110, 0))
+    assert expected is not None
+    assert provider.value_cost(completion, model=model) == pytest.approx(expected)
 
 
 def test_anthropic_stream_usage_keeps_message_start_counts_omitted_by_delta():
@@ -435,6 +444,19 @@ def test_anthropic_cache_writes_count_as_raw_tokens_but_cost_extra(
     expected = get_token_cost(
         "Anthropic", "claude-haiku-4-5", (10 + int(1000 * multiplier), 5, 200)
     )
+    assert provider.value_cost(completion, model=model) == pytest.approx(expected)
+
+
+def test_anthropic_prices_mixed_cache_lifetimes():
+    provider = AnthropicProvider(api_key="dummy", cache="1h")
+    completion = cache_write_completion()
+    completion.usage.cache_creation = CacheCreation(
+        ephemeral_5m_input_tokens=600, ephemeral_1h_input_tokens=400
+    )
+    model = Model(name=completion.model)
+
+    expected = get_token_cost(provider.name, model.name, (10 + 750 + 800, 5, 200))
+    assert expected is not None
     assert provider.value_cost(completion, model=model) == pytest.approx(expected)
 
 

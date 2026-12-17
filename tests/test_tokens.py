@@ -66,7 +66,7 @@ def test_tokens_method():
             UserTurn("Hi"),
             AssistantTurn("Hello", tokens=(2, 10, 0)),
             UserTurn("Hi"),
-            AssistantTurn("Hello", tokens=(14, 10, 2)),
+            AssistantTurn("Hello", tokens=(12, 10, 2)),
         ],
     )
     assert chat2.get_tokens() == [
@@ -75,6 +75,25 @@ def test_tokens_method():
         {"role": "user", "tokens": 2, "tokens_cached": 2, "tokens_total": 14},
         {"role": "assistant", "tokens": 10, "tokens_cached": 0, "tokens_total": 10},
     ]
+
+
+def test_get_tokens_counts_new_input_after_a_cache_hit():
+    chat = ChatOpenAI(api_key="fake_key")
+    chat.set_turns(
+        [
+            UserTurn("Long prompt"),
+            AssistantTurn("Hello", tokens=(4000, 5, 0)),
+            UserTurn("Follow-up"),
+            AssistantTurn("Hi", tokens=(15, 5, 4000)),
+        ]
+    )
+
+    assert chat.get_tokens()[2] == {
+        "role": "user",
+        "tokens": 10,
+        "tokens_cached": 4000,
+        "tokens_total": 4015,
+    }
 
 
 def test_get_tokens_tolerates_trailing_user_turn():
