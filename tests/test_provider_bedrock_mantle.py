@@ -43,7 +43,6 @@ class TestBedrockApiTable:
             assert api in ("messages", "responses")
 
     def test_table_covers_the_models_this_feature_unlocks(self):
-        assert BEDROCK_APIS["openai.gpt-5.6-sol"] == "responses"
         assert BEDROCK_APIS["xai.grok-4.3"] == "responses"
         assert BEDROCK_APIS["anthropic.claude-mythos-5"] == "messages"
 
@@ -58,8 +57,27 @@ class TestBedrockApiTable:
 
 
 class TestApiResolution:
+    @pytest.mark.parametrize(
+        "model",
+        [
+            "openai.gpt-5.4",
+            "openai.gpt-5.5",
+            "openai.gpt-5.6-sol",
+            "openai.gpt-6-sol",
+            "openai.gpt-6.1-sol",
+        ],
+    )
+    def test_gpt_routing_depends_on_the_inference_profile(self, model: str):
+        assert bedrock_api_for_model(model) == "responses"
+        assert bedrock_api_for_model(f"us.{model}") == "converse"
+
+    @pytest.mark.parametrize(
+        "model", ["openai.gpt-oss-120b", "openai.gpt-oss-safeguard-20b"]
+    )
+    def test_gpt_oss_uses_converse_without_a_profile(self, model: str):
+        assert bedrock_api_for_model(model) == "converse"
+
     def test_bare_model_ids_resolve_to_their_mantle_api(self):
-        assert bedrock_api_for_model("openai.gpt-5.6-sol") == "responses"
         assert bedrock_api_for_model("xai.grok-4.3") == "responses"
         assert bedrock_api_for_model("anthropic.claude-mythos-5") == "messages"
 

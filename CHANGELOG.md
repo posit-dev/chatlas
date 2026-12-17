@@ -42,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug fixes
 
-* `ChatBedrock()` now honors GPT-5.6 inference profiles such as `global.openai.gpt-5.6-terra`, avoiding 404 errors in regions where only the profile is available. (#525)
+* `ChatBedrock()` now uses Responses for bare GPT model IDs such as `openai.gpt-6.1-sol` and Converse for inference profiles such as `us.openai.gpt-6.1-sol`. GPT-OSS continues to use Converse. (#525)
 * `ChatBedrock()` now enables prompt caching by default for Claude inference profiles in India (`in.`) and AWS GovCloud (`us-gov.`). (#525)
 * Changing the model of a copied chat (e.g. `copy.deepcopy(chat)`) no longer changes the original chat's model too. (#502)
 * `ChatBedrockAnthropic()` and `ChatBedrock(api="messages")` now work with anthropic SDK 2.0, which had caused `400 Invalid API version` errors for Claude models older than 4.7. (#493)
