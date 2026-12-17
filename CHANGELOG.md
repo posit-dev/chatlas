@@ -12,21 +12,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### New features
 
+* chatlas's OpenTelemetry integration now emits **metrics** as well as traces: request latency, token usage (including cache-read and reasoning tokens), tool execution time, and model/tool call counts, following the [GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-metrics/). Metrics use the same SDK setup as traces, so nothing changes if you don't have one configured. (#470)
 * New `chat.get_model_object()` returns the chat's model name and settings (from `set_model_params()` and `kwargs_chat`) together, as a `chatlas.types.Model`. (#502)
 * Files uploaded with `chat.files` can now be reused later from their id alone: pass the result of `chat.files.get()` (or an item from `chat.files.list()`) straight to `.chat()`, e.g. `chat.chat("Summarize this.", chat.files.get("file_011CRabc..."))`. More generally, any object with a `to_content()` method is now accepted as chat input, so other packages can make their own objects usable in a chat. (#417)
-* chatlas's OpenTelemetry integration now emits **metrics** as well as traces: request latency, token usage (including cache-read and reasoning tokens), tool execution time, and model/tool call counts, following the [GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-metrics/). Metrics use the same SDK setup as traces, so nothing changes if you don't have one configured. (#470)
 * `.chat_structured()` can now call registered tools before returning the data (previously, a tool call made extraction fail). If your provider doesn't support tools with structured output, pass `include_tools=False`.
 * MCP tool results now keep more of what the server sends: `structuredContent` is passed to the model instead of being dropped, and the result's `_meta` is available in `ContentToolResult.extra`, so servers can send client-only hints (e.g. shinychat display options) that the model never sees.
 * Providers that can determine their endpoint now expose it as `chat.provider.base_url`, handy for confirming that a proxy or gateway was picked up correctly. (#469)
 
 ### Improvements
 
+* OpenTelemetry chat spans now record more of what you need to debug a request: the server address, request parameters (temperature, max tokens, reasoning level, streaming, etc.), the finish reason, and cache-read/reasoning token counts; with content capture enabled, they also include the tool definitions sent. (#470)
 * `pip install "chatlas[snowflake]"` no longer installs torch, so it's much lighter and now works on Python 3.13+.
 * `ChatBedrockAnthropic(reasoning=)` now accepts an effort level such as `"high"`, as `ChatAnthropic()` does. Before, there was no way to enable thinking with its default model.
 * The MCP client now supports the latest MCP protocol revision (`2026-07-28`). (#456)
 * `ChatOllama()` can be created without a `model`, so `ChatOllama().list_models()` works. (#166)
 * Streamed responses now record the time to first token on the OpenTelemetry `chat` span (`gen_ai.response.time_to_first_chunk`).
-* OpenTelemetry chat spans now record more of what you need to debug a request: the server address, request parameters (temperature, max tokens, reasoning level, streaming, etc.), the finish reason, and cache-read/reasoning token counts; with content capture enabled, they also include the tool definitions sent. (#470)
 * Bedrock-backed providers now give a clear error for `content_image_url()`, which Bedrock can't fetch, instead of an opaque API error. Use `content_image_file()` instead. (#410)
 * When a model sends invalid JSON tool arguments to `ChatOpenAI()`, `ChatOpenAICompletions()`, or a provider built on them, the error message now shows those arguments.
 
