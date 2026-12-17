@@ -37,6 +37,7 @@ from ._content_file import ensure_bytes
 from ._files import FileMetadata, maybe_write
 from ._logging import log_model_default
 from ._merge import merge_dicts
+from ._model import Model
 from ._provider import (
     BatchStatus,
     ModelInfo,
@@ -195,7 +196,7 @@ def ChatGoogle(
     """
 
     if model is None:
-        model = log_model_default("gemini-3.7-flash")
+        model = log_model_default("gemini-3.8-flash")
 
     kwargs_chat: "SubmitInputArgs" = {}
     if reasoning is not None:
@@ -218,10 +219,10 @@ def ChatGoogle(
 
     return Chat(
         provider=GoogleProvider(
-            model=model,
             api_key=api_key,
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
@@ -262,7 +263,6 @@ class GoogleProvider(
     def __init__(
         self,
         *,
-        model: str,
         api_key: str | None,
         name: str = "Google/Gemini",
         kwargs: Optional["ChatClientArgs"],
@@ -274,7 +274,7 @@ class GoogleProvider(
                 f"The {self.__class__.__name__} class requires the `google-genai` package. "
                 "Install it with `pip install google-genai`."
             )
-        super().__init__(name=name, model=model)
+        super().__init__(name=name)
 
         kwargs_full: "ChatClientArgs" = {
             "api_key": api_key,
@@ -327,6 +327,7 @@ class GoogleProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -338,6 +339,7 @@ class GoogleProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -348,13 +350,14 @@ class GoogleProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(turns, tools, data_model, kwargs, model=model)
         if stream:
             return self._client.models.generate_content_stream(**kwargs)
         else:
@@ -364,6 +367,7 @@ class GoogleProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -375,6 +379,7 @@ class GoogleProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -385,13 +390,14 @@ class GoogleProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(turns, tools, data_model, kwargs, model=model)
         if stream:
             return await self._client.aio.models.generate_content_stream(**kwargs)
         else:
@@ -403,6 +409,8 @@ class GoogleProvider(
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
+        *,
+        model: Model,
     ) -> "SubmitInputArgs":
         from google.genai.types import (
             FunctionDeclaration,
@@ -414,7 +422,7 @@ class GoogleProvider(
         from google.genai.types import Tool as GoogleTool
 
         kwargs_full: "SubmitInputArgs" = {
-            "model": self.model,
+            "model": model.name,
             "contents": cast("GoogleContent", self._google_contents(turns)),
             **(kwargs or {}),
         }
@@ -422,8 +430,17 @@ class GoogleProvider(
         config = kwargs_full.get("config")
         if config is None:
             config = GenerateContentConfig()
-        if isinstance(config, dict):
+        elif isinstance(config, dict):
             config = GenerateContentConfig.model_construct(**config)
+        else:
+            # Copy so that tools/schema set below don't stick to a config the
+            # caller reuses across requests. `tools` is copied shallowly
+            # because it may hold a live MCP ClientSession, which can't be
+            # deep-copied (mirrors the SDK's `deep_copy_config_except_tools`).
+            caller_tools = config.tools
+            config = config.model_copy(update={"tools": None}).model_copy(deep=True)
+            if caller_tools is not None:
+                config.tools = list(caller_tools)
 
         if config.system_instruction is None:
             if len(turns) > 0 and isinstance(turns[0], SystemTurn):
@@ -482,7 +499,7 @@ class GoogleProvider(
                 has_builtin_tool
                 and has_custom_tool
                 and self.name == "Google/Gemini"
-                and google_supports_mixed_tools(self.model)
+                and google_supports_mixed_tools(model.name)
             ):
                 if config.tool_config is None:
                     config.tool_config = ToolConfig(
@@ -588,10 +605,13 @@ class GoogleProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        kwargs = self._token_count_args(turns, tools=tools, data_model=data_model)
+        kwargs = self._token_count_args(
+            turns, model=model, tools=tools, data_model=data_model
+        )
         res = self._client.models.count_tokens(**kwargs)
         return res.total_tokens or 0
 
@@ -599,10 +619,13 @@ class GoogleProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        kwargs = self._token_count_args(turns, tools=tools, data_model=data_model)
+        kwargs = self._token_count_args(
+            turns, model=model, tools=tools, data_model=data_model
+        )
         res = await self._client.aio.models.count_tokens(**kwargs)
         return res.total_tokens or 0
 
@@ -610,6 +633,7 @@ class GoogleProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> dict[str, Any]:
@@ -617,6 +641,7 @@ class GoogleProvider(
             turns=turns,
             tools=tools,
             data_model=data_model,
+            model=model,
         )
         args_to_keep = ["model", "contents"]
         return {arg: kwargs[arg] for arg in args_to_keep if arg in kwargs}
@@ -770,11 +795,16 @@ class GoogleProvider(
             # Must precede the JSON parse below; see check_finish_reason().
             check_finish_reason(finish_reason, "error")
 
+        # Text sent alongside a tool call is a preamble ("Let me check..."),
+        # not the structured data, which arrives after the tool loop.
+        has_tool_call = any(part.get("function_call") for part in parts)
+        parse_json = has_data_model and not has_tool_call
+
         contents: list[Content] = []
         for part in parts:
             text = part.get("text")
             if text:
-                if has_data_model:
+                if parse_json:
                     contents.append(ContentJson(value=orjson.loads(text)))
                 elif part.get("thought"):
                     thinking_extra: dict[str, object] = {}
@@ -910,18 +940,20 @@ class GoogleProvider(
         self,
         conversations: list[list[Turn]],
         data_model: Optional[type[BaseModel]] = None,
+        *,
+        model: Model,
     ):
         from google.genai import types
         from google.genai.types import GenerateContentConfig
 
         requests: list["types.InlinedRequest"] = []
         for turns in conversations:
-            kwargs = self._chat_perform_args(turns, {}, data_model)
+            kwargs = self._chat_perform_args(turns, {}, data_model, model=model)
             contents = cast(types.ContentListUnion, kwargs.get("contents"))
             config = cast(Optional[GenerateContentConfig], kwargs.get("config"))
             requests.append(types.InlinedRequest(contents=contents, config=config))
 
-        batch = self._client.batches.create(model=self.model, src=requests)
+        batch = self._client.batches.create(model=model.name, src=requests)
         # mode="json" is required, not cosmetic: reasoning-capable Gemini
         # models (e.g. gemini-3.6-flash) attach an opaque thought_signature
         # byte blob to every response part, not just tool-call parts, and
@@ -1289,15 +1321,15 @@ def ChatVertex(
     kwargs["location"] = location
 
     if model is None:
-        model = log_model_default("gemini-3.7-flash")
+        model = log_model_default("gemini-3.8-flash")
 
     return Chat(
         provider=GoogleProvider(
-            model=model,
             api_key=api_key,
             name="Google/Vertex",
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
     )
 
@@ -1379,16 +1411,16 @@ def google_check_meta(meta: FileMetadata) -> None:
         )
 
 
-def google_supports_mixed_tools(model: str) -> bool:
+def google_supports_mixed_tools(model_name: str) -> bool:
     """
-    Whether `model` supports combining custom (function-calling) tools with
+    Whether `model_name` supports combining custom (function-calling) tools with
     built-in (server-side) tools in the same request. Only Gemini 3+ models
     support this; older models reject the combination outright.
     """
     # `list_models()` surfaces IDs prefixed with "models/" (e.g.
-    # "models/gemini-3.7-flash"), so strip that before matching.
-    model = model.removeprefix("models/")
-    return bool(re.match(r"^gemini-([3-9]|[0-9]{2,})", model))
+    # "models/gemini-3.8-flash"), so strip that before matching.
+    model_name = model_name.removeprefix("models/")
+    return bool(re.match(r"^gemini-([3-9]|[0-9]{2,})", model_name))
 
 
 def _strip_additional_properties(params: dict[str, Any]) -> dict[str, Any]:

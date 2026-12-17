@@ -8,6 +8,7 @@ from chatlas import Chat
 from chatlas._content import Content, ContentText, ContentThinkingDelta
 from chatlas._provider import Provider
 from chatlas._turn import AssistantTurn
+from chatlas.types import Model
 
 
 class FakeChunk:
@@ -21,18 +22,20 @@ class FakeProvider(Provider):
     """Minimal provider that yields a predetermined sequence of content chunks."""
 
     def __init__(self, chunks: Sequence[Optional[Content]]):
-        super().__init__(name="fake", model="fake-model")
+        super().__init__(name="fake")
         self._chunks = chunks
 
     def list_models(self):
         return []
 
-    def chat_perform(self, *, stream, turns, tools, data_model, kwargs):
+    def chat_perform(self, *, model, stream, turns, tools, data_model, kwargs):
         if stream:
             return iter([FakeChunk(c) for c in self._chunks])
         raise NotImplementedError
 
-    async def chat_perform_async(self, *, stream, turns, tools, data_model, kwargs):
+    async def chat_perform_async(
+        self, *, model, stream, turns, tools, data_model, kwargs
+    ):
         if stream:
 
             async def _gen():
@@ -61,7 +64,7 @@ class FakeProvider(Provider):
     def value_tokens(self, completion):
         return None
 
-    def value_cost(self, completion, tokens=None):
+    def value_cost(self, completion, tokens=None, *, model):
         return None
 
     def token_count(self, *args, **kwargs):
@@ -79,7 +82,7 @@ class FakeProvider(Provider):
 
 def _make_chat(chunks: Sequence[Optional[Content]]) -> Chat:
     provider = FakeProvider(chunks)
-    return Chat(provider=provider)
+    return Chat(provider=provider, model=Model(name="fake-model"))
 
 
 class FinalizingAsyncProvider(FakeProvider):
@@ -89,7 +92,9 @@ class FinalizingAsyncProvider(FakeProvider):
         super().__init__(chunks)
         self.finalized = False
 
-    async def chat_perform_async(self, *, stream, turns, tools, data_model, kwargs):
+    async def chat_perform_async(
+        self, *, model, stream, turns, tools, data_model, kwargs
+    ):
         if stream:
 
             async def _gen():
@@ -243,7 +248,7 @@ class TestStreamThinkingAsync:
         provider = FinalizingAsyncProvider(
             [ContentText.model_construct(text="a"), ContentText.model_construct(text="b")]
         )
-        chat = Chat(provider=provider)
+        chat = Chat(provider=provider, model=Model(name="fake-model"))
 
         gen = await chat.stream_async("test")
         assert await anext(gen) == "a"

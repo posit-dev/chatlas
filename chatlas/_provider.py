@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import warnings
 from abc import ABC, abstractmethod
 from datetime import date
 from typing import (
@@ -21,6 +22,7 @@ from pydantic import BaseModel
 
 from ._content import Content, ContentUploaded
 from ._files import FileMetadata
+from ._model import Model, StandardModelParamNames, StandardModelParams
 from ._tools import Tool, ToolBuiltIn
 from ._turn import AssistantTurn, Turn
 from ._typing_extensions import NotRequired, TypedDict
@@ -76,36 +78,6 @@ class ModelInfo(TypedDict):
     "A URL to learn more about the model"
 
 
-class StandardModelParams(TypedDict, total=False):
-    """
-    A TypedDict representing the standard model parameters that can be set
-    when using a [](`~chatlas.Chat`) instance.
-    """
-
-    temperature: float
-    top_p: float
-    top_k: int
-    frequency_penalty: float
-    presence_penalty: float
-    seed: int
-    max_tokens: int
-    log_probs: bool
-    stop_sequences: list[str]
-
-
-StandardModelParamNames = Literal[
-    "temperature",
-    "top_p",
-    "top_k",
-    "frequency_penalty",
-    "presence_penalty",
-    "seed",
-    "max_tokens",
-    "log_probs",
-    "stop_sequences",
-]
-
-
 # Provider-agnostic batch status info
 class BatchStatus(BaseModel):
     """Status information for a batch job."""
@@ -152,10 +124,22 @@ class Provider(
     server-side tools, or naming a `Chat` constructor that can.
     """
 
-    def __init__(self, *, name: str, model: str, base_url: str | None = None):
+    def __init__(
+        self, *, name: str, model: Optional[str] = None, base_url: str | None = None
+    ):
         self._name = name
-        self._model = model
         self._base_url = base_url
+        # The Model of the Chat using this provider, kept only to back the
+        # deprecated `model` property (and `Provider(model=)`).
+        self._chat_model: Optional[Model] = None
+        if model is not None:
+            warnings.warn(
+                "`Provider(model=)` is deprecated; pass `model=Model(...)` to "
+                "`Chat()` instead.",
+                DeprecationWarning,
+                stacklevel=3,
+            )
+            self._chat_model = Model(name=model)
 
     @property
     def base_url(self) -> str | None:
@@ -203,32 +187,36 @@ class Provider(
         return self._name
 
     @property
-    def model(self):
+    def model(self) -> Optional[str]:
         """
-        Get the model used by the provider
+        Deprecated: use [](`~chatlas.Chat.model`) instead.
         """
-        return self._model
+        warn_provider_model_deprecated()
+        return self._chat_model.name if self._chat_model is not None else None
 
     @model.setter
     def model(self, value: str):
-        self._model = value
+        warn_provider_model_deprecated()
+        if self._chat_model is None:
+            self._chat_model = Model(name=value)
+        else:
+            self._chat_model.name = value
 
     def set_model(self, value: str) -> "Provider[Any, Any, Any, Any]":
         """
-        Set the model used by the provider.
+        Get the provider to use after the chat's model changes to `value`.
 
-        The default implementation just updates the model name and returns
-        the provider unchanged. Providers that dispatch to a different API
-        flavor based on the model name (e.g., Posit AI) override this to
-        return a different provider instance when the new model belongs to
-        another flavor.
+        Called when [](`~chatlas.Chat.model`) is set. The default returns the
+        provider unchanged. Providers that dispatch to a different API flavor
+        based on the model name (e.g., Posit AI) override this to return a
+        different provider instance when the new model belongs to another
+        flavor. The chat keeps the model name; providers must not store it.
 
         Returns
         -------
         Provider
             The provider to use for subsequent requests (possibly `self`).
         """
-        self._model = value
         return self
 
     def close(self) -> None:
@@ -267,6 +255,7 @@ class Provider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -279,6 +268,7 @@ class Provider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -290,6 +280,7 @@ class Provider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -302,6 +293,7 @@ class Provider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -314,6 +306,7 @@ class Provider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -325,6 +318,7 @@ class Provider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -390,6 +384,8 @@ class Provider(
         self,
         completion: ChatCompletionT,
         tokens: tuple[int, int, int] | None = None,
+        *,
+        model: Model,
     ) -> float | None:
         """
         Compute the cost for a completion.
@@ -401,6 +397,8 @@ class Provider(
         tokens
             Optional pre-computed tokens tuple. If not provided, will be extracted
             from the completion.
+        model
+            The model the completion was requested from.
 
         Returns
         -------
@@ -414,13 +412,14 @@ class Provider(
         if tokens is None:
             return None
 
-        return get_token_cost(self.name, self.model, tokens)
+        return get_token_cost(self.name, model.name, tokens)
 
     @abstractmethod
     def token_count(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int: ...
@@ -430,6 +429,7 @@ class Provider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int: ...
@@ -453,6 +453,8 @@ class Provider(
         self,
         conversations: list[list[Turn]],
         data_model: Optional[type[BaseModel]] = None,
+        *,
+        model: Model,
     ) -> dict[str, Any]:
         """
         Submit a batch of conversations for processing.
@@ -460,6 +462,7 @@ class Provider(
         Args:
             conversations: List of conversation histories (each is a list of Turns)
             data_model: Optional structured data model for responses
+            model: The model to send the conversations to
 
         Returns:
             BatchInfo containing batch job information
@@ -594,3 +597,12 @@ def no_file_management(cls: ProviderClassT) -> ProviderClassT:
         if name.startswith("file_"):
             setattr(cls, name, member)
     return cls
+
+
+def warn_provider_model_deprecated() -> None:
+    warnings.warn(
+        "`Provider.model` is deprecated; use `Chat.model` or "
+        "`Chat.get_model_object()` instead.",
+        DeprecationWarning,
+        stacklevel=3,
+    )

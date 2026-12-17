@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from ._chat import Chat
 from ._logging import log_model_default
+from ._model import Model
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
@@ -155,12 +156,12 @@ def ChatCloudflare(
     return Chat(
         provider=CloudflareProvider(
             api_key=api_key,
-            model=model,
             base_url=base_url,
             seed=seed,
             name="Cloudflare",
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
     )
 
