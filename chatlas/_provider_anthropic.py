@@ -55,6 +55,11 @@ from ._provider import (
     StandardModelParams,
     no_file_management,
 )
+from ._structured_output import (
+    StructuredOutputLadder,
+    fallback_instruction,
+    parse_structured_text,
+)
 from ._tokens import get_price_info
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
 from ._tools_builtin import ToolWebFetch, ToolWebSearch
@@ -72,6 +77,7 @@ if TYPE_CHECKING:
     import os
     from typing import IO
 
+    from anthropic import APIStatusError
     from anthropic.types import (
         ContentBlock,
         Message,
@@ -116,18 +122,6 @@ if TYPE_CHECKING:
 else:
     Message = object
     RawMessageStreamEvent = object
-
-
-def supports_structured_outputs(model_name: str) -> bool:
-    """
-    Check if the model supports the structured outputs API.
-
-    https://platform.claude.com/docs/en/build-with-claude/structured-outputs
-
-    The pattern isn't anchored to the start, so Bedrock IDs (`anthropic.claude-...`,
-    or with a cross-region prefix such as `us.anthropic.claude-...`) match too.
-    """
-    return bool(re.search(r"claude-[a-z]+-(4-[5-9]|[5-9]|[1-9]\d)(-|$)", model_name))
 
 
 ReasoningEffort = Literal["low", "medium", "high", "xhigh", "max"]
@@ -220,12 +214,12 @@ def ChatAnthropic(
         Set to "none" to disable caching or "1h" to cache for one hour.
         See the Caching section for details.
     structured_output_mode
-        How to handle structured data extraction (i.e., `data_model`).
-        `"auto"` (default) uses Anthropic's native `output_config` API for
-        models that support it and falls back to a tool-based approach for
-        older models. `"native"` forces the `output_config` API (which
-        supports streaming). `"tool"` forces the legacy tool-based approach
-        (which does not support streaming).
+        How to extract structured data (`data_model=`). `"auto"` (the default)
+        uses Claude's native structured output, which streams, and falls back
+        to a tool call when the model or the schema isn't supported (e.g., a
+        recursive model, or many optional fields). `"native"` uses only native
+        structured output; `"tool"` uses only the tool call, which doesn't
+        stream.
     api_key
         The API key to use for authentication. You generally should not supply
         this directly, but instead set the `ANTHROPIC_API_KEY` environment
@@ -347,6 +341,11 @@ def serving_model(completion: Message) -> str:
     return served_model or completion.model
 
 
+def error_message(e: "APIStatusError") -> str:
+    # `api_message` (the API's own message) is new in anthropic 2.x.
+    return getattr(e, "api_message", None) or e.message
+
+
 def add_nonstreaming_timeout(
     kwargs: "SubmitInputArgs", client_timeout: float | httpx2.Timeout | None
 ) -> None:
@@ -385,6 +384,7 @@ class AnthropicProvider(
             )
         self._max_tokens = max_tokens
         self._cache: Literal["5m", "1h", "none"] = cache
+        self._structured_output = StructuredOutputLadder()
 
         kwargs_full: "ChatClientArgs" = {
             "api_key": api_key,
@@ -464,11 +464,21 @@ class AnthropicProvider(
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(
-            stream, turns, tools, data_model, kwargs, model=model
-        )
-        add_nonstreaming_timeout(kwargs, self._client.timeout)
-        return self._client.messages.create(**kwargs)  # type: ignore
+        from anthropic import BadRequestError
+
+        while True:
+            rung = self._structured_output.rung(model, data_model)
+            args = self._chat_perform_args(
+                stream, turns, tools, data_model, kwargs, model=model
+            )
+            add_nonstreaming_timeout(args, self._client.timeout)
+            try:
+                return self._client.messages.create(**args)  # type: ignore
+            except BadRequestError as e:
+                if not self._structured_output.fall_back(
+                    rung, model, data_model, error_message(e)
+                ):
+                    raise
 
     @overload
     async def chat_perform_async(
@@ -504,17 +514,21 @@ class AnthropicProvider(
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(
-            stream, turns, tools, data_model, kwargs, model=model
-        )
-        add_nonstreaming_timeout(kwargs, self._async_client.timeout)
-        return await self._async_client.messages.create(**kwargs)  # type: ignore
+        from anthropic import BadRequestError
 
-    def _use_native_structured_output(self, model: Model) -> bool:
-        mode = model.structured_output_mode
-        return mode == "native" or (
-            mode == "auto" and supports_structured_outputs(model.name)
-        )
+        while True:
+            rung = self._structured_output.rung(model, data_model)
+            args = self._chat_perform_args(
+                stream, turns, tools, data_model, kwargs, model=model
+            )
+            add_nonstreaming_timeout(args, self._async_client.timeout)
+            try:
+                return await self._async_client.messages.create(**args)  # type: ignore
+            except BadRequestError as e:
+                if not self._structured_output.fall_back(
+                    rung, model, data_model, error_message(e)
+                ):
+                    raise
 
     def _chat_perform_args(
         self,
@@ -528,9 +542,9 @@ class AnthropicProvider(
     ) -> "SubmitInputArgs":
         tool_schemas = [self._anthropic_tool_schema(tool) for tool in tools.values()]
 
-        use_native = self._use_native_structured_output(model)
+        rung = self._structured_output.rung(model, data_model)
 
-        if data_model is not None and use_native:
+        if data_model is not None and rung == "native":
             from anthropic import transform_schema
 
             output_config: "OutputConfigParam" = {
@@ -559,9 +573,9 @@ class AnthropicProvider(
             **(kwargs or {}),
         }
 
-        if data_model is not None and use_native:
+        if data_model is not None and rung == "native":
             kwargs_full["output_config"] = output_config  # type: ignore[reportPossiblyUnbound]
-        elif data_model is not None:
+        elif rung == "forced_tool":
             kwargs_full["tool_choice"] = {
                 "type": "tool",
                 "name": data_model_tool.name,  # type: ignore[reportPossiblyUnbound]
@@ -576,6 +590,16 @@ class AnthropicProvider(
                 if self._cache_control():
                     sys_param["cache_control"] = self._cache_control()
                 kwargs_full["system"] = [sys_param]
+
+        if rung == "unforced_tool":
+            system = kwargs_full.get("system") or []
+            if isinstance(system, str):
+                system = [cast("TextBlockParam", {"type": "text", "text": system})]
+            instruction: "TextBlockParam" = {
+                "type": "text",
+                "text": fallback_instruction("_structured_tool_call"),
+            }
+            kwargs_full["system"] = [*system, instruction]
 
         if has_uploaded(turns):
             headers = dict(kwargs_full.get("extra_headers") or {})
@@ -593,7 +617,7 @@ class AnthropicProvider(
     def structured_output_tool(
         self, data_model: type[BaseModel], model: Model
     ) -> "Tool | None":
-        if self._use_native_structured_output(model):
+        if self._structured_output.rung(model, data_model) == "native":
             return None
         return self.create_data_model_tool(data_model)
 
@@ -1196,7 +1220,8 @@ class AnthropicProvider(
         for content in completion.content:
             if content.type == "text":
                 if uses_new_output_format:
-                    contents.append(ContentJson(value=orjson.loads(content.text)))
+                    value = parse_structured_text(content.text)
+                    contents.append(ContentJson(value=value))
                 else:
                     contents.append(ContentText(text=content.text))
                     contents.extend(anthropic_citations(content, fetch_sources))
