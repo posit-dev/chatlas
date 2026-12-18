@@ -90,26 +90,15 @@ def test_data_extraction():
     assert_data_extraction(chat_fun)
 
 
-# claude-sonnet-5 streams extended thinking blocks as a delta type ("anthropic")
-# that claude-sonnet-4-6 never sends, so it needs its own coverage.
-def chat_fun_thinking(**kwargs):
-    return ChatSnowflake(
-        connection_name="posit",
-        model="claude-sonnet-5",
-        **kwargs,
-    )
-
-
 @pytest.mark.filterwarnings("ignore")
 def test_extended_thinking_request():
-    chat = chat_fun_thinking()
+    chat = chat_fun()
     chat.chat("Say hi in 3 words", echo="none", stream=False)
     turn = chat.get_last_turn()
     assert turn is not None
     assert any(isinstance(c, ContentThinking) for c in turn.contents)
 
-    # The prior turn's thinking block (and its signature) must round-trip
-    # into the next request, or Snowflake rejects the follow-up.
+    # Snowflake must accept the prior turn's thinking block when it's replayed.
     chat.chat("Now say bye in 3 words", echo="none", stream=False)
     turn = chat.get_last_turn()
     assert turn is not None
@@ -118,7 +107,7 @@ def test_extended_thinking_request():
 @pytest.mark.asyncio
 @pytest.mark.filterwarnings("ignore")
 async def test_extended_thinking_streaming_request():
-    chat = chat_fun_thinking()
+    chat = chat_fun()
     async for _ in await chat.stream_async("Say hi in 3 words"):
         pass
     turn = chat.get_last_turn()

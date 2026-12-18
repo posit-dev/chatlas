@@ -492,14 +492,10 @@ class SnowflakeProvider(
                 # this shouldn't happen, but just in case
                 content_list.append({"type": "text", "text": text})
         elif new_delta["type"] == "anthropic":
-            # Extended thinking blocks stream in as a "thinking" fragment
-            # followed by a "signature" fragment, both under the same item.
-            # Snowflake gives us no block-boundary marker, so only the item
-            # at the *tail* of content_list can still be the open block --
-            # anything else appended after it (text, a tool call, or nothing
-            # yet) means a new thinking block has started, and merging into
-            # an older "anthropic" item further back would silently splice
-            # unrelated thinking/signature fragments together.
+            # A thinking block streams as "thinking" fragments, then "signature"
+            # fragments. With no block-boundary marker, only an "anthropic" item
+            # at the tail of content_list can still be open; anything else means
+            # a new block has started.
             new_thinking = new_content_list[-1]["anthropic"]["thinking"]
             last = content_list[-1] if content_list else None
             if last is not None and last.get("type") == "anthropic":
@@ -612,11 +608,8 @@ class SnowflakeProvider(
                         }
                     )
                 elif isinstance(x, ContentThinking):
-                    # Snowflake rejects a round-tripped thinking block unless
-                    # both "thinking" and "signature" are non-empty, which
-                    # rules out replaying a block whose text or signature
-                    # wasn't captured (e.g. very short reasoning). Drop it in
-                    # that case rather than sending a request we know fails.
+                    # Snowflake rejects a replayed thinking block unless both
+                    # "thinking" and "signature" are non-empty.
                     extra = x.extra or {}
                     signature = extra.get("signature")
                     if x.thinking and signature:
