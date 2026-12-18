@@ -5,15 +5,11 @@ import os
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Optional
 
-from pydantic import BaseModel
-
 from ._chat import Chat
 from ._logging import log_model_default
 from ._model import Model
 from ._provider import ModelInfo
 from ._provider_openai_completions import OpenAICompletionsProvider
-from ._tools import Tool, ToolBuiltIn
-from ._turn import Turn
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
 if TYPE_CHECKING:
@@ -91,15 +87,8 @@ def ChatOpenRouter(
     This function is a lightweight wrapper around [](`~chatlas.ChatOpenAICompletions`) with
     the defaults tweaked for OpenRouter.
 
-    Note
-    ----
-    OpenRouter reports the actual charge for each request, which is used as
-    the turn's cost whenever it's available (including when it's `0`). If a
-    valid charge isn't reported, the cost is unknown (`None`) rather than
-    estimated. See [](`~chatlas.ChatOpenRouter`)'s `list_models()` for the
-    per-model token rates OpenRouter advertises, and OpenRouter's
-    [usage accounting documentation](https://openrouter.ai/docs/use-cases/usage-accounting)
-    for details on what's included in the reported charge.
+    Each turn's cost is the charge OpenRouter reports for that request (see
+    OpenRouter's [usage accounting documentation](https://openrouter.ai/docs/use-cases/usage-accounting)).
 
     Note
     ----
@@ -188,37 +177,8 @@ class OpenRouterProvider(OpenAICompletionsProvider):
       instead of relying on the static price snapshot.
     """
 
-    def _chat_perform_args(
-        self,
-        stream: bool,
-        turns: list[Turn],
-        tools: dict[str, Tool | ToolBuiltIn],
-        data_model: Optional[type[BaseModel]] = None,
-        kwargs: Optional["SubmitInputArgs"] = None,
-        *,
-        model: Model,
-    ) -> "SubmitInputArgs":
-        kwargs_full = super()._chat_perform_args(
-            stream, turns, tools, data_model, kwargs, model=model
-        )
-
-        response_format = kwargs_full.get("response_format")
-        if (
-            isinstance(response_format, dict)
-            and response_format["type"] == "json_schema"
-        ):
-            json_schema = response_format["json_schema"]
-            # Only fill in `strict` when the request doesn't already specify
-            # one (e.g. a per-request `kwargs={"response_format": ...}`
-            # override): copy rather than mutate in place, since callers may
-            # reuse that dict across calls.
-            if "strict" not in json_schema:
-                kwargs_full["response_format"] = {
-                    **response_format,
-                    "json_schema": {**json_schema, "strict": self._strict},
-                }
-
-        return kwargs_full
+    def _strict_flag(self, model: Model) -> bool | None:
+        return self._strict
 
     def value_cost(
         self,

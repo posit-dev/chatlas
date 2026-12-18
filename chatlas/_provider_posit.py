@@ -387,12 +387,12 @@ class PositOpenAIProvider(OpenAICompletionsProvider):
             )
         return self
 
-    def _use_strict(self, model: Model) -> bool:
+    def _strict_flag(self, model: Model) -> bool | None:
         # The gateway serves models from several providers behind an
         # OpenAI-compatible API; only OpenAI's own models can be counted on
         # to enforce strict mode for structured outputs. (The gateway catalog
         # doesn't guarantee the `openai/` naming yet, hence a heuristic.)
-        return model.name.startswith("openai/")
+        return True if model.name.startswith("openai/") else None
 
     def list_models(self) -> list[ModelInfo]:
         return list_models_posit(self._gateway_base_url, self._credentials)

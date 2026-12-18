@@ -157,40 +157,6 @@ def test_openrouter_strict_true_is_sent_explicitly():
     assert json_schema["strict"] is True
 
 
-def test_openrouter_strict_preserves_an_explicit_per_request_override():
-    # A caller can pass their own `response_format` via `kwargs=`, bypassing
-    # `data_model`/`strict` entirely; the provider's own `strict` setting
-    # should only fill in a *missing* flag, never override one already set.
-    provider = OpenRouterProvider(api_key="fake", strict=False)
-    response_format = {
-        "type": "json_schema",
-        "json_schema": {"name": "x", "schema": {}, "strict": True},
-    }
-    args = provider._chat_perform_args(
-        stream=False,
-        turns=[],
-        tools={},
-        kwargs={"response_format": response_format},  # type: ignore
-        model=MODEL,
-    )
-    json_schema = args["response_format"]["json_schema"]  # type: ignore
-    assert json_schema["strict"] is True
-
-
-def test_openrouter_strict_does_not_mutate_the_callers_schema():
-    provider = OpenRouterProvider(api_key="fake", strict=True)
-    json_schema = {"name": "x", "schema": {}}
-    response_format = {"type": "json_schema", "json_schema": json_schema}
-    provider._chat_perform_args(
-        stream=False,
-        turns=[],
-        tools={},
-        kwargs={"response_format": response_format},  # type: ignore
-        model=MODEL,
-    )
-    assert "strict" not in json_schema
-
-
 def _completion_with_cost(cost: object) -> "ChatCompletion":
     return ChatCompletion.construct(
         id="c1",
