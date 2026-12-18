@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Optional
 import orjson
 
 from ._chat import Chat
+from ._model import Model
 from ._provider import ModelInfo
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._utils import MISSING, MISSING_TYPE, is_testing
@@ -119,30 +120,32 @@ def ChatLMStudio(
     return Chat(
         provider=LMStudioProvider(
             api_key=api_key if api_key else "lmstudio",
-            model=model,
             base_url=base_url,
             seed=seed,
             name="LM Studio",
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
     )
 
 
 class LMStudioProvider(OpenAICompletionsProvider):
-    def __init__(self, *, api_key, model, base_url, seed, name, kwargs):
+    def __init__(self, *, api_key, base_url, seed, name, kwargs):
         super().__init__(
             api_key=api_key,
-            model=model,
             base_url=f"{base_url}/v1",
             seed=seed,
             name=name,
             kwargs=kwargs,
         )
-        self.base_url = base_url
+        # Model discovery uses the server root, not the `/v1` chat endpoint.
+        self._discovery_base_url = base_url
 
     def list_models(self):
-        return lmstudio_model_info(self.base_url, api_key=self._client.api_key or "")
+        return lmstudio_model_info(
+            self._discovery_base_url, api_key=self._client.api_key or ""
+        )
 
 
 def lmstudio_model_info(base_url: str, api_key: str = "") -> list[ModelInfo]:
@@ -155,7 +158,32 @@ def lmstudio_model_info(base_url: str, api_key: str = "") -> list[ModelInfo]:
     if not models:
         return []
 
-    return [{"id": model["id"]} for model in models]
+    ids = [model["id"] for model in models]
+    context_lengths = lmstudio_max_context_lengths(base_url, ids, api_key=api_key)
+
+    return [{"id": id_, "max_context_length": context_lengths.get(id_)} for id_ in ids]
+
+
+def lmstudio_max_context_lengths(
+    base_url: str, ids: list[str], api_key: str = ""
+) -> dict[str, int | None]:
+    """Map model id to max context length, read from LM Studio's native API.
+
+    The OpenAI-compatible `/v1/models` endpoint doesn't report context
+    length, but LM Studio's own `/api/v1/models` does, keyed by `key` rather
+    than `id`.
+    """
+    req = urllib.request.Request(f"{base_url}/api/v1/models")
+    if api_key:
+        req.add_header("Authorization", f"Bearer {api_key}")
+    try:
+        response = urllib.request.urlopen(req)
+        data = orjson.loads(response.read())
+    except Exception:
+        return {}
+
+    by_key = {m["key"]: m.get("max_context_length") for m in data.get("models", [])}
+    return {id_: by_key.get(id_) for id_ in ids}
 
 
 def has_lmstudio(base_url: str = "http://localhost:1234", api_key: str = "") -> bool:

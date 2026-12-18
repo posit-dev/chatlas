@@ -75,6 +75,7 @@ website:
       section: Query token usage
     - contents:
       - reference/Provider.qmd
+      - reference/types.Model.qmd
       section: Implement a model provider
     - contents:
       - reference/types.Content.qmd

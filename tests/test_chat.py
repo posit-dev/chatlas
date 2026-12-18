@@ -1,3 +1,4 @@
+import copy
 import re
 import tempfile
 import warnings
@@ -5,6 +6,7 @@ import warnings
 import pytest
 from chatlas import (
     AssistantTurn,
+    Chat,
     ChatAnthropic,
     ChatOpenAI,
     ChatOpenAICompletions,
@@ -15,6 +17,7 @@ from chatlas import (
     UserTurn,
 )
 from chatlas._chat import ToolFailureWarning, finalize_assistant_turn
+from chatlas._provider import ModelInfo
 from chatlas.types import ContentImageInline, ContentText
 from pydantic import BaseModel
 
@@ -108,12 +111,10 @@ async def test_simple_streaming_chat_async():
 def test_model_property_get_and_set():
     chat = ChatOpenAI(model="gpt-4o")
     assert chat.model == "gpt-4o"
-    assert chat.provider.model == "gpt-4o"
 
     # The model name is intentionally not validated.
     chat.model = "some-unvalidated-model"
     assert chat.model == "some-unvalidated-model"
-    assert chat.provider.model == "some-unvalidated-model"
 
 
 def test_basic_repr(snapshot):
@@ -584,6 +585,81 @@ def test_get_cost():
         chat2.get_cost(include="all")
 
 
+def chat_with_listing(
+    monkeypatch: pytest.MonkeyPatch, model: str, models: list[ModelInfo]
+) -> tuple[Chat, list[int]]:
+    """A chat whose provider lists `models`, plus a counter of listing calls."""
+    chat = ChatOpenAI(model=model, api_key="not-used")
+    calls: list[int] = []
+
+    def list_models() -> list[ModelInfo]:
+        calls.append(1)
+        return models
+
+    monkeypatch.setattr(chat.provider, "list_models", list_models)
+    return chat, calls
+
+
+def test_get_max_context_length(monkeypatch):
+    chat, calls = chat_with_listing(
+        monkeypatch,
+        "claude-sonnet-4-5",
+        [
+            {"id": "claude-opus-4-1", "max_context_length": 200_000},
+            {"id": "claude-sonnet-4-5-20250929", "max_context_length": 1_000_000},
+        ],
+    )
+
+    # Matches a dated snapshot, and only lists models once.
+    assert chat.get_max_context_length() == 1_000_000
+    assert chat.get_max_context_length() == 1_000_000
+    assert len(calls) == 1
+
+
+def test_get_max_context_length_matches_google_resource_prefix(monkeypatch):
+    """Google lists a model as `models/<id>`, while `.model` holds the bare
+    id, as users pass it to the `Chat` constructor (#1089)."""
+    chat, _ = chat_with_listing(
+        monkeypatch,
+        "gemini-2.5-flash",
+        [{"id": "models/gemini-2.5-flash", "max_context_length": 1_048_576}],
+    )
+
+    assert chat.get_max_context_length() == 1_048_576
+
+
+def test_get_max_context_length_unknown_model_returns_none(monkeypatch):
+    chat, _ = chat_with_listing(
+        monkeypatch, "not-a-real-model", [{"id": "claude-opus-4-1"}]
+    )
+
+    assert chat.get_max_context_length() is None
+
+
+def test_get_max_context_length_model_missing_field_returns_none(monkeypatch):
+    chat, _ = chat_with_listing(
+        monkeypatch, "claude-opus-4-1", [{"id": "claude-opus-4-1"}]
+    )
+
+    assert chat.get_max_context_length() is None
+
+
+def test_get_max_context_length_unsupported_provider_returns_none(monkeypatch):
+    chat = ChatOpenAI(model="some-model", api_key="not-used")
+    calls: list[int] = []
+
+    def list_models() -> list[ModelInfo]:
+        calls.append(1)
+        raise NotImplementedError(".list_models() is not supported.")
+
+    monkeypatch.setattr(chat.provider, "list_models", list_models)
+
+    assert chat.get_max_context_length() is None
+    # A failed listing isn't cached, so a later call retries it.
+    assert chat.get_max_context_length() is None
+    assert len(calls) == 2
+
+
 # -----------------------------------------------------------------------------
 # Tests for repr formatting
 # -----------------------------------------------------------------------------
@@ -967,7 +1043,7 @@ def test_truncated_plain_chat_warns():
     turn = AssistantTurn("partial ans", finish_reason="max_tokens")
 
     with pytest.warns(UserWarning, match="max_tokens"):
-        finalize_assistant_turn(chat.provider, turn)
+        finalize_assistant_turn(chat.provider, chat.get_model_object(), turn)
 
 
 def test_complete_plain_chat_does_not_warn():
@@ -976,7 +1052,7 @@ def test_complete_plain_chat_does_not_warn():
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        finalize_assistant_turn(chat.provider, turn)
+        finalize_assistant_turn(chat.provider, chat.get_model_object(), turn)
 
 
 def test_app_builds_ui_when_chat_already_has_turns(monkeypatch):
@@ -1100,3 +1176,32 @@ def test_app_explicit_history_true_overrides_the_auto_disable(monkeypatch):
         chat, monkeypatch, history=True
     )
     assert not any("the answer is 4080085" in msg for msg in sent_messages)
+
+
+def test_get_model_object():
+    chat = ChatOpenAI(model="gpt-x")
+    assert chat.get_model_object().name == "gpt-x"
+    chat.model = "gpt-y"
+    assert chat.get_model_object().name == "gpt-y"
+
+
+def test_set_model_params_lands_on_model():
+    chat = ChatOpenAI(model="gpt-x")
+    chat.set_model_params(temperature=0.5)
+    assert chat.get_model_object().params == {"temperature": 0.5}
+
+
+def test_kwargs_chat_backed_by_model():
+    chat = ChatOpenAI(model="gpt-x", service_tier="flex")
+    assert chat.get_model_object().extra_args == {"service_tier": "flex"}
+    chat.kwargs_chat = {"temperature": 0.2}
+    assert chat.get_model_object().extra_args == {"temperature": 0.2}
+
+
+def test_fork_has_independent_model():
+    chat = ChatOpenAI(model="gpt-x")
+    fork = copy.deepcopy(chat)
+    fork.model = "gpt-y"
+    assert chat.model == "gpt-x"
+    assert fork.model == "gpt-y"
+    assert chat.get_model_object() is not fork.get_model_object()

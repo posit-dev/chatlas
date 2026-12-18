@@ -8,6 +8,7 @@ from openai import AsyncOpenAI
 from ._chat import Chat
 from ._content import Content
 from ._logging import log_model_default
+from ._model import Model
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._provider_openai_generic import create_openai_client
 from ._turn import AssistantTurn
@@ -112,9 +113,9 @@ def ChatDatabricks(
 
     return Chat(
         provider=DatabricksProvider(
-            model=model,
             workspace_client=workspace_client,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
     )
 
@@ -123,7 +124,6 @@ class DatabricksProvider(OpenAICompletionsProvider):
     def __init__(
         self,
         *,
-        model: str,
         name: str = "Databricks",
         workspace_client: Optional["WorkspaceClient"] = None,
     ):
@@ -137,7 +137,6 @@ class DatabricksProvider(OpenAICompletionsProvider):
 
         super().__init__(
             name=name,
-            model=model,
             # The OpenAI() constructor will fail if no API key is present.
             # However, a dummy value is fine -- WorkspaceClient() handles the auth.
             api_key="not-used",
@@ -151,6 +150,7 @@ class DatabricksProvider(OpenAICompletionsProvider):
         client = workspace_client.serving_endpoints.get_open_ai_client()
 
         self._client = client
+        self._base_url = str(client.base_url)
 
         # The databricks sdk does currently expose an async client, but we can
         # effectively mirror what .get_open_ai_client() does internally.
@@ -178,9 +178,11 @@ class DatabricksProvider(OpenAICompletionsProvider):
 
     # Databricks doesn't support stream_options
     def _chat_perform_args(
-        self, stream, turns, tools, data_model=None, kwargs=None
+        self, stream, turns, tools, data_model=None, kwargs=None, *, model: Model
     ) -> "SubmitInputArgs":
-        kwargs2 = super()._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs2 = super()._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
 
         if "stream_options" in kwargs2:
             del kwargs2["stream_options"]

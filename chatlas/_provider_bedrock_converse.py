@@ -39,6 +39,7 @@ from ._content import (
     ContentToolResult,
 )
 from ._content_file import ensure_bytes
+from ._model import Model
 from ._provider import (
     ModelInfo,
     Provider,
@@ -47,11 +48,12 @@ from ._provider import (
 )
 from ._provider_anthropic import AnthropicProvider
 from ._provider_bedrock import (
-    CROSS_REGION_PREFIX,
     bedrock_base_url,
     bedrock_credentials,
+    bedrock_strip_region_prefix,
 )
-from ._tokens import get_price_info
+from ._provider_openai import bedrock_gpt_bills_cache_writes
+from ._tokens import get_price_info, get_token_cost
 from ._tools import Tool, ToolBuiltIn
 from ._turn import (
     AssistantTurn,
@@ -96,6 +98,9 @@ if TYPE_CHECKING:
         ToolConfigurationTypeDef,
         ToolTypeDef,
     )
+
+# Amazon Nova v1 models strip leading underscores from tool names.
+STRUCTURED_TOOL_NAME = "structured_tool_call__"
 
 
 def decode_eventstream(chunks: Iterator[bytes]) -> Iterator[dict]:
@@ -354,7 +359,7 @@ def converse_cache_point_enabled(
         return False
     if cache in ("5m", "1h"):
         return True
-    model_id = CROSS_REGION_PREFIX.sub("", model)
+    model_id = bedrock_strip_region_prefix(model)
     return model_id.startswith(("anthropic.", "amazon.nova"))
 
 
@@ -414,7 +419,6 @@ class BedrockConverseProvider(
     def __init__(
         self,
         *,
-        model: str,
         aws_profile: Optional[str],
         aws_region: str,
         base_url: Optional[str],
@@ -423,13 +427,14 @@ class BedrockConverseProvider(
         name: str = "AWS/Bedrock",
         kwargs: Optional[ConverseClientArgs] = None,
     ):
-        super().__init__(name=name, model=model)
+        super().__init__(name=name)
         self._aws_profile = aws_profile
         self._aws_region = aws_region
         self._max_tokens = max_tokens
         self._cache: Literal["auto", "5m", "1h", "none"] = cache
 
         resolved_base_url = base_url or bedrock_base_url("converse", aws_region)
+        self._base_url = resolved_base_url
         # `LazyCredentials` defers the botocore credential chain to the first
         # signed request. Resolving it here instead (e.g. via
         # `bedrock_credentials(aws_profile)`, which eagerly freezes credentials
@@ -484,6 +489,8 @@ class BedrockConverseProvider(
                 "input": pricing.get("input"),
                 "output": pricing.get("output"),
                 "cached_input": pricing.get("cached_input"),
+                # Bedrock's foundation-model listing doesn't report a context length.
+                "max_context_length": None,
             }
             res.append(info)
 
@@ -493,6 +500,7 @@ class BedrockConverseProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -504,6 +512,7 @@ class BedrockConverseProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -514,13 +523,16 @@ class BedrockConverseProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional[ConverseSubmitArgs] = None,
     ) -> Iterable[dict] | ConverseResponseTypeDef:
-        args = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        args = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         if stream:
             return self._converse_stream(args)
         return self._converse(args)
@@ -529,6 +541,7 @@ class BedrockConverseProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -540,6 +553,7 @@ class BedrockConverseProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -550,13 +564,16 @@ class BedrockConverseProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional[ConverseSubmitArgs] = None,
     ) -> AsyncIterable[dict] | ConverseResponseTypeDef:
-        args = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        args = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         if stream:
             return self._converse_stream_async(args)
         return await self._converse_async(args)
@@ -725,10 +742,50 @@ class BedrockConverseProvider(
     ) -> tuple[int, int, int] | None:
         return converse_tokens(completion["usage"])
 
+    def value_cost(
+        self,
+        completion: ConverseResponseTypeDef | None,
+        tokens: tuple[int, int, int] | None = None,
+        *,
+        model: Model,
+    ) -> float | None:
+        if tokens is None and completion is not None:
+            tokens = self.value_tokens(completion)
+        if tokens is None:
+            return None
+
+        model_id = bedrock_strip_region_prefix(model.name)
+        premium = 0.0
+        if completion is not None and model_id.startswith("anthropic."):
+            # Claude bills writes at 125% (5m) or 200% (1h) of the input rate.
+            # https://docs.claude.com/en/docs/build-with-claude/prompt-caching
+            usage = completion["usage"]
+            # Explicit cache points can mix lifetimes in a single request.
+            if details := usage.get("cacheDetails"):
+                premium = sum(
+                    entry["inputTokens"] * (1.0 if entry["ttl"] == "1h" else 0.25)
+                    for entry in details
+                )
+            else:
+                premium = usage.get("cacheWriteInputTokens", 0) * (
+                    1.0 if self._cache == "1h" else 0.25
+                )
+        elif completion is not None and bedrock_gpt_bills_cache_writes(model_id):
+            # Converse supports only implicit 30-minute caching for GPT models.
+            premium = completion["usage"].get("cacheWriteInputTokens", 0) * 0.25
+
+        input_tokens, output_tokens, cached_tokens = tokens
+        return get_token_cost(
+            self.name,
+            model.name,
+            (input_tokens + premium, output_tokens, cached_tokens),
+        )
+
     def token_count(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
@@ -738,6 +795,7 @@ class BedrockConverseProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
@@ -749,6 +807,15 @@ class BedrockConverseProvider(
             "Bedrock's Converse API has no standalone token-counting endpoint. "
             "Call .chat() and read the usage from the returned turn instead "
             "(e.g. chat.get_last_turn().tokens)."
+        )
+
+    def structured_output_tool(
+        self, data_model: type[BaseModel], model_name: str
+    ) -> Tool:
+        # The Converse API has no native structured output support, so
+        # `data_model` is always implemented via a private tool call.
+        return AnthropicProvider.create_data_model_tool(
+            data_model, name=STRUCTURED_TOOL_NAME
         )
 
     def translate_model_params(self, params: StandardModelParams) -> ConverseSubmitArgs:
@@ -776,12 +843,14 @@ class BedrockConverseProvider(
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional[ConverseSubmitArgs] = None,
+        *,
+        model: Model,
     ) -> ConverseRequestTypeDef:
         inference_config: InferenceConfigurationTypeDef = {
             "maxTokens": self._max_tokens
         }
         args: ConverseRequestTypeDef = {
-            "modelId": self.model,
+            "modelId": model.name,
             "messages": as_converse_messages(turns),
             "inferenceConfig": inference_config,
         }
@@ -790,7 +859,8 @@ class BedrockConverseProvider(
         tool_specs = [converse_tool_spec(tool) for tool in tools.values()]
         tool_config: Optional[ToolConfigurationTypeDef] = None
         if data_model is not None:
-            data_model_tool = AnthropicProvider.create_data_model_tool(data_model)
+            data_model_tool = self.structured_output_tool(data_model, model.name)
+            assert data_model_tool is not None
             tool_specs.append(converse_tool_spec(data_model_tool))
 
         if tool_specs:
@@ -818,7 +888,7 @@ class BedrockConverseProvider(
             else as_converse_system(turns)
         )
         if (
-            converse_cache_point_enabled(self._cache, self.model)
+            converse_cache_point_enabled(self._cache, model.name)
             and system
             and not any("cachePoint" in block for block in system)
         ):
@@ -828,7 +898,7 @@ class BedrockConverseProvider(
 
         messages = args["messages"]
         if (
-            converse_cache_point_enabled(self._cache, self.model)
+            converse_cache_point_enabled(self._cache, model.name)
             and messages
             and not any("cachePoint" in block for block in messages[-1]["content"])
         ):
@@ -920,7 +990,7 @@ class BedrockConverseProvider(
                 if (
                     has_data_model
                     and tool_use
-                    and tool_use["name"] == "_structured_tool_call"
+                    and tool_use["name"] == STRUCTURED_TOOL_NAME
                 ):
                     tool_input = tool_use["input"]
                     if not isinstance(tool_input, dict):
@@ -1003,7 +1073,7 @@ def converse_stop_reason(reason: str) -> str:
 
 def converse_tokens(usage: TokenUsageTypeDef) -> tuple[int, int, int]:
     return (
-        usage["inputTokens"],
+        usage["inputTokens"] + usage.get("cacheWriteInputTokens", 0),
         usage["outputTokens"],
         usage.get("cacheReadInputTokens", 0),
     )

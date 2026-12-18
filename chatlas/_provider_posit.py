@@ -16,6 +16,7 @@ from platformdirs import user_cache_dir
 
 from ._chat import Chat
 from ._logging import log_model_default
+from ._model import Model
 from ._provider import ModelInfo, no_file_management
 from ._provider_anthropic import AnthropicProvider, StructuredOutputMode
 from ._provider_openai_completions import OpenAICompletionsProvider
@@ -250,7 +251,11 @@ def list_models_posit(
 
     res: list[ModelInfo] = []
     for m in data.get("chat", []):
-        info: ModelInfo = {"id": m["id"], "name": m.get("display_name", m["id"])}
+        info: ModelInfo = {
+            "id": m["id"],
+            "name": m.get("display_name", m["id"]),
+            "max_context_length": m.get("max_context_length"),
+        }
         res.append(info)
 
     return res
@@ -263,15 +268,13 @@ class PositAnthropicProvider(AnthropicProvider):
         self,
         *,
         base_url: str,
-        model: str,
         credentials: Callable[[], str],
-        max_tokens: int = 4096,
+        max_tokens: int = 32000,
         cache: Literal["5m", "1h", "none"] = "5m",
         structured_output_mode: StructuredOutputMode = "auto",
         name: str = "Posit",
     ):
         super().__init__(
-            model=model,
             api_key="not-used",
             max_tokens=max_tokens,
             cache=cache,
@@ -308,14 +311,18 @@ class PositAnthropicProvider(AnthropicProvider):
                 },
             ),
         )
+        self._base_url = flavor_base_url
+
+    def has_batch_support(self) -> bool:
+        # The gateway has no batch endpoints; a live test flags when it gains
+        # them (`test_posit_gateway_still_lacks_batch_endpoints`).
+        return False
 
     def set_model(self, value: str) -> "PositAnthropicProvider | PositOpenAIProvider":
         if value.startswith("claude"):
-            self._model = value
             return self
         return PositOpenAIProvider(
             base_url=self._gateway_base_url,
-            model=value,
             credentials=self._credentials,
             cache=self._cache,
             name=self.name,
@@ -330,21 +337,11 @@ class PositOpenAIProvider(OpenAICompletionsProvider):
         self,
         *,
         base_url: str,
-        model: str,
         credentials: Callable[[], str],
         cache: Literal["5m", "1h", "none"] = "5m",
         name: str = "Posit",
     ):
-        # The gateway serves models from several providers behind an
-        # OpenAI-compatible API; only OpenAI's own models can be counted on
-        # to enforce strict mode for structured outputs. (The gateway catalog
-        # doesn't guarantee the `openai/` naming yet, hence a heuristic.)
-        super().__init__(
-            model=model,
-            api_key="not-used",
-            name=name,
-            strict=model.startswith("openai/"),
-        )
+        super().__init__(api_key="not-used", name=name)
 
         self._gateway_base_url = base_url.rstrip("/")
         self._credentials = credentials
@@ -373,19 +370,29 @@ class PositOpenAIProvider(OpenAICompletionsProvider):
                 },
             ),
         )
+        self._base_url = flavor_base_url
+
+    def has_batch_support(self) -> bool:
+        # The gateway has no batch endpoints; a live test flags when it gains
+        # them (`test_posit_gateway_still_lacks_batch_endpoints`).
+        return False
 
     def set_model(self, value: str) -> "PositAnthropicProvider | PositOpenAIProvider":
         if value.startswith("claude"):
             return PositAnthropicProvider(
                 base_url=self._gateway_base_url,
-                model=value,
                 credentials=self._credentials,
                 cache=self._cache,
                 name=self.name,
             )
-        self._model = value
-        self._strict = value.startswith("openai/")
         return self
+
+    def _use_strict(self, model: Model) -> bool:
+        # The gateway serves models from several providers behind an
+        # OpenAI-compatible API; only OpenAI's own models can be counted on
+        # to enforce strict mode for structured outputs. (The gateway catalog
+        # doesn't guarantee the `openai/` naming yet, hence a heuristic.)
+        return model.name.startswith("openai/")
 
     def list_models(self) -> list[ModelInfo]:
         return list_models_posit(self._gateway_base_url, self._credentials)
@@ -466,7 +473,7 @@ def ChatPosit(
         selected.
     """
     if model is None:
-        model = log_model_default("claude-sonnet-5")
+        model = log_model_default("claude-sonnet-5-5")
 
     token_provider = credentials or PositCredentials().get_token
 
@@ -474,16 +481,14 @@ def ChatPosit(
     if model.startswith("claude"):
         provider = PositAnthropicProvider(
             base_url=base_url,
-            model=model,
             credentials=token_provider,
             cache=cache,
         )
     else:
         provider = PositOpenAIProvider(
             base_url=base_url,
-            model=model,
             credentials=token_provider,
             cache=cache,
         )
 
-    return Chat(provider=provider, system_prompt=system_prompt)
+    return Chat(provider=provider, model=Model(name=model), system_prompt=system_prompt)

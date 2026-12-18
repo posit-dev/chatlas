@@ -20,6 +20,7 @@ from openai.types.responses.response_output_text import (
 from openai.types.responses.response_output_text_annotation_added_event import (
     AnnotationURLCitation as StreamAnnotationURLCitation,
 )
+from openai.types.responses.response_usage import InputTokensDetails
 from pydantic import BaseModel
 
 from ._chat import Chat
@@ -48,6 +49,7 @@ from ._content import (
 from ._content_file import ensure_bytes
 from ._files import FileMetadata, maybe_write, open_binary
 from ._logging import log_model_default
+from ._model import Model
 from ._provider import StandardModelParamNames, StandardModelParams
 from ._provider_openai_completions import load_tool_request_args
 from ._provider_openai_generic import (
@@ -58,6 +60,7 @@ from ._provider_openai_generic import (
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
 from ._tools_builtin import ToolWebSearch
 from ._turn import AssistantTurn, FinishReason, Turn, check_finish_reason
+from ._typing_extensions import TypedDict
 
 if TYPE_CHECKING:
     import os
@@ -208,7 +211,7 @@ def ChatOpenAI(
         check_base_url(base_url)
 
     if model is None:
-        model = log_model_default("gpt-5.6-terra")
+        model = log_model_default("gpt-6.1-terra")
 
     kwargs_chat: "SubmitInputArgs" = {}
 
@@ -225,10 +228,10 @@ def ChatOpenAI(
     return Chat(
         provider=OpenAIProvider(
             api_key=api_key,
-            model=model,
             base_url=base_url,
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
@@ -267,25 +270,31 @@ class OpenAIProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         return self._client.responses.create(**kwargs)  # type: ignore
 
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         return await self._async_client.responses.create(**kwargs)  # type: ignore
 
     def _chat_perform_args(
@@ -295,11 +304,13 @@ class OpenAIProvider(
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
+        *,
+        model: Model,
     ) -> "SubmitInputArgs":
         kwargs_full: "SubmitInputArgs" = {
             "stream": stream,
             "input": self._turns_as_inputs(turns),
-            "model": self.model,
+            "model": model.name,
             "store": False,
             **(kwargs or {}),
         }
@@ -345,7 +356,7 @@ class OpenAIProvider(
 
         # Request reasoning content for reasoning models
         include = []
-        if "reasoning" in kwargs_full or is_reasoning_model(self.model):
+        if "reasoning" in kwargs_full or is_reasoning_model(model.name):
             include.append("reasoning.encrypted_content")
 
         if "log_probs" in kwargs_full:
@@ -368,10 +379,13 @@ class OpenAIProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        kwargs = self._token_count_args(turns, tools=tools, data_model=data_model)
+        kwargs = self._token_count_args(
+            turns, model=model, tools=tools, data_model=data_model
+        )
         res = self._client.responses.input_tokens.count(**kwargs)
         return res.input_tokens
 
@@ -379,10 +393,13 @@ class OpenAIProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        kwargs = self._token_count_args(turns, tools=tools, data_model=data_model)
+        kwargs = self._token_count_args(
+            turns, model=model, tools=tools, data_model=data_model
+        )
         res = await self._async_client.responses.input_tokens.count(**kwargs)
         return res.input_tokens
 
@@ -390,6 +407,7 @@ class OpenAIProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> dict[str, Any]:
@@ -398,6 +416,7 @@ class OpenAIProvider(
             turns=turns,
             tools=tools,
             data_model=data_model,
+            model=model,
         )
         # `input_tokens` accepts a subset of `responses.create` params; drop the
         # rest (e.g. stream/store/include) which the endpoint rejects.
@@ -467,10 +486,27 @@ class OpenAIProvider(
             cached_tokens,
         )
 
+    def value_reasoning_tokens(self, completion):
+        usage = completion.usage
+        if usage is None:
+            return None
+        details = usage.output_tokens_details
+        if details is None:
+            return None
+        return details.reasoning_tokens
+
+    def value_reasoning_level(self, kwargs):
+        reasoning = kwargs.get("reasoning")
+        if not isinstance(reasoning, dict):
+            return None
+        return reasoning.get("effort")
+
     def value_cost(
         self,
         completion,
         tokens: tuple[int, int, int] | None = None,
+        *,
+        model: Model,
     ) -> float | None:
         """
         Compute the cost for a completion, using service_tier if available.
@@ -482,11 +518,27 @@ class OpenAIProvider(
         if tokens is None:
             return None
 
-        service_tier = ""
-        if completion is not None:
-            service_tier = completion.service_tier or ""
+        service_tier = (completion.service_tier or "") if completion is not None else ""
+        premium = 0.0
+        if completion is not None and completion.usage is not None:
+            # GPT-5.6 and later bill cache writes at 125% of the input rate for
+            # the 30-minute lifetime and 250% for the 12-hour one, but `tokens`
+            # counts them at 100%.
+            # https://developers.openai.com/api/docs/guides/prompt-caching
+            ttl_30m, ttl_12h = cache_write_tokens_by_lifetime(
+                completion.usage.input_tokens_details,
+                provider=self.name,
+                model=model.name,
+            )
+            premium = 0.25 * ttl_30m + 1.5 * ttl_12h
 
-        return get_token_cost(self.name, self.model, tokens, service_tier)
+        input_tokens, output_tokens, cached_tokens = tokens
+        return get_token_cost(
+            self.name,
+            model.name,
+            (input_tokens + premium, output_tokens, cached_tokens),
+            service_tier,
+        )
 
     def batch_result_turn(self, result, has_data_model: bool = False):
         response = BatchResult.model_validate(result).response
@@ -509,6 +561,11 @@ class OpenAIProvider(
             # Must precede the JSON parse below; see check_finish_reason().
             check_finish_reason(finish_reason, "error")
 
+        # Text sent alongside a tool call is a preamble ("Let me check..."),
+        # not the structured data, which arrives after the tool loop.
+        has_tool_call = any(x.type == "function_call" for x in completion.output)
+        parse_json = has_data_model and not has_tool_call
+
         contents: list[Content] = []
         for output in completion.output:
             if output.type == "message":
@@ -516,7 +573,7 @@ class OpenAIProvider(
                     # TODO: handle refusals?
                     if x.type != "output_text":
                         continue
-                    if has_data_model:
+                    if parse_json:
                         data = orjson.loads(x.text)
                         contents.append(ContentJson(value=data))
                     else:
@@ -690,6 +747,39 @@ class OpenAIProvider(
         await self._async_client.files.delete(id)
 
 
+def cache_write_tokens_by_lifetime(
+    details: InputTokensDetails, *, provider: str, model: str
+) -> tuple[int, int]:
+    """Prompt-cache write tokens, split by lifetime: (30-minute, 12-hour).
+
+    `openai` only typed `cache_write_tokens_details` in 3.45; older versions
+    keep it as an extra field holding a plain dict, which pydantic still
+    exposes as an attribute, so `getattr` reaches it either way.
+    """
+    write = getattr(details, "cache_write_tokens_details", None)
+    if write is None:
+        # Bedrock documents only an aggregate write count and a 30-minute TTL.
+        # https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html
+        if provider == "AWS/Bedrock" and bedrock_gpt_bills_cache_writes(model):
+            return (getattr(details, "cache_write_tokens", 0) or 0, 0)
+        return (0, 0)
+    if isinstance(write, dict):
+        write = cast(CacheWriteTokensDetailsDict, write)
+        return (write.get("ttl_30m_tokens") or 0, write.get("ttl_12h_tokens") or 0)
+    return (write.ttl_30m_tokens, write.ttl_12h_tokens)
+
+
+def bedrock_gpt_bills_cache_writes(model: str) -> bool:
+    return model.startswith(("openai.gpt-5.6-", "openai.gpt-6"))
+
+
+class CacheWriteTokensDetailsDict(TypedDict, total=False):
+    """The untyped shape `openai` < 3.45 reports for `cache_write_tokens_details`."""
+
+    ttl_30m_tokens: int
+    ttl_12h_tokens: int
+
+
 def openai_web_search_request(
     item: "ResponseFunctionWebSearch",
 ) -> ContentToolRequestSearch | ContentToolRequestFetch:
@@ -859,9 +949,13 @@ def check_base_url(base_url: str) -> None:
         )
 
 
-def is_reasoning_model(model: str) -> bool:
+def is_reasoning_model(model_name: str) -> bool:
     # https://platform.openai.com/docs/models/compare
-    return model.startswith("o") or model.startswith("gpt-5")
+    return (
+        model_name.startswith("o")
+        or model_name.startswith("gpt-5")
+        or model_name.startswith("gpt-6")
+    )
 
 
 def openai_uploaded(obj: "FileObject", mime_type: Optional[str]) -> ContentUploaded:
