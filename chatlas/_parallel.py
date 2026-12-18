@@ -381,6 +381,10 @@ async def parallel_chat_structured(
              wait for in-flight requests to finish, then return.
           * `"continue"`: keep going, performing every request.
           * `"stop"`: stop processing and throw an error.
+
+        A response that arrives but can't be converted to `data_model` (e.g.,
+        it was truncated) isn't a failed request: whatever `on_error` is, it's
+        returned as an error in that prompt's slot.
     include_tools
         Whether the model can call the chat's registered tools. Set to `False`
         if the provider doesn't support tools with structured output.

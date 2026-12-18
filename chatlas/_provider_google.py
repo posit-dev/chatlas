@@ -826,9 +826,7 @@ class GoogleProvider(
         for part in parts:
             text = part.get("text")
             if text:
-                if parse_json:
-                    contents.append(parse_structured_json(text))
-                elif part.get("thought"):
+                if part.get("thought"):
                     thinking_extra: dict[str, object] = {}
                     thought_signature = part.get("thought_signature")
                     if thought_signature is not None:
@@ -836,6 +834,8 @@ class GoogleProvider(
                     contents.append(
                         ContentThinking(thinking=text, extra=thinking_extra)
                     )
+                elif parse_json:
+                    contents.append(parse_structured_json(text))
                 else:
                     contents.append(ContentText(text=text))
             function_call = part.get("function_call")
