@@ -176,6 +176,10 @@ chatlas.Tool py:class 1 reference/Tool.html#chatlas.Tool -
 chatlas._tools.Tool py:class 1 reference/Tool.html#chatlas.Tool chatlas.Tool
 chatlas.ToolRejectError py:class 1 reference/ToolRejectError.html#chatlas.ToolRejectError -
 chatlas._tools.ToolRejectError py:class 1 reference/ToolRejectError.html#chatlas.ToolRejectError chatlas.ToolRejectError
+chatlas.tool_context py:function 1 reference/tool_context.html#chatlas.tool_context -
+chatlas._tool_context.tool_context py:function 1 reference/tool_context.html#chatlas.tool_context chatlas.tool_context
+chatlas.with_tool_context py:function 1 reference/with_tool_context.html#chatlas.with_tool_context -
+chatlas._tool_context.with_tool_context py:function 1 reference/with_tool_context.html#chatlas.with_tool_context chatlas.with_tool_context
 chatlas.tool_web_search py:function 1 reference/tool_web_search.html#chatlas.tool_web_search -
 chatlas._tools_builtin.tool_web_search py:function 1 reference/tool_web_search.html#chatlas.tool_web_search chatlas.tool_web_search
 chatlas.tool_web_fetch py:function 1 reference/tool_web_fetch.html#chatlas.tool_web_fetch -
@@ -340,6 +344,8 @@ chatlas.types.SupportsContent py:class 1 reference/types.SupportsContent.html#ch
 chatlas._content.SupportsContent py:class 1 reference/types.SupportsContent.html#chatlas.types.SupportsContent chatlas.types.SupportsContent
 chatlas.types.TokenUsage py:class 1 reference/types.TokenUsage.html#chatlas.types.TokenUsage -
 chatlas._tokens.TokenUsage py:class 1 reference/types.TokenUsage.html#chatlas.types.TokenUsage chatlas.types.TokenUsage
+chatlas.types.ToolContext py:class 1 reference/types.ToolContext.html#chatlas.types.ToolContext -
+chatlas._tool_context.ToolContext py:class 1 reference/types.ToolContext.html#chatlas.types.ToolContext chatlas.types.ToolContext
 chatlas.types.ToolAnnotations.destructiveHint py:attribute 1 reference/types.ToolAnnotations.html#chatlas.types.ToolAnnotations.destructiveHint -
 chatlas._content.ToolAnnotations.destructiveHint py:attribute 1 reference/types.ToolAnnotations.html#chatlas.types.ToolAnnotations.destructiveHint chatlas.types.ToolAnnotations.destructiveHint
 chatlas.types.ToolAnnotations.extra py:attribute 1 reference/types.ToolAnnotations.html#chatlas.types.ToolAnnotations.extra -

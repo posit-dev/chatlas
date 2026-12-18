@@ -6,6 +6,8 @@ batch_chat_structured(chat, prompts, path, data_model, wait=True)
 
 Submit multiple structured data requests in a batch.
 
+Batch requests can use built-in tools that the provider runs, like `tool_web_search()`, but not tools that run Python functions, like those added with `.register_tool()`.
+
 ## Parameters
 
 | Name | Type | Description | Default |

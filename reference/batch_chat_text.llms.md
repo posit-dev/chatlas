@@ -8,6 +8,8 @@ Submit multiple chat requests in a batch and return text responses.
 
 This is a convenience function that returns just the text of the responses rather than full Chat objects.
 
+Batch requests can use built-in tools that the provider runs, like `tool_web_search()`, but not tools that run Python functions, like those added with `.register_tool()`.
+
 ## Parameters
 
 | Name | Type | Description | Default |

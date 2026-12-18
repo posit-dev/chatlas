@@ -447,6 +447,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">ToolRejectError</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/tool_context.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">tool_context</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/with_tool_context.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">with_tool_context</span></a>
+  </div>
+</li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
@@ -802,6 +814,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/types.ToolContext.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.ToolContext</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/types.ToolAnnotations.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">types.ToolAnnotations</span></a>
   </div>
@@ -1007,9 +1025,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="chatlas.Provider.batch_submit" class="level3">
 <h3 class="anchored" data-anchor-id="chatlas.Provider.batch_submit">batch_submit</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>Provider.batch_submit(conversations, data_model<span class="op">=</span><span class="va">None</span>, <span class="op">*</span>, model)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>Provider.batch_submit(conversations, data_model<span class="op">=</span><span class="va">None</span>, tools<span class="op">=</span><span class="va">None</span>, <span class="op">*</span>, model)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Submit a batch of conversations for processing.</p>
-<p>Args: conversations: List of conversation histories (each is a list of Turns) data_model: Optional structured data model for responses model: The model to send the conversations to</p>
+<p>Args: conversations: List of conversation histories (each is a list of Turns) data_model: Optional structured data model for responses tools: Built-in (provider-executed) tools to include in each request. Batches are a single round trip, so regular <code>Tool</code>s – which require running Python code and sending the result back – aren’t supported here; callers must filter those out first. model: The model to send the conversations to</p>
 <p>Returns: BatchInfo containing batch job information</p>
 </section>
 <section id="chatlas.Provider.check_builtin_tool_support" class="level3">

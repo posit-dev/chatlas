@@ -447,6 +447,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">ToolRejectError</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/tool_context.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">tool_context</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/with_tool_context.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">with_tool_context</span></a>
+  </div>
+</li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
@@ -802,6 +814,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/types.ToolContext.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.ToolContext</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/types.ToolAnnotations.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">types.ToolAnnotations</span></a>
   </div>
@@ -849,6 +867,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>batch_chat_text(chat, prompts, path, wait<span class="op">=</span><span class="va">True</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Submit multiple chat requests in a batch and return text responses.</p>
 <p>This is a convenience function that returns just the text of the responses rather than full Chat objects.</p>
+<p>Batch requests can use built-in tools that the provider runs, like <code>tool_web_search()</code>, but not tools that run Python functions, like those added with <code>.register_tool()</code>.</p>
 <section id="parameters" class="level2 doc-section doc-section-parameters">
 <h2 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters">Parameters</h2>
 <table class="caption-top table">

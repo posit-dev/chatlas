@@ -92,12 +92,12 @@ Returns: BatchStatus with processing status information
 ### batch_submit
 
 ``` python
-Provider.batch_submit(conversations, data_model=None, *, model)
+Provider.batch_submit(conversations, data_model=None, tools=None, *, model)
 ```
 
 Submit a batch of conversations for processing.
 
-Args: conversations: List of conversation histories (each is a list of Turns) data_model: Optional structured data model for responses model: The model to send the conversations to
+Args: conversations: List of conversation histories (each is a list of Turns) data_model: Optional structured data model for responses tools: Built-in (provider-executed) tools to include in each request. Batches are a single round trip, so regular `Tool`s – which require running Python code and sending the result back – aren’t supported here; callers must filter those out first. model: The model to send the conversations to
 
 Returns: BatchInfo containing batch job information
 

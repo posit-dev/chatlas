@@ -119,7 +119,7 @@ Different providers may include different metadata fields in the model informati
 - **`input`/`output`/`cached_input`**: Token pricing in USD per million tokens
 - **`max_context_length`**: The model’s maximum context length in tokens, when the provider reports one
 
-For the `Chat` you’re currently using, [`.get_max_context_length()`](../reference/Chat.llms.md#chatlas.Chat.get_max_context_length) looks up this value for the current model, so you can compare it against [`.token_count(include="complete")`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.token_count) to see how much of the context window a conversation has used:
+For the `Chat` you’re currently using, [`.get_max_context_length()`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.get_max_context_length) looks up this value for the current model, so you can compare it against [`.token_count(include="complete")`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.token_count) to see how much of the context window a conversation has used:
 
 ``` python
 from chatlas import ChatAnthropic

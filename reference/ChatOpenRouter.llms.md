@@ -54,6 +54,8 @@ chat.chat("What is the capital of France?")
 
 This function is a lightweight wrapper around [`ChatOpenAICompletions`](https://posit-dev.github.io/chatlas/reference/ChatOpenAICompletions.html#chatlas.ChatOpenAICompletions) with the defaults tweaked for OpenRouter.
 
+Each turn’s cost is the charge OpenRouter reports for that request (see OpenRouter’s [usage accounting documentation](https://openrouter.ai/docs/use-cases/usage-accounting)).
+
 ## Note
 
 Pasting an API key into a chat constructor (e.g., `ChatOpenRouter(api_key="...")`) is the simplest way to get started, and is fine for interactive use, but is problematic for code that may be shared with others.

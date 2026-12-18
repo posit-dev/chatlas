@@ -8,6 +8,8 @@ Submit multiple chat requests in a batch.
 
 This function allows you to submit multiple chat requests simultaneously using provider batch APIs (currently OpenAI, Anthropic, Google, and Groq). Batch processing can take up to 24 hours but offers significant cost savings.
 
+Batch requests can use built-in tools that the provider runs, like `tool_web_search()`, but not tools that run Python functions, like those added with `.register_tool()`.
+
 ## Parameters
 
 | Name | Type | Description | Default |
