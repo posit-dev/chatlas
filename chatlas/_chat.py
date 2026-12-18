@@ -365,7 +365,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         as reported by the provider.
 
         Compare it against `.token_count(include="complete")` to see how
-        much of a model's context window a conversation has used.
+        much of a model's context window a conversation has used. Local
+        servers like Ollama may run a model with a smaller context window
+        than this maximum, depending on their configuration.
 
         The first call lists the provider's models, which costs a request to
         its model listing endpoint; the result is cached for the life of this
