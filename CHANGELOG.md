@@ -78,6 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `ChatBedrock()` no longer drops redacted reasoning when streaming. (#468)
 * `ChatAnthropic()` no longer drops redacted thinking blocks, which could cause errors in multi-turn conversations that use extended thinking with tool calls. (#508)
 * `ChatGoogle()` now reports the same `finish_reason` values as other providers (e.g. `"content_filter"` and `"tool_use"`) instead of raw Gemini values. (#473)
+* `ChatMistral()` now reports `"context_window"`, rather than Mistral's raw `model_length` string, when a response is cut off by the model's context length, so chatlas warns about the truncation (or raises, for `.chat_structured()`) as it does for other providers. (#477)
 * `content_image_url()` no longer ignores `detail` for `data:` URLs. (#467)
 * `content_image_file(resize="200x200!")` no longer errors on images larger than the target size. (#433)
 * `ChatCloudflare()` no longer errors when a response is just a number.
