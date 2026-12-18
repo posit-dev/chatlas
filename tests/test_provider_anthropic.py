@@ -276,7 +276,9 @@ def test_anthropic_web_search_citations():
 
 
 def test_anthropic_web_fetch_citation_uses_document_index_for_source():
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(
+        api_key="dummy", kwargs=None
+    )
     completion = Message(
         id="msg",
         type="message",
@@ -401,7 +403,9 @@ def test_anthropic_stream_usage_keeps_message_start_counts_omitted_by_delta():
 
 
 def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(
+        api_key="dummy", kwargs=None
+    )
     completion = Message(
         id="msg",
         type="message",
@@ -442,7 +446,9 @@ def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():
 
 
 def test_anthropic_citation_with_url_keeps_its_own_source():
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(
+        api_key="dummy", kwargs=None
+    )
     completion = Message(
         id="msg",
         type="message",
@@ -477,7 +483,9 @@ def test_anthropic_citation_with_url_keeps_its_own_source():
 
 
 def test_anthropic_web_fetch_citation_with_invalid_document_index_has_no_source():
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(
+        api_key="dummy", kwargs=None
+    )
     completion = Message(
         id="msg",
         type="message",
@@ -512,7 +520,9 @@ def test_anthropic_web_fetch_citation_with_invalid_document_index_has_no_source(
 
 
 def test_anthropic_web_fetch_citation_resolves_across_turns():
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(
+        api_key="dummy", kwargs=None
+    )
 
     turn_1_fetch = web_fetch_result("https://a.example", "First document")
     prior_turns = [
@@ -570,7 +580,9 @@ def test_anthropic_web_fetch_citation_resolves_across_turns():
 
 
 def test_anthropic_web_fetch_citation_accounts_for_attached_document():
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(
+        api_key="dummy", kwargs=None
+    )
 
     prior_turns = [
         UserTurn(
@@ -628,7 +640,9 @@ def test_anthropic_web_fetch_citation_accounts_for_attached_document():
 
 
 def test_anthropic_web_fetch_citation_uses_pdf_url_when_present():
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(
+        api_key="dummy", kwargs=None
+    )
 
     prior_turns = [
         UserTurn(
@@ -675,7 +689,9 @@ def test_anthropic_web_fetch_citation_uses_pdf_url_when_present():
 
 
 def test_anthropic_web_fetch_citation_accounts_for_tool_result_documents():
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(
+        api_key="dummy", kwargs=None
+    )
 
     request = ContentToolRequest(id="call-1", name="lookup", arguments={})
     prior_turns = [
@@ -820,7 +836,9 @@ def test_anthropic_concurrent_streams_dont_share_state():
     `stream_content` needs across chunks has to live with the stream -- not on
     the provider.
     """
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(
+        api_key="dummy", kwargs=None
+    )
 
     def events(text: str, url: str):
         return [
@@ -1240,7 +1258,9 @@ def test_anthropic_adaptive_effort_merges_with_structured_output():
     class Person(BaseModel):
         name: str
 
-    provider = AnthropicProvider(structured_output_mode="native")
+    provider = AnthropicProvider(
+        structured_output_mode="native"
+    )
     args = provider._chat_perform_args(
         stream=False,
         turns=[],

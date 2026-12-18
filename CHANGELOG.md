@@ -50,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `.register_tool()` now keeps the description and parameters of a `Tool` you built yourself, as `.set_tools()` does. (#496)
 * `Chat.get_tokens()` no longer errors when the conversation ends with an unanswered user turn or doesn't strictly alternate between user and assistant turns.
 * `ChatPosit()` now sends requests to the right endpoint after `chat.model` is switched between Claude and non-Claude models. (#430)
-* `ChatAnthropic()` no longer drops redacted thinking blocks, which could cause errors in multi-turn conversations that use extended thinking with tool calls. (#508)
+* Anthropic-backed providers (`ChatAnthropic()`, `ChatPosit()`, `ChatBedrock()`, etc.) no longer fail with `Invalid signature in thinking block` when the conversation history contains reasoning from a non-Claude model. (#430)
 * Streaming from Chat Completions-based providers no longer drops text from servers that send an empty `reasoning` field.
 * `ChatOpenAI()` now supports multi-turn conversations with OpenAI-compatible servers such as llama.cpp.
 * Bedrock-backed providers now work with `content_pdf_url()` and `content_document_url()`: chatlas downloads the file, since Bedrock can't fetch URLs itself. (#410)
@@ -60,7 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `Chat.export()` and `interpolate_file()` now always use UTF-8, so they no longer fail or garble text on non-UTF-8 systems. (#437)
 * The Inspect integration (e.g. `chat.to_solver()`) no longer crashes on conversations that include thinking content. (#493)
 * `ChatBedrock()` no longer drops redacted reasoning when streaming. (#468)
-* Anthropic-backed providers (`ChatAnthropic()`, `ChatBedrockAnthropic()`, `ChatBedrock(api="messages")`, and `ChatPosit()`'s Claude models) no longer silently drop a `redacted_thinking` block -- the encrypted reasoning Claude returns in place of normal thinking content when its safety systems flag part of a response -- which broke multi-turn conversations using extended thinking. The block is now kept and replayed unchanged on the next request, and displays as `[redacted]` instead of an empty panel. (#508)
+* `ChatAnthropic()` no longer drops redacted thinking blocks, which could cause errors in multi-turn conversations that use extended thinking with tool calls. (#508)
 * `ChatGoogle()` now reports the same `finish_reason` values as other providers (e.g. `"content_filter"` and `"tool_use"`) instead of raw Gemini values. (#473)
 * `content_image_url()` no longer ignores `detail` for `data:` URLs. (#467)
 * `content_image_file(resize="200x200!")` no longer errors on images larger than the target size. (#433)
