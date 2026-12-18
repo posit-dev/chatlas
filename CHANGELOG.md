@@ -80,6 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `ChatGoogle()` now reports the same `finish_reason` values as other providers (e.g. `"content_filter"` and `"tool_use"`) instead of raw Gemini values. (#473)
 * `content_image_url()` no longer ignores `detail` for `data:` URLs. (#467)
 * `content_image_file(resize="200x200!")` no longer errors on images larger than the target size. (#433)
+* `ChatMistral(seed=0)` now sends the seed instead of silently dropping it, and setting a seed no longer discards other `extra_body` options such as `safe_prompt`. (#475)
 * `ChatCloudflare()` no longer errors when a response is just a number.
 * `params(top_k=)` is no longer sent as `top_logprobs` to OpenAI-based providers. (#412)
 
