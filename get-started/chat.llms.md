@@ -183,3 +183,32 @@ chat.chat("My name is Chatlas.")
 chat.chat("Can you summarize our conversation so far?")
 chat.set_turns([chat.get_last_turn()])
 ```
+
+To condense automatically as the conversation grows, even partway through a [tool-calling](../get-started/tools.llms.md) loop, register an [`.on_request_start()`](../reference/Chat.llms.md#chatlas.Chat.on_request_start) callback. It runs before each request to the model, so it can shrink the history with `.set_turns()` before it’s sent. This one summarizes the conversation once the last request used 80% of the model’s context window:
+
+``` python
+from chatlas import AssistantTurn, ChatAnthropic, UserTurn
+
+chat = ChatAnthropic()
+limit = chat.get_max_context_length()
+
+def condense(turns):
+    history = chat.get_turns()
+    last = history[-1] if history else None
+    if not isinstance(last, AssistantTurn) or not last.tokens:
+        return
+    if sum(last.tokens) < 0.8 * limit:
+        return
+
+    transcript = "\n\n".join(f"{t.role}: {t.text}" for t in history[:-1])
+    summary = ChatAnthropic().chat(
+        "Summarize this conversation, keeping any details needed to continue it:\n\n"
+        + transcript,
+        echo="none",
+    )
+    chat.set_turns([UserTurn(f"Summary of our conversation so far:\n\n{summary}"), last])
+
+chat.on_request_start(condense)
+```
+
+The most recent assistant turn is kept as-is because, partway through a tool-calling loop, it holds the tool requests whose results are about to be sent.

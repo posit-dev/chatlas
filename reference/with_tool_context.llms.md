@@ -12,7 +12,7 @@ This is mainly useful for testing a tool function that calls `tool_context()` ou
 
 | Name | Type | Description | Default |
 |----|----|----|----|
-| context | [ToolContext](../reference/types.ToolContext.llms.md#chatlas.types.ToolContext) | The context to make available to `tool_context()` for the duration of the `with` block. | *required* |
+| context | [ToolContext](https://posit-dev.github.io/chatlas/reference/types.ToolContext.html#chatlas.types.ToolContext) | The context to make available to `tool_context()` for the duration of the `with` block. | *required* |
 
 ## Examples
 

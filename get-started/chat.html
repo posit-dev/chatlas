@@ -636,9 +636,30 @@ representing the Python programming language. The design symbolizes...</code></p
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>chat.chat(<span class="st">"My name is Chatlas."</span>)</span>
 <span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>chat.chat(<span class="st">"Can you summarize our conversation so far?"</span>)</span>
 <span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>chat.set_turns([chat.get_last_turn()])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<!-- 
-TODO: implement .get_cost() and provide example of condensing once the cost reaches a certain threshold
--->
+<p>To condense automatically as the conversation grows, even partway through a <a href="../get-started/tools.html">tool-calling</a> loop, register an <a href="../reference/Chat.html#chatlas.Chat.on_request_start"><code>.on_request_start()</code></a> callback. It runs before each request to the model, so it can shrink the history with <code>.set_turns()</code> before it’s sent. This one summarizes the conversation once the last request used 80% of the model’s context window:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb19"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> chatlas <span class="im">import</span> AssistantTurn, ChatAnthropic, UserTurn</span>
+<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a>chat <span class="op">=</span> ChatAnthropic()</span>
+<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a>limit <span class="op">=</span> chat.get_max_context_length()</span>
+<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-6"><a href="#cb19-6" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> condense(turns):</span>
+<span id="cb19-7"><a href="#cb19-7" aria-hidden="true" tabindex="-1"></a>    history <span class="op">=</span> chat.get_turns()</span>
+<span id="cb19-8"><a href="#cb19-8" aria-hidden="true" tabindex="-1"></a>    last <span class="op">=</span> history[<span class="op">-</span><span class="dv">1</span>] <span class="cf">if</span> history <span class="cf">else</span> <span class="va">None</span></span>
+<span id="cb19-9"><a href="#cb19-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="kw">not</span> <span class="bu">isinstance</span>(last, AssistantTurn) <span class="kw">or</span> <span class="kw">not</span> last.tokens:</span>
+<span id="cb19-10"><a href="#cb19-10" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span></span>
+<span id="cb19-11"><a href="#cb19-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="bu">sum</span>(last.tokens) <span class="op">&lt;</span> <span class="fl">0.8</span> <span class="op">*</span> limit:</span>
+<span id="cb19-12"><a href="#cb19-12" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span></span>
+<span id="cb19-13"><a href="#cb19-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-14"><a href="#cb19-14" aria-hidden="true" tabindex="-1"></a>    transcript <span class="op">=</span> <span class="st">"</span><span class="ch">\n\n</span><span class="st">"</span>.join(<span class="ss">f"</span><span class="sc">{</span>t<span class="sc">.</span>role<span class="sc">}</span><span class="ss">: </span><span class="sc">{</span>t<span class="sc">.</span>text<span class="sc">}</span><span class="ss">"</span> <span class="cf">for</span> t <span class="kw">in</span> history[:<span class="op">-</span><span class="dv">1</span>])</span>
+<span id="cb19-15"><a href="#cb19-15" aria-hidden="true" tabindex="-1"></a>    summary <span class="op">=</span> ChatAnthropic().chat(</span>
+<span id="cb19-16"><a href="#cb19-16" aria-hidden="true" tabindex="-1"></a>        <span class="st">"Summarize this conversation, keeping any details needed to continue it:</span><span class="ch">\n\n</span><span class="st">"</span></span>
+<span id="cb19-17"><a href="#cb19-17" aria-hidden="true" tabindex="-1"></a>        <span class="op">+</span> transcript,</span>
+<span id="cb19-18"><a href="#cb19-18" aria-hidden="true" tabindex="-1"></a>        echo<span class="op">=</span><span class="st">"none"</span>,</span>
+<span id="cb19-19"><a href="#cb19-19" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb19-20"><a href="#cb19-20" aria-hidden="true" tabindex="-1"></a>    chat.set_turns([UserTurn(<span class="ss">f"Summary of our conversation so far:</span><span class="ch">\n\n</span><span class="sc">{</span>summary<span class="sc">}</span><span class="ss">"</span>), last])</span>
+<span id="cb19-21"><a href="#cb19-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-22"><a href="#cb19-22" aria-hidden="true" tabindex="-1"></a>chat.on_request_start(condense)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The most recent assistant turn is kept as-is because, partway through a tool-calling loop, it holds the tool requests whose results are about to be sent.</p>
 
 
 </section>

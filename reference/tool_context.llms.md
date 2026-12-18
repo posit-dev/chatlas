@@ -14,7 +14,7 @@ This works the same way for synchronous, `async`, and generator tools, including
 
 | Name | Type | Description |
 |----|----|----|
-|  | [ToolContext](../reference/types.ToolContext.llms.md#chatlas.types.ToolContext) | The context of the currently-running tool call. |
+|  | [ToolContext](https://posit-dev.github.io/chatlas/reference/types.ToolContext.html#chatlas.types.ToolContext) | The context of the currently-running tool call. |
 
 ## Raises
 

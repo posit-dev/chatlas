@@ -47,6 +47,8 @@ You should generally not create this object yourself, but instead call [`ChatOpe
 | [get_tools](#chatlas.Chat.get_tools) | Get the list of registered tools. |
 | [get_turns](#chatlas.Chat.get_turns) | Get all the turns (i.e., message contents) in the chat. |
 | [list_models](#chatlas.Chat.list_models) | List all models available for the provider. |
+| [on_request_end](#chatlas.Chat.on_request_end) | Register a callback that fires after each model request. |
+| [on_request_start](#chatlas.Chat.on_request_start) | Register a callback that fires before each model request. |
 | [on_tool_request](#chatlas.Chat.on_tool_request) | Register a callback for a tool request event. |
 | [on_tool_result](#chatlas.Chat.on_tool_result) | Register a callback for a tool result event. |
 | [register_mcp_tools_http_stream_async](#chatlas.Chat.register_mcp_tools_http_stream_async) | Register tools from an MCP server using streamable HTTP transport. |
@@ -604,6 +606,54 @@ print(f"Cheapest model: {cheapest['id']}")
 #### Note
 
 Not all providers support this method. Some providers may raise NotImplementedError with information about where to find model listings online.
+
+### on_request_end
+
+``` python
+Chat.on_request_end(callback)
+```
+
+Register a callback that fires after each model request.
+
+It fires before any tool calls in the response run. Use it to track latency or cost per request, or to observe tool requests before they run.
+
+If the request is cancelled, `turn.is_partial` is `True` and it has no token counts or cost. If the request errors, the callback doesn’t fire.
+
+#### Parameters
+
+| Name | Type | Description | Default |
+|----|----|----|----|
+| callback | [Callable](https://docs.python.org/3/library/typing.html#typing.Callable)\[\[[AssistantTurn](https://posit-dev.github.io/chatlas/reference/AssistantTurn.html#chatlas.AssistantTurn)\[`CompletionT`\]\], None \| [Awaitable](https://docs.python.org/3/library/typing.html#typing.Awaitable)\[None\]\] | A function called with a single argument, the assistant turn just returned by the model. It may be async when used with `.chat_async()` or `.stream_async()`. | *required* |
+
+#### Returns
+
+| Name | Type                                                      | Description |
+|------|-----------------------------------------------------------|-------------|
+|      | A callable that can be used to remove the callback later. |             |
+
+### on_request_start
+
+``` python
+Chat.on_request_start(callback)
+```
+
+Register a callback that fires before each model request.
+
+This includes each round of the tool-calling loop. Use it to inspect the outgoing request, or to compact the conversation with `.set_turns()`.
+
+`turns` includes the pending turn about to be sent, which is added back automatically. So compact with `chat.set_turns(compact(chat.get_turns()))` rather than passing `turns` to `.set_turns()`, which would duplicate the pending turn. When the pending turn holds tool results, keep the assistant turn that requested them, or the provider will reject the request.
+
+#### Parameters
+
+| Name | Type | Description | Default |
+|----|----|----|----|
+| callback | [Callable](https://docs.python.org/3/library/typing.html#typing.Callable)\[\[[list](https://docs.python.org/3/builtins/stdtypes.html#list)\[[Turn](https://posit-dev.github.io/chatlas/reference/Turn.html#chatlas.Turn)\]\], None \| [Awaitable](https://docs.python.org/3/library/typing.html#typing.Awaitable)\[None\]\] | A function called with a single argument, the list of turns about to be sent. It may be async when used with `.chat_async()` or `.stream_async()`. | *required* |
+
+#### Returns
+
+| Name | Type                                                      | Description |
+|------|-----------------------------------------------------------|-------------|
+|      | A callable that can be used to remove the callback later. |             |
 
 ### on_tool_request
 
