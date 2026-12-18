@@ -1,4 +1,5 @@
 from typing import Literal, cast
+from unittest.mock import MagicMock
 
 import httpx
 import httpx2
@@ -30,6 +31,7 @@ from anthropic.types import (
 from chatlas import (
     AssistantTurn,
     ChatAnthropic,
+    Turn,
     UserTurn,
     content_image_file,
     tool_web_fetch,
@@ -1565,6 +1567,34 @@ def test_anthropic_message_params_convert_unsigned_thinking_blocks():
     assert messages[1]["content"] == [
         {"text": "<thinking>\nhmm\n</thinking>\n", "type": "text"}
     ]
+
+
+def test_anthropic_batch_submit_includes_tools_in_every_conversation():
+    """A built-in tool must reach every conversation's request body, not just
+    the first: `batch_submit()` used to hold the per-request `tools` list in
+    a loop-local variable also named `tools`, shadowing the `tools` parameter
+    from the second iteration onward."""
+    provider = AnthropicProvider()
+    tool = tool_web_search()
+
+    mock_batch = MagicMock()
+    mock_batch.model_dump.return_value = {"id": "batch_123"}
+    provider._client.messages.batches.create = MagicMock(return_value=mock_batch)
+
+    conversations: list[list[Turn]] = [
+        [UserTurn("What's the capital of France?")],
+        [UserTurn("What's the capital of Germany?")],
+    ]
+    provider.batch_submit(
+        conversations,
+        tools={tool.name: tool},
+        model=Model(name="claude-sonnet-4-6"),
+    )
+
+    requests = provider._client.messages.batches.create.call_args.kwargs["requests"]
+    assert len(requests) == 2
+    for request in requests:
+        assert request["params"]["tools"] == [tool.get_definition("anthropic")]
 
 
 def structured_message(content: list, stop_reason: str = "end_turn") -> "Message":

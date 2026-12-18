@@ -963,6 +963,7 @@ class GoogleProvider(
         self,
         conversations: list[list[Turn]],
         data_model: Optional[type[BaseModel]] = None,
+        tools: Optional[dict[str, Tool | ToolBuiltIn]] = None,
         *,
         model: Model,
     ):
@@ -971,7 +972,9 @@ class GoogleProvider(
 
         requests: list["types.InlinedRequest"] = []
         for turns in conversations:
-            kwargs = self._chat_perform_args(turns, {}, data_model, model=model)
+            kwargs = self._chat_perform_args(
+                turns, tools or {}, data_model, model=model
+            )
             contents = cast(types.ContentListUnion, kwargs.get("contents"))
             config = cast(Optional[GenerateContentConfig], kwargs.get("config"))
             requests.append(types.InlinedRequest(contents=contents, config=config))

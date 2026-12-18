@@ -1254,6 +1254,7 @@ class AnthropicProvider(
         self,
         conversations: list[list[Turn]],
         data_model: Optional[type[BaseModel]] = None,
+        tools: Optional[dict[str, Tool | ToolBuiltIn]] = None,
         *,
         model: Model,
     ):
@@ -1266,7 +1267,7 @@ class AnthropicProvider(
             kwargs = self._chat_perform_args(
                 stream=False,
                 turns=turns,
-                tools={},
+                tools=tools or {},
                 data_model=data_model,
                 model=model,
             )
@@ -1277,11 +1278,11 @@ class AnthropicProvider(
                 "max_tokens": kwargs.get("max_tokens", self._max_tokens),
             }
 
-            tools = kwargs.get("tools")
+            tool_params = kwargs.get("tools")
             tool_choice = kwargs.get("tool_choice")
             output_config = kwargs.get("output_config")
-            if tools and not isinstance(tools, NotGiven):
-                params["tools"] = tools
+            if tool_params and not isinstance(tool_params, NotGiven):
+                params["tools"] = tool_params
             if tool_choice and not isinstance(tool_choice, NotGiven):
                 params["tool_choice"] = tool_choice
             if output_config and not isinstance(output_config, NotGiven):

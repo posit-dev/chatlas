@@ -35,6 +35,10 @@ def batch_chat(
     using provider batch APIs (currently OpenAI, Anthropic, Google, and Groq).
     Batch processing can take up to 24 hours but offers significant cost savings.
 
+    Batch requests can use built-in tools that the provider runs, like
+    `tool_web_search()`, but not tools that run Python functions, like those
+    added with `.register_tool()`.
+
     Parameters
     ----------
     chat
@@ -100,6 +104,10 @@ def batch_chat_text(
     This is a convenience function that returns just the text of the responses
     rather than full Chat objects.
 
+    Batch requests can use built-in tools that the provider runs, like
+    `tool_web_search()`, but not tools that run Python functions, like those
+    added with `.register_tool()`.
+
     Parameters
     ----------
     chat
@@ -144,6 +152,10 @@ def batch_chat_structured(
 ) -> list[BaseModelT | None] | None:
     """
     Submit multiple structured data requests in a batch.
+
+    Batch requests can use built-in tools that the provider runs, like
+    `tool_web_search()`, but not tools that run Python functions, like those
+    added with `.register_tool()`.
 
     Parameters
     ----------

@@ -313,6 +313,11 @@ class PositAnthropicProvider(AnthropicProvider):
         )
         self._base_url = flavor_base_url
 
+    def has_batch_support(self) -> bool:
+        # The gateway has no batch endpoints; a live test flags when it gains
+        # them (`test_posit_gateway_still_lacks_batch_endpoints`).
+        return False
+
     def set_model(self, value: str) -> "PositAnthropicProvider | PositOpenAIProvider":
         if value.startswith("claude"):
             return self
@@ -366,6 +371,11 @@ class PositOpenAIProvider(OpenAICompletionsProvider):
             ),
         )
         self._base_url = flavor_base_url
+
+    def has_batch_support(self) -> bool:
+        # The gateway has no batch endpoints; a live test flags when it gains
+        # them (`test_posit_gateway_still_lacks_batch_endpoints`).
+        return False
 
     def set_model(self, value: str) -> "PositAnthropicProvider | PositOpenAIProvider":
         if value.startswith("claude"):

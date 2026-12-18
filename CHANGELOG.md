@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `token_usage()` costs now match `.get_cost()` for OpenAI's `flex` and `priority` service tiers. (#517)
 * `.get_cost(token_price=...)` now charges Claude cache writes at your input rate without a premium. (#517)
 * A cancelled (`StreamController.cancel()`) or interrupted (e.g. an abandoned stream, Ctrl-C) request or tool call no longer looks like a success in OpenTelemetry traces; it's now marked as an error with an `error.type`, as failed requests already were. (#470)
+* `batch_chat()` and friends no longer silently drop built-in tools such as `tool_web_search()` from batch requests, so batched responses actually reflect web search (and other built-in tools) as expected. Registering a regular (Python-executing) tool on the chat now raises a clear error before submission instead, since a batch request can't run tool code. (#511)
+* `batch_chat()` and friends now fail up front with `ChatPosit()` instead of partway through submission, since the Posit AI gateway doesn't support batch requests. (#511)
 * `ChatBedrock()` now works with models that some AWS regions serve only through the Responses or Messages API (e.g. Gemma 4 in `eu-central-1`). (#512)
 * Generator tools ("progressive results") now work with `.chat_async()` and `.stream_async()`.
 * MCP tools registered with a `namespace` can now be called. (#458)
