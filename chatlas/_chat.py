@@ -2967,14 +2967,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 try:
                     for chunk in turn_generator:
                         yield chunk
-                except GeneratorExit:
-                    # Close first so the partial turn is stored before the
-                    # end hook reads it.
-                    turn_generator.close()
-                    turn = self.get_last_turn(role="assistant")
-                    if turn is not None:
-                        self._on_request_end_callbacks.invoke(turn)
-                    raise
                 finally:
                     # Close deterministically so an abandoned stream unwinds
                     # the chat span (recording it as interrupted) before the
@@ -3080,15 +3072,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 try:
                     async for chunk in turn_generator:
                         yield chunk
-                except GeneratorExit:
-                    # Not `CancelledError`: task cancellation can land before
-                    # this request has stored a turn, so `get_last_turn()`
-                    # would return a stale one.
-                    await turn_generator.aclose()
-                    turn = self.get_last_turn(role="assistant")
-                    if turn is not None:
-                        await self._on_request_end_callbacks.invoke_async(turn)
-                    raise
                 finally:
                     await turn_generator.aclose()
 

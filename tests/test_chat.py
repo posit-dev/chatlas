@@ -996,9 +996,6 @@ def test_partial_turn_preserved_on_close():
     """Closing a streaming generator mid-response preserves the partial turn."""
     chat = ChatOpenAI(model="gpt-5.4")
 
-    end_calls: list[AssistantTurn] = []
-    chat.on_request_end(end_calls.append)
-
     gen = chat.stream(
         """
         What are the canonical colors of the ROYGBIV rainbow?
@@ -1021,18 +1018,12 @@ def test_partial_turn_preserved_on_close():
     assert assistant_turn.partial_reason == "interrupted"
     assert len(assistant_turn.text) > 0
 
-    assert len(end_calls) == 1
-    assert end_calls[0] is assistant_turn
-
 
 @pytest.mark.vcr
 @pytest.mark.asyncio
 async def test_partial_turn_preserved_on_close_async():
     """Closing an async streaming generator mid-response preserves the partial turn."""
     chat = ChatOpenAI(model="gpt-5.4")
-
-    end_calls: list[AssistantTurn] = []
-    chat.on_request_end(end_calls.append)
 
     gen = await chat.stream_async(
         """
@@ -1055,9 +1046,6 @@ async def test_partial_turn_preserved_on_close_async():
     assert assistant_turn.is_partial
     assert assistant_turn.partial_reason == "interrupted"
     assert len(assistant_turn.text) > 0
-
-    assert len(end_calls) == 1
-    assert end_calls[0] is assistant_turn
 
 
 def test_partial_turn_display(snapshot):

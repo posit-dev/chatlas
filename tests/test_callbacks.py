@@ -73,20 +73,6 @@ def test_add_callback_removal():
     assert callbacks.get_callbacks() == cb_list
 
 
-def test_invoke_rejects_callback_returning_an_awaitable(recwarn):
-    callbacks = CallbackManager()
-
-    async def do_work():
-        pass
-
-    callbacks.add(lambda: do_work())  # noqa: PLW0108
-
-    with pytest.raises(RuntimeError, match="Can't use async callbacks"):
-        callbacks.invoke()
-
-    assert len(recwarn) == 0
-
-
 @pytest.mark.asyncio
 async def test_invoke_async_awaits_coroutine_returned_by_sync_callback():
     callbacks = CallbackManager()

@@ -31,17 +31,7 @@ class CallbackManager:
                     "Can't use async callbacks with `.chat()`/`.stream()`."
                     "Async callbacks can only be used with `.chat_async()`/`.stream_async()`."
                 )
-            result = callback(*args, **kwargs)
-            # E.g. a lambda wrapping an async call.
-            if inspect.isawaitable(result):
-                # Avoids an extra "coroutine was never awaited" warning.
-                close = getattr(result, "close", None)
-                if callable(close):
-                    close()
-                raise RuntimeError(
-                    "Can't use async callbacks with `.chat()`/`.stream()`."
-                    "Async callbacks can only be used with `.chat_async()`/`.stream_async()`."
-                )
+            callback(*args, **kwargs)
 
     async def invoke_async(self, *args: Any, **kwargs: Any) -> None:
         if not self._callbacks:
