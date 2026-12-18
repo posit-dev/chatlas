@@ -2536,31 +2536,23 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         self, callback: Callable[[list[Turn]], None | Awaitable[None]]
     ):
         """
-        Register a callback for a model request start event.
+        Register a callback that fires before each model request.
 
-        A model request start event occurs before each request to the model
-        within the tool-calling loop -- once per request, whether or not any
-        tools end up being called. This is useful for inspecting the
-        outgoing conversation, or for rewriting it (e.g. via `.set_turns()`)
-        to compact the history as the context window fills up.
+        This includes each round of the tool-calling loop. Use it to inspect
+        the outgoing request, or to compact the conversation with
+        `.set_turns()`.
 
-        `turns` is the complete outgoing request: the current chat history
-        plus the pending turn about to be sent (ending in the user's turn on
-        the first request of a `.chat()`/`.chat_async()` call, or in the
-        synthesized tool-result turn on a later request in the same call).
-        To compact the conversation, call `.set_turns()` with the trimmed
-        *history* (e.g. `chat.set_turns(compact(chat.get_turns()))`) rather
-        than passing `turns` straight back in, since `.set_turns()` doesn't
-        expect the pending turn to already be included.
+        `turns` includes the pending turn about to be sent, which is added
+        back automatically. So compact with
+        `chat.set_turns(compact(chat.get_turns()))` rather than passing
+        `turns` to `.set_turns()`, which would duplicate the pending turn.
 
         Parameters
         ----------
         callback
-            A function to be called when a model request start event
-            occurs. This function must have a single argument, which will
-            be the list of turns about to be sent. The return value is
-            ignored, but may be a coroutine when used with `.chat_async()`
-            or `.stream_async()`.
+            A function called with a single argument, the list of turns about
+            to be sent. It may be async when used with `.chat_async()` or
+            `.stream_async()`.
 
         Returns
         -------
@@ -2573,25 +2565,21 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         callback: Callable[[AssistantTurn[CompletionT]], None | Awaitable[None]],
     ):
         """
-        Register a callback for a model request end event.
+        Register a callback that fires after each model request.
 
-        A model request end event occurs after each request to the model
-        within the tool-calling loop, before any tool calls in the response
-        are invoked. This is useful for tracking latency or cost per
-        request, or for observing tool requests before they run.
+        It fires before any tool calls in the response run. Use it to track
+        latency or cost per request, or to observe tool requests before they
+        run.
 
-        If the request is cancelled, `turn` is a partial assistant turn
-        (i.e., `turn.is_partial` is `True`) with no token counts or cost. If
-        the request errors, this callback does not fire.
+        If the request is cancelled, `turn.is_partial` is `True` and it has no
+        token counts or cost. If the request errors, the callback doesn't fire.
 
         Parameters
         ----------
         callback
-            A function to be called when a model request end event occurs.
-            This function must have a single argument, which will be the
-            assistant turn just returned by the model. The return value is
-            ignored, but may be a coroutine when used with `.chat_async()`
-            or `.stream_async()`.
+            A function called with a single argument, the assistant turn just
+            returned by the model. It may be async when used with
+            `.chat_async()` or `.stream_async()`.
 
         Returns
         -------
@@ -2961,10 +2949,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         ) as agent_otel:
             user_turn_result: UserTurn | None = user_turn
             while user_turn_result is not None:
-                agent_otel.note_request()
                 self._on_request_start_callbacks.invoke(
                     [*self._turns, user_turn_result]
                 )
+                agent_otel.note_request()
                 turn_generator = self._submit_turns(
                     user_turn_result,
                     echo=echo,
@@ -3074,10 +3062,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         ) as agent_otel:
             user_turn_result: UserTurn | None = user_turn
             while user_turn_result is not None:
-                agent_otel.note_request()
                 await self._on_request_start_callbacks.invoke_async(
                     [*self._turns, user_turn_result]
                 )
+                agent_otel.note_request()
                 turn_generator = self._submit_turns_async(
                     user_turn_result,
                     echo=echo,

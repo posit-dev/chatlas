@@ -501,7 +501,6 @@ def test_on_request_start_can_rewrite_history_before_next_request(monkeypatch):
 
     chat.register_tool(get_weather)
 
-    # Pre-existing history that compaction is free to drop.
     chat.set_turns(
         [
             UserTurn("irrelevant old message"),
@@ -532,11 +531,8 @@ def test_on_request_start_can_rewrite_history_before_next_request(monkeypatch):
     def on_request_start(turns: list[Turn]) -> None:
         nonlocal request_count
         request_count += 1
-        # Compact ahead of the second request (the one made with the tool
-        # result): drop the old, now-irrelevant turns, but keep the
-        # assistant turn that made the pending tool call -- dropping it
-        # too would leave the tool-result turn with no matching tool_use
-        # for the provider to pair it with.
+        # Keep the assistant turn that made the pending tool call, so the
+        # tool result still has its matching request.
         if request_count == 2:
             request_turn = chat.get_last_turn(role="assistant")
             assert request_turn is not None
@@ -549,8 +545,6 @@ def test_on_request_start_can_rewrite_history_before_next_request(monkeypatch):
     assert request_count == 2
     assert len(captured_turns) == 2
 
-    # The first request still carries the stale history we're about to
-    # compact away.
     assert len(captured_turns[0]) == 3
 
     second_request_turns = captured_turns[1]
@@ -629,21 +623,16 @@ def test_chat_callbacks():
     assert cb_count_request == 2
     assert cb_count_result == 2
 
-    # One model request to make the (parallel) tool calls, one more to
-    # answer using the tool results -- regardless of the two tool calls.
+    # One request makes both (parallel) tool calls, one more answers.
     assert len(request_turns) == 2
     assert len(end_turns) == 2
     assert all(isinstance(turn, AssistantTurn) for turn in end_turns)
 
-    # The first request's turns end in the user's question; the second's end
-    # in the (synthesized) tool-result turn.
     assert isinstance(request_turns[0][-1], UserTurn)
     assert isinstance(request_turns[1][-1], UserTurn)
     assert request_turns[1][-1] is not request_turns[0][-1]
     assert any(isinstance(x, ContentToolResult) for x in request_turns[1][-1].contents)
 
-    # Each request's turns are exactly the chat history at that point, plus
-    # the pending turn about to be sent.
     assert request_turns[1][:-1] == chat.get_turns()[:2]
 
 
@@ -1032,9 +1021,6 @@ def test_partial_turn_preserved_on_close():
     assert assistant_turn.partial_reason == "interrupted"
     assert len(assistant_turn.text) > 0
 
-    # `on_request_end()` still fires with the partial turn when the
-    # generator is closed before the request finishes -- it's not just a
-    # best-effort hook that silently skips interrupted requests.
     assert len(end_calls) == 1
     assert end_calls[0] is assistant_turn
 
