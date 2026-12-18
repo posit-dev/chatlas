@@ -914,7 +914,7 @@ def test_openai_structured_output_wrong_shape_raises_incomplete_response_error()
 
     response = structured_response([output_message("[]")])
 
-    with pytest.raises(StructuredOutputError):
+    with pytest.raises(StructuredOutputError, match="expected shape"):
         OpenAIProvider._response_as_turn(response, has_data_model=True)
 
 

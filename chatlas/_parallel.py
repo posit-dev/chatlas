@@ -313,7 +313,7 @@ async def parallel_chat_structured(
     on_error: Literal["stop"],
     include_tools: bool = True,
     kwargs: Optional[dict[str, Any]] = None,
-) -> Sequence[StructuredChatResult[BaseModelT, ChatT]]: ...
+) -> Sequence[StructuredChatResult[BaseModelT, ChatT] | Exception]: ...
 
 
 @overload
@@ -376,15 +376,11 @@ async def parallel_chat_structured(
     rpm
         Maximum number of requests per minute. Default is 500.
     on_error
-        What to do when a request fails, or a response can't be converted to
-        `data_model`. One of:
-          * `"return"` (the default): stop processing new requests after a
-             request fails, wait for in-flight requests to finish, then
-             return. A response that can't be converted to `data_model`
-             doesn't stop other requests, since the request itself
-             succeeded.
+        What to do when a request fails. One of:
+          * `"return"` (the default): stop processing new requests,
+             wait for in-flight requests to finish, then return.
           * `"continue"`: keep going, performing every request.
-          * `"stop"`: stop processing and raise the error.
+          * `"stop"`: stop processing and throw an error.
     include_tools
         Whether the model can call the chat's registered tools. Set to `False`
         if the provider doesn't support tools with structured output.
@@ -451,16 +447,7 @@ async def parallel_chat_structured(
         kwargs=kwargs,
     )
 
-    # A response that doesn't match `data_model` only surfaces here, after
-    # every request has finished, so "stop" has to be honored here too.
-    results: list[StructuredChatResult[BaseModelT, ChatT] | Exception | None] = []
-    for x in chats:
-        result = structured_chat_result(x, data_model)
-        if on_error == "stop" and isinstance(result, Exception):
-            raise result
-        results.append(result)
-
-    return results
+    return [structured_chat_result(x, data_model) for x in chats]
 
 
 def structured_chat_result(
@@ -555,10 +542,8 @@ async def _parallel_chat_impl(
                     pass
 
             except StructuredOutputError as e:
-                # The request itself succeeded, so only "stop" halts the rest.
+                # The request succeeded, so `on_error` doesn't apply.
                 conv.error = e
-                if error_controller.on_error_mode == "stop":
-                    error_controller.record_error(e)
             except Exception as e:
                 conv.error = e
                 error_controller.record_error(e)

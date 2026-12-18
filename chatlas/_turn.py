@@ -484,7 +484,8 @@ def parse_structured_json(data: str | dict[str, Any]) -> ContentJson:
         return ContentJson(value=parsed)
     except (orjson.JSONDecodeError, ValidationError):
         raise StructuredOutputError(
-            f"The model didn't return structured data. It replied: {str(data)[:200]!r}"
+            "The model didn't return data in the expected shape. "
+            f"It replied: {str(data)[:200]!r}"
         ) from None
 
 

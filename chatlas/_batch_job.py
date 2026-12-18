@@ -250,13 +250,13 @@ class BatchJob:
 
     def result_turns(self) -> list[AssistantTurn | None]:
         turns = []
-        for result in self.results:
+        for i, result in enumerate(self.results):
             try:
                 turn = self.provider.batch_result_turn(
                     result, has_data_model=self.data_model is not None
                 )
             except StructuredOutputError as e:
-                warnings.warn(f"Failed to convert a batch result to a turn: {e}")
+                warnings.warn(f"Failed to extract structured data for prompt {i}: {e}")
                 turn = None
             if turn and turn.tokens is None and turn.completion:
                 turn.tokens = self.provider.value_tokens(turn.completion)

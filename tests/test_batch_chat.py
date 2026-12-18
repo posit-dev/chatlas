@@ -516,7 +516,7 @@ def test_result_turns_recovers_from_a_bad_result():
 
         chat.provider.batch_result_turn = flaky_batch_result_turn
 
-        with pytest.warns(UserWarning, match="boom"):
+        with pytest.warns(UserWarning, match="prompt 0: boom"):
             turns = job.result_turns()
 
         assert turns[0] is None
