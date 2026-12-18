@@ -74,6 +74,7 @@ from ._provider import (
 )
 from ._stream_controller import StreamController
 from ._tokens import tokens_log
+from ._tool_context import ToolContext, with_tool_context
 from ._tools import Tool, ToolBuiltIn, ToolRejectError
 from ._turn import (
     AssistantTurn,
@@ -3441,6 +3442,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         self, request: ContentToolRequest, _otel_parent: Optional[Span] = None
     ):
         tool = self._tools.get(request.name)
+        context = ToolContext(
+            request=request,
+            turns=tuple(self.get_turns(include_system_prompt=True)),
+        )
 
         with ToolOtel(request, _otel_parent) as otel:
             if tool is None:
@@ -3467,29 +3472,41 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 return
 
             try:
-                with activate_span(otel.span):
+                with activate_span(otel.span), with_tool_context(context):
                     if isinstance(request.arguments, dict):
                         res = tool.func(**request.arguments)
                     else:
                         res = tool.func(request.arguments)
 
                 if inspect.isgenerator(res):
-                    while True:
-                        try:
-                            with activate_span(otel.span):
-                                x = next(res)
-                        except StopIteration:
-                            break
+                    try:
+                        while True:
+                            try:
+                                with (
+                                    activate_span(otel.span),
+                                    with_tool_context(context),
+                                ):
+                                    x = next(res)
+                            except StopIteration:
+                                break
 
-                        if isinstance(x, ContentToolResult):
-                            result = x
-                        else:
-                            result = ContentToolResult(value=x)
+                            if isinstance(x, ContentToolResult):
+                                result = x
+                            else:
+                                result = ContentToolResult(value=x)
 
-                        result.request = request
+                            result.request = request
 
-                        self._on_tool_result_callbacks.invoke(result)
-                        yield result
+                            self._on_tool_result_callbacks.invoke(result)
+                            yield result
+                    finally:
+                        # If the caller abandons this generator before it's
+                        # exhausted (or a callback above raises), make sure the
+                        # tool's own `finally`/cleanup code still sees its
+                        # context. Closing an already-exhausted generator is a
+                        # no-op.
+                        with with_tool_context(context):
+                            res.close()
                 else:
                     if isinstance(res, ContentToolResult):
                         result = res
@@ -3511,6 +3528,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         self, request: ContentToolRequest, _otel_parent: Optional[Span] = None
     ):
         tool = self._tools.get(request.name)
+        context = ToolContext(
+            request=request,
+            turns=tuple(self.get_turns(include_system_prompt=True)),
+        )
 
         with ToolOtel(request, _otel_parent) as otel:
             if tool is None:
@@ -3544,7 +3565,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
             # Invoke the tool (if it hasn't been rejected).
             try:
-                with activate_span(otel.span):
+                with activate_span(otel.span), with_tool_context(context):
                     if isinstance(request.arguments, dict):
                         res = await func(**request.arguments)
                     else:
@@ -3555,21 +3576,31 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     res = _iterate_async(res)
 
                 if inspect.isasyncgen(res):
-                    while True:
-                        try:
-                            with activate_span(otel.span):
-                                x = await res.__anext__()
-                        except StopAsyncIteration:
-                            break
+                    try:
+                        while True:
+                            try:
+                                with (
+                                    activate_span(otel.span),
+                                    with_tool_context(context),
+                                ):
+                                    x = await res.__anext__()
+                            except StopAsyncIteration:
+                                break
 
-                        if isinstance(x, ContentToolResult):
-                            result = x
-                        else:
-                            result = ContentToolResult(value=x)
+                            if isinstance(x, ContentToolResult):
+                                result = x
+                            else:
+                                result = ContentToolResult(value=x)
 
-                        result.request = request
-                        await self._on_tool_result_callbacks.invoke_async(result)
-                        yield result
+                            result.request = request
+                            await self._on_tool_result_callbacks.invoke_async(result)
+                            yield result
+                    finally:
+                        # See the matching comment in _invoke_tool(): make sure
+                        # a tool's own cleanup code sees its context if this
+                        # generator is closed before it's exhausted.
+                        with with_tool_context(context):
+                            await res.aclose()
                 else:
                     if isinstance(res, ContentToolResult):
                         result = res
@@ -4057,7 +4088,13 @@ def is_positron_notebook():
         return False
 
 
-async def _iterate_async(gen: Iterator[Any]) -> AsyncGenerator[Any, None]:
+async def _iterate_async(gen: Generator[Any, Any, Any]) -> AsyncGenerator[Any, None]:
     """Iterate a synchronous generator as an async one, one value per `__anext__()`."""
-    for x in gen:
-        yield x
+    try:
+        for x in gen:
+            yield x
+    finally:
+        # `for` doesn't close the iterator it drives on early exit (e.g. this
+        # async generator being aclose()'d), so do it explicitly: that's what
+        # runs the wrapped generator's own `finally`/cleanup code.
+        gen.close()
