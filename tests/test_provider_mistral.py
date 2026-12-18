@@ -85,7 +85,9 @@ def test_mistral_model_list():
 
 def test_mistral_seed_zero_is_sent_as_random_seed():
     chat = ChatMistral(api_key="key", seed=0)
-    args = chat.provider._chat_perform_args(False, [], {})
+    args = chat.provider._chat_perform_args(
+        False, [], {}, model=chat.get_model_object()
+    )
     assert "seed" not in args
     assert args["extra_body"] == {"random_seed": 0}
 
@@ -93,6 +95,10 @@ def test_mistral_seed_zero_is_sent_as_random_seed():
 def test_mistral_seed_keeps_user_extra_body():
     chat = ChatMistral(api_key="key", seed=7)
     args = chat.provider._chat_perform_args(
-        False, [], {}, kwargs={"extra_body": {"safe_prompt": True}}
+        False,
+        [],
+        {},
+        kwargs={"extra_body": {"safe_prompt": True}},
+        model=chat.get_model_object(),
     )
     assert args["extra_body"] == {"safe_prompt": True, "random_seed": 7}
