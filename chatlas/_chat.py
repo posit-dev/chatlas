@@ -3212,7 +3212,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         provider_turns = normalize_turns_for_provider(request_turns)
         with ChatOtel(
             self.provider,
-            self._model.name,
+            self._model,
             request_turns,
             _otel_parent,
             self._conversation_id,
@@ -3405,7 +3405,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         provider_turns = normalize_turns_for_provider(request_turns)
         with ChatOtel(
             self.provider,
-            self._model.name,
+            self._model,
             request_turns,
             _otel_parent,
             self._conversation_id,

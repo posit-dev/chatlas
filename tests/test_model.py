@@ -3,7 +3,8 @@ import warnings
 
 import pytest
 from chatlas import Chat, ChatAnthropic, ChatOpenAI, Provider
-from chatlas.types import Model
+from chatlas.types import Model, StructuredOutputMode
+from pydantic import BaseModel
 
 
 def test_model_defaults():
@@ -155,3 +156,31 @@ def test_model_copies_dont_share_stop_sequences():
     fork = copy.deepcopy(chat)
     fork._model.params["stop_sequences"].append("c")
     assert chat.get_model_object().params["stop_sequences"] == ["a"]
+
+
+def test_structured_output_mode_defaults_to_auto():
+    assert Model(name="claude-x").structured_output_mode == "auto"
+
+
+def test_structured_output_mode_is_a_model_setting():
+    chat = ChatAnthropic(model="claude-sonnet-4-5", structured_output_mode="tool")
+    assert chat.get_model_object().structured_output_mode == "tool"
+    chat.model = "claude-opus-4-5"
+    assert chat.get_model_object().structured_output_mode == "tool"
+    assert copy.deepcopy(chat).get_model_object().structured_output_mode == "tool"
+
+
+def test_structured_output_mode_decides_the_request():
+    class Person(BaseModel):
+        name: str
+
+    provider = ChatAnthropic(model="claude-sonnet-4-5").provider
+
+    def request(mode: StructuredOutputMode):
+        model = Model(name="claude-sonnet-4-5", structured_output_mode=mode)
+        return provider._chat_perform_args(  # pyright: ignore[reportAttributeAccessIssue]
+            stream=False, turns=[], tools={}, data_model=Person, model=model
+        )
+
+    assert "output_config" in request("native")
+    assert request("tool")["tool_choice"]["name"] == "_structured_tool_call"

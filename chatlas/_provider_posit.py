@@ -18,7 +18,7 @@ from ._chat import Chat
 from ._logging import log_model_default
 from ._model import Model
 from ._provider import ModelInfo, no_file_management
-from ._provider_anthropic import AnthropicProvider, StructuredOutputMode
+from ._provider_anthropic import AnthropicProvider
 from ._provider_openai_completions import OpenAICompletionsProvider
 
 DEVICE_AUTHORIZE_URL = "https://login.posit.cloud/oauth/device/authorize"
@@ -271,14 +271,12 @@ class PositAnthropicProvider(AnthropicProvider):
         credentials: Callable[[], str],
         max_tokens: int = 32000,
         cache: Literal["5m", "1h", "none"] = "5m",
-        structured_output_mode: StructuredOutputMode = "auto",
         name: str = "Posit",
     ):
         super().__init__(
             api_key="not-used",
             max_tokens=max_tokens,
             cache=cache,
-            structured_output_mode=structured_output_mode,
             name=name,
         )
 

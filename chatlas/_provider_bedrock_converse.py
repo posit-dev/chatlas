@@ -823,7 +823,7 @@ class BedrockConverseProvider(
         )
 
     def structured_output_tool(
-        self, data_model: type[BaseModel], model_name: str
+        self, data_model: type[BaseModel], model: Model
     ) -> Tool:
         # The Converse API has no native structured output support, so
         # `data_model` is always implemented via a private tool call.
@@ -872,7 +872,7 @@ class BedrockConverseProvider(
         tool_specs = [converse_tool_spec(tool) for tool in tools.values()]
         tool_config: Optional[ToolConfigurationTypeDef] = None
         if data_model is not None:
-            data_model_tool = self.structured_output_tool(data_model, model.name)
+            data_model_tool = self.structured_output_tool(data_model, model)
             assert data_model_tool is not None
             tool_specs.append(converse_tool_spec(data_model_tool))
 
