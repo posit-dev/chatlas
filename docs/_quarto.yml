@@ -221,6 +221,7 @@ quartodoc:
         - UserTurn
         - SystemTurn
         - Turn
+        - Round
     - title: Query token usage
       contents:
         - token_usage

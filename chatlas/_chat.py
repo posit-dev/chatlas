@@ -73,6 +73,8 @@ from ._provider import (
     SubmitInputArgsT,
     match_model_id,
 )
+from ._round import Round
+from ._round import get_rounds as _get_rounds
 from ._stream_controller import StreamController
 from ._tokens import tokens_log
 from ._tool_context import ToolContext, with_tool_context
@@ -513,6 +515,48 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             if turn.role == role:
                 return turn
         return None
+
+    def get_rounds(self, *, include_system_prompt: bool = False) -> list[Round]:
+        """
+        Get the conversation grouped into logical [](`~chatlas.Round`)s.
+
+        Each `Round` pairs a user turn with the assistant and tool-result
+        turns it produced, including any tool-calling loop. This is a
+        read-only view derived from `.get_turns()`: it doesn't change how
+        turns are stored or submitted to the provider.
+
+        Parameters
+        ----------
+        include_system_prompt
+            Whether to include system turns in the rounds. When `False` (the
+            default), all system turns are dropped. When `True`, each system
+            turn is folded into the `input` of the round it precedes.
+        """
+        turns = self.get_turns(include_system_prompt=True)
+        if not include_system_prompt:
+            turns = [t for t in turns if not isinstance(t, SystemTurn)]
+        return _get_rounds(turns)
+
+    def get_last_round(self, *, include_system_prompt: bool = True) -> Round | None:
+        """
+        Get the last [](`~chatlas.Round`) of conversation.
+
+        Note that, by default, system prompt turns are included: this is
+        equivalent to the last item of `.get_rounds(include_system_prompt=True)`.
+
+        Parameters
+        ----------
+        include_system_prompt
+            Whether to fold a preceding system turn into the round's
+            `input`. See `.get_rounds()`.
+
+        Returns
+        -------
+        Round | None
+            The last round, or `None` if no rounds have occurred.
+        """
+        rounds = self.get_rounds(include_system_prompt=include_system_prompt)
+        return rounds[-1] if rounds else None
 
     def set_turns(self, turns: Sequence[Turn]):
         """
