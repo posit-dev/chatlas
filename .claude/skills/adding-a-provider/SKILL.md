@@ -46,18 +46,18 @@ When implementing a new LLM provider, follow this systematic approach:
    def Chat[Name](
        *,
        system_prompt: Optional[str] = None,
-       model: Optional[str] = None,
+       model: Optional[str | Model] = None,
        api_key: Optional[str] = None,
        base_url: str = "https://...",
        seed: int | None | MISSING_TYPE = MISSING,
        kwargs: Optional["ChatClientArgs"] = None,
    ) -> Chat["SubmitInputArgs", ChatCompletion]:
-       if model is None:
-           model = log_model_default("...")
+       # A name, a `Model` (name plus settings), or None for the default.
+       model = as_model(model, default="...")
        ...
        return Chat(
            provider=[Name]Provider(api_key=api_key, base_url=base_url, seed=seed, kwargs=kwargs),
-           model=Model(name=model),
+           model=model,
            system_prompt=system_prompt,
        )
    ```

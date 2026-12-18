@@ -22,8 +22,7 @@ from ._content import (
     ContentToolRequest,
     ContentToolResult,
 )
-from ._logging import log_model_default
-from ._model import Model
+from ._model import Model, as_model
 from ._provider import Provider, StandardModelParamNames, StandardModelParams
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
 from ._turn import AssistantTurn, Turn
@@ -64,7 +63,7 @@ if TYPE_CHECKING:
 def ChatSnowflake(
     *,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     connection_name: Optional[str] = None,
     account: Optional[str] = None,
     user: Optional[str] = None,
@@ -153,8 +152,7 @@ def ChatSnowflake(
         https://docs.snowflake.com/en/developer-guide/snowpark/python/creating-session#connect-by-specifying-connection-parameters
     """
 
-    if model is None:
-        model = log_model_default("claude-sonnet-5-5")
+    model = as_model(model, default="claude-sonnet-5-5")
 
     return Chat(
         provider=SnowflakeProvider(
@@ -167,7 +165,7 @@ def ChatSnowflake(
             session=session,
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
     )
 

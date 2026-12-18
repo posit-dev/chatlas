@@ -4,6 +4,7 @@ import copy
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
+from ._logging import log_model_default
 from ._typing_extensions import TypedDict
 
 
@@ -49,10 +50,12 @@ class Model:
     It's paired with a [](`~chatlas.Provider`), which captures *who* you're
     talking to, while the `Model` captures *what* you're asking for.
 
-    You generally don't need to create `Model` objects directly; they're
-    created for you by `Chat*()` functions like [](`~chatlas.ChatOpenAI`) and
-    [](`~chatlas.ChatAnthropic`). Use [](`~chatlas.Chat.get_model_object`) to
-    get the one a chat is using.
+    You generally don't need to create `Model` objects directly: `Chat*()`
+    functions like [](`~chatlas.ChatOpenAI`) and [](`~chatlas.ChatAnthropic`)
+    create one from the model name you give them. To choose a model's other
+    settings up front, pass a `Model` wherever those functions accept a model
+    name. Use [](`~chatlas.Chat.get_model_object`) to get the one a chat is
+    using.
 
     Parameters
     ----------
@@ -79,12 +82,27 @@ class Model:
     Model(name="gpt-4.1")
     Model(name="claude-sonnet-4-6", params={"temperature": 0})
     ```
+
+    ```python
+    from chatlas import ChatAnthropic
+
+    chat = ChatAnthropic(
+        model=Model(name="claude-sonnet-4-6", params={"temperature": 0})
+    )
+    ```
     """
 
     name: str
     params: StandardModelParams = field(default_factory=StandardModelParams)
     extra_args: dict[str, Any] = field(default_factory=dict)
     structured_output_mode: StructuredOutputMode = "auto"
+
+
+def as_model(model: str | Model | None, default: str) -> Model:
+    """The `Model` for a `Chat*()` function's `model` argument."""
+    if isinstance(model, Model):
+        return model
+    return Model(name=log_model_default(default) if model is None else model)
 
 
 def copy_model(model: Model) -> Model:

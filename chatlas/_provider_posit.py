@@ -15,8 +15,7 @@ from openai import AsyncOpenAI, OpenAI, OpenAIError
 from platformdirs import user_cache_dir
 
 from ._chat import Chat
-from ._logging import log_model_default
-from ._model import Model
+from ._model import Model, as_model
 from ._provider import ModelInfo, no_file_management
 from ._provider_anthropic import AnthropicProvider
 from ._provider_openai_completions import OpenAICompletionsProvider
@@ -400,7 +399,7 @@ def ChatPosit(
     *,
     system_prompt: Optional[str] = None,
     base_url: str = "https://gateway.posit.ai",
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     credentials: Optional[Callable[[], str]] = None,
     cache: Literal["5m", "1h", "none"] = "5m",
 ) -> "Chat[Any, Any]":
@@ -470,13 +469,12 @@ def ChatPosit(
         precision) depends on whether a Claude model or another model was
         selected.
     """
-    if model is None:
-        model = log_model_default("claude-sonnet-5-5")
+    model = as_model(model, default="claude-sonnet-5-5")
 
     token_provider = credentials or PositCredentials().get_token
 
     provider: "PositAnthropicProvider | PositOpenAIProvider"
-    if model.startswith("claude"):
+    if model.name.startswith("claude"):
         provider = PositAnthropicProvider(
             base_url=base_url,
             credentials=token_provider,
@@ -489,4 +487,4 @@ def ChatPosit(
             cache=cache,
         )
 
-    return Chat(provider=provider, model=Model(name=model), system_prompt=system_prompt)
+    return Chat(provider=provider, model=model, system_prompt=system_prompt)

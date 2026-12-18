@@ -4,8 +4,7 @@ import os
 from typing import TYPE_CHECKING, Optional
 
 from ._chat import Chat
-from ._logging import log_model_default
-from ._model import Model
+from ._model import Model, as_model
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._utils import drop_none
 
@@ -17,7 +16,7 @@ if TYPE_CHECKING:
 def ChatPortkey(
     *,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     api_key: Optional[str] = None,
     virtual_key: Optional[str] = None,
     base_url: str = "https://api.portkey.ai/v1",
@@ -90,8 +89,7 @@ def ChatPortkey(
     the defaults tweaked for PortkeyAI.
 
     """
-    if model is None:
-        model = log_model_default("gpt-5.4")
+    model = as_model(model, default="gpt-5.4")
     if api_key is None:
         api_key = os.getenv("PORTKEY_API_KEY")
 
@@ -109,7 +107,7 @@ def ChatPortkey(
             strict=strict,
             kwargs=kwargs2,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
     )
 

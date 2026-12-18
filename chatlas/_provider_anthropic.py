@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import re
 import warnings
+from dataclasses import replace
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -45,8 +46,7 @@ from ._content import (
 )
 from ._content_file import ensure_bytes, materialize_url_content
 from ._files import FileMetadata, maybe_write, open_binary
-from ._logging import log_model_default
-from ._model import Model, StructuredOutputMode
+from ._model import Model, StructuredOutputMode, as_model
 from ._provider import (
     BatchStatus,
     ModelInfo,
@@ -150,7 +150,7 @@ def reasoning_kwargs(
 def ChatAnthropic(
     *,
     system_prompt: Optional[str] = None,
-    model: "Optional[ModelParam]" = None,
+    model: "Optional[ModelParam | Model]" = None,
     max_tokens: int = 32000,
     reasoning: Optional["int | ReasoningEffort | ThinkingConfigEnabledParam"] = None,
     cache: Literal["5m", "1h", "none"] = "5m",
@@ -291,8 +291,9 @@ def ChatAnthropic(
     for minimum prompt lengths and pricing.
     """
 
-    if model is None:
-        model = log_model_default("claude-sonnet-5-5")
+    model = as_model(model, default="claude-sonnet-5-5")
+    if structured_output_mode != "auto":
+        model = replace(model, structured_output_mode=structured_output_mode)
 
     kwargs_chat = reasoning_kwargs(reasoning)
 
@@ -303,7 +304,7 @@ def ChatAnthropic(
             cache=cache,
             kwargs=kwargs,
         ),
-        model=Model(name=model, structured_output_mode=structured_output_mode),
+        model=model,
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
@@ -1410,7 +1411,7 @@ def anthropic_meta(obj: "AnthropicFileMetadata") -> FileMetadata:
 
 def ChatBedrockAnthropic(
     *,
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     max_tokens: int = 32000,
     reasoning: Optional["int | ReasoningEffort | ThinkingConfigEnabledParam"] = None,
     cache: Literal["5m", "none"] = "5m",
@@ -1591,8 +1592,9 @@ def ChatBedrockAnthropic(
         A Chat object.
     """
 
-    if model is None:
-        model = log_model_default("us.anthropic.claude-sonnet-5-5")
+    model = as_model(model, default="us.anthropic.claude-sonnet-5-5")
+    if structured_output_mode != "auto":
+        model = replace(model, structured_output_mode=structured_output_mode)
 
     kwargs_chat = reasoning_kwargs(reasoning)
 
@@ -1608,7 +1610,7 @@ def ChatBedrockAnthropic(
             base_url=base_url,
             kwargs=kwargs,
         ),
-        model=Model(name=model, structured_output_mode=structured_output_mode),
+        model=model,
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
