@@ -7,6 +7,7 @@ import sys
 import time
 import traceback
 import warnings
+from contextlib import aclosing, closing, contextmanager
 from pathlib import Path
 from threading import Thread
 from typing import (
@@ -74,6 +75,7 @@ from ._provider import (
 )
 from ._stream_controller import StreamController
 from ._tokens import tokens_log
+from ._tool_context import ToolContext, with_tool_context
 from ._tools import Tool, ToolBuiltIn, ToolRejectError
 from ._turn import (
     AssistantTurn,
@@ -3466,21 +3468,17 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 yield self._handle_tool_error_result(request, e, otel)
                 return
 
-            try:
-                with activate_span(otel.span):
-                    if isinstance(request.arguments, dict):
-                        res = tool.func(**request.arguments)
-                    else:
-                        res = tool.func(request.arguments)
+            context = ToolContext(
+                request=request,
+                turns=tuple(self.get_turns(include_system_prompt=True)),
+            )
 
-                if inspect.isgenerator(res):
-                    while True:
-                        try:
-                            with activate_span(otel.span):
-                                x = next(res)
-                        except StopIteration:
-                            break
-
+            # The handler sits inside the `with` so that it can't catch an error
+            # from closing the tool early: a generator that's being closed
+            # can't yield (an error result).
+            with closing(run_tool(tool, request, otel.span, context)) as outputs:
+                try:
+                    for x in outputs:
                         if isinstance(x, ContentToolResult):
                             result = x
                         else:
@@ -3490,20 +3488,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
                         self._on_tool_result_callbacks.invoke(result)
                         yield result
-                else:
-                    if isinstance(res, ContentToolResult):
-                        result = res
-                    else:
-                        result = ContentToolResult(value=res)
 
-                    result.request = request
-
-                    self._on_tool_result_callbacks.invoke(result)
-                    yield result
-
-            except Exception as e:
-                yield self._handle_tool_error_result(request, e, otel)
-                return
+                except Exception as e:
+                    yield self._handle_tool_error_result(request, e, otel)
+                    return
 
             otel.record_result(result)
 
@@ -3536,32 +3524,16 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 yield self._handle_tool_error_result(request, e, otel)
                 return
 
-            # Awaiting an async generator function's call fails, so it goes through wrap_async()
-            if tool._is_async and not inspect.isasyncgenfunction(tool.func):
-                func = tool.func
-            else:
-                func = wrap_async(tool.func)
+            context = ToolContext(
+                request=request,
+                turns=tuple(self.get_turns(include_system_prompt=True)),
+            )
 
-            # Invoke the tool (if it hasn't been rejected).
-            try:
-                with activate_span(otel.span):
-                    if isinstance(request.arguments, dict):
-                        res = await func(**request.arguments)
-                    else:
-                        res = await func(request.arguments)
-
-                # A synchronous generator tool reports progress the same way as an async one
-                if inspect.isgenerator(res):
-                    res = _iterate_async(res)
-
-                if inspect.isasyncgen(res):
-                    while True:
-                        try:
-                            with activate_span(otel.span):
-                                x = await res.__anext__()
-                        except StopAsyncIteration:
-                            break
-
+            # See _invoke_tool() for why the handler sits inside the `async with`
+            outputs = run_tool_async(tool, request, otel.span, context)
+            async with aclosing(outputs):
+                try:
+                    async for x in outputs:
                         if isinstance(x, ContentToolResult):
                             result = x
                         else:
@@ -3570,19 +3542,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         result.request = request
                         await self._on_tool_result_callbacks.invoke_async(result)
                         yield result
-                else:
-                    if isinstance(res, ContentToolResult):
-                        result = res
-                    else:
-                        result = ContentToolResult(value=res)
 
-                    result.request = request
-                    await self._on_tool_result_callbacks.invoke_async(result)
-                    yield result
-
-            except Exception as e:
-                yield self._handle_tool_error_result(request, e, otel)
-                return
+                except Exception as e:
+                    yield self._handle_tool_error_result(request, e, otel)
+                    return
 
             otel.record_result(result)
 
@@ -4057,7 +4020,97 @@ def is_positron_notebook():
         return False
 
 
-async def _iterate_async(gen: Iterator[Any]) -> AsyncGenerator[Any, None]:
-    """Iterate a synchronous generator as an async one, one value per `__anext__()`."""
-    for x in gen:
-        yield x
+def run_tool(
+    tool: Tool,
+    request: ContentToolRequest,
+    span: Span,
+    context: ToolContext,
+) -> Generator[Any, None, None]:
+    """
+    Yield each output of a tool call, running the tool's code (cleanup
+    included) inside its `tool_scope()`.
+
+    The scope is left before each output is yielded: staying in it across a
+    `yield` would leak it into the consumer's code.
+    """
+    outputs = tool_outputs(tool, request)
+    try:
+        while True:
+            with tool_scope(span, context):
+                try:
+                    x = next(outputs)
+                except StopIteration:
+                    return
+            yield x
+    finally:
+        with tool_scope(span, context):
+            outputs.close()
+
+
+async def run_tool_async(
+    tool: Tool,
+    request: ContentToolRequest,
+    span: Span,
+    context: ToolContext,
+) -> AsyncGenerator[Any, None]:
+    outputs = tool_outputs_async(tool, request)
+    try:
+        while True:
+            with tool_scope(span, context):
+                try:
+                    x = await outputs.__anext__()
+                except StopAsyncIteration:
+                    return
+            yield x
+    finally:
+        with tool_scope(span, context):
+            await outputs.aclose()
+
+
+@contextmanager
+def tool_scope(span: Span, context: ToolContext) -> Iterator[None]:
+    """What a tool's code runs under: its span is current, and `tool_context()` works."""
+    with activate_span(span), with_tool_context(context):
+        yield
+
+
+def tool_outputs(tool: Tool, request: ContentToolRequest) -> Generator[Any, None, None]:
+    """Call a tool, yielding once for a regular tool and once per item for a generator tool."""
+    if isinstance(request.arguments, dict):
+        res = tool.func(**request.arguments)
+    else:
+        res = tool.func(request.arguments)
+
+    if inspect.isgenerator(res):
+        yield from res
+    else:
+        yield res
+
+
+async def tool_outputs_async(
+    tool: Tool, request: ContentToolRequest
+) -> AsyncGenerator[Any, None]:
+    # Awaiting an async generator function's call fails, so it goes through wrap_async()
+    if tool._is_async and not inspect.isasyncgenfunction(tool.func):
+        func = tool.func
+    else:
+        func = wrap_async(tool.func)
+
+    if isinstance(request.arguments, dict):
+        res = await func(**request.arguments)
+    else:
+        res = await func(request.arguments)
+
+    # Unlike `yield from`, a `for` loop doesn't close what it iterates when
+    # we're closed early, so the tool's cleanup wouldn't run until garbage
+    # collection
+    if inspect.isasyncgen(res):
+        async with aclosing(res):
+            async for x in res:
+                yield x
+    elif inspect.isgenerator(res):
+        with closing(res):
+            for x in res:
+                yield x
+    else:
+        yield res
