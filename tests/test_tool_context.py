@@ -5,14 +5,16 @@ from typing import Any
 
 import pytest
 from chatlas import (
+    AssistantTurn,
     Chat,
     ChatOpenAI,
-    ToolContext,
     UserTurn,
     tool_context,
     with_tool_context,
 )
-from chatlas.types import ContentToolRequest, ToolInfo
+from chatlas.types import ContentToolRequest, Model, ToolContext, ToolInfo
+
+from .test_chat_structured_tools import ScriptedProvider
 
 
 def make_request(
@@ -58,6 +60,49 @@ def test_with_tool_context_resets_after_an_exception():
 
     with pytest.raises(RuntimeError, match="tool_context"):
         tool_context()
+
+
+def make_scripted_chat() -> tuple[Chat[Any, Any], list[ToolContext]]:
+    # ScriptedProvider asks for `get_temp` once, then answers in text.
+    seen: list[ToolContext] = []
+
+    def get_temp(city: str) -> int:
+        """Get the temperature for a city."""
+        seen.append(tool_context())
+        return 21
+
+    chat = Chat(provider=ScriptedProvider(), model=Model(name="fake-model"))
+    chat.system_prompt = "Be brief."
+    chat.register_tool(get_temp)
+    return chat, seen
+
+
+def assert_context_matches_tool_request(chat: Chat[Any, Any], ctx: ToolContext):
+    turns = chat.get_turns(include_system_prompt=True)
+    # system, user, assistant (tool request), user (tool result), assistant
+    assert len(turns) == 5
+    request = turns[2].contents[0]
+    assert isinstance(request, ContentToolRequest)
+    assert ctx.request is request
+    assert list(ctx.turns) == turns[:3]
+    assert isinstance(ctx.turns[-1], AssistantTurn)
+
+
+def test_chat_gives_tool_its_request_and_turns_so_far():
+    chat, seen = make_scripted_chat()
+    chat.chat("What's the temperature in Paris?", echo="none")
+
+    assert len(seen) == 1
+    assert_context_matches_tool_request(chat, seen[0])
+
+
+@pytest.mark.asyncio
+async def test_chat_async_gives_tool_its_request_and_turns_so_far():
+    chat, seen = make_scripted_chat()
+    await chat.chat_async("What's the temperature in Paris?", echo="none")
+
+    assert len(seen) == 1
+    assert_context_matches_tool_request(chat, seen[0])
 
 
 def test_sync_tool_sees_its_own_request_and_turns():

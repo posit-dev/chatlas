@@ -46,10 +46,8 @@ def tool_context() -> ToolContext:
     history that led up to it, without needing the `Chat` object passed in as
     an argument.
 
-    This works the same way for synchronous, `async`, and generator tools: a
-    `contextvars.ContextVar` keeps its value across `await` points within the
-    same task, so (unlike some other languages' dynamic-scoping mechanisms)
-    there's no need to capture the context before the first `await`.
+    This works the same way for synchronous, `async`, and generator tools,
+    including after an `await`.
 
     Returns
     -------
@@ -101,7 +99,8 @@ def with_tool_context(context: ToolContext) -> Iterator[ToolContext]:
     Examples
     --------
     ```python
-    from chatlas import ContentToolRequest, ToolContext, tool_context, with_tool_context
+    from chatlas import tool_context, with_tool_context
+    from chatlas.types import ContentToolRequest, ToolContext
 
 
     def current_request_id() -> str:

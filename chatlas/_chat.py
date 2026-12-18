@@ -3500,11 +3500,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             self._on_tool_result_callbacks.invoke(result)
                             yield result
                     finally:
-                        # If the caller abandons this generator before it's
-                        # exhausted (or a callback above raises), make sure the
-                        # tool's own `finally`/cleanup code still sees its
-                        # context. Closing an already-exhausted generator is a
-                        # no-op.
+                        # If we stop early, run the tool's cleanup under its context
                         with with_tool_context(context):
                             res.close()
                 else:
@@ -3596,9 +3592,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             await self._on_tool_result_callbacks.invoke_async(result)
                             yield result
                     finally:
-                        # See the matching comment in _invoke_tool(): make sure
-                        # a tool's own cleanup code sees its context if this
-                        # generator is closed before it's exhausted.
+                        # If we stop early, run the tool's cleanup under its context
                         with with_tool_context(context):
                             await res.aclose()
                 else:
@@ -4094,7 +4088,6 @@ async def _iterate_async(gen: Generator[Any, Any, Any]) -> AsyncGenerator[Any, N
         for x in gen:
             yield x
     finally:
-        # `for` doesn't close the iterator it drives on early exit (e.g. this
-        # async generator being aclose()'d), so do it explicitly: that's what
-        # runs the wrapped generator's own `finally`/cleanup code.
+        # `for` doesn't close `gen` when we're closed early, so its cleanup
+        # wouldn't run until garbage collection
         gen.close()

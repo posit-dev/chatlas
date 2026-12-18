@@ -193,7 +193,6 @@ quartodoc:
         - Tool
         - ToolRejectError
         - tool_context
-        - ToolContext
         - with_tool_context
     - title: Built-in tools
       desc: Provider-agnostic access to built-in web search and fetch capabilities.
@@ -259,6 +258,7 @@ quartodoc:
         - types.SubmitInputArgsT
         - types.SupportsContent
         - types.TokenUsage
+        - types.ToolContext
         - types.ToolAnnotations
         - types.ToolInfo
         - types.WebSource
