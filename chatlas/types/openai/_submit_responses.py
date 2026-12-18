@@ -135,6 +135,7 @@ class SubmitInputArgs(TypedDict, total=False):
                 openai.types.responses.response_input_param.Program,
                 openai.types.responses.response_input_param.ProgramOutput,
                 openai.types.responses.response_media_user_message_param.ResponseMediaUserMessageParam,
+                openai.types.responses.response_input_param.ResponsesCustomToolCallOutputItemParam,
                 openai.types.responses.response_video_metadata_call_input_param.ResponseVideoMetadataCallInputParam,
                 openai.types.responses.response_video_read_call_input_param.ResponseVideoReadCallInputParam,
                 openai.types.responses.response_video_metadata_call_output_input_param.ResponseVideoMetadataCallOutputInputParam,
