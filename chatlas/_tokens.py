@@ -37,7 +37,7 @@ class ThreadSafeTokenCounter:
         name: str,
         model_name: str,
         tokens: tuple[int, int, int],
-        variant: str = "",
+        cost: float | None,
     ) -> None:
         logger.info(
             f"Provider '{name}' generated a response of {tokens[1]} tokens "
@@ -52,19 +52,18 @@ class ThreadSafeTokenCounter:
                     "input": tokens[0],
                     "output": tokens[1],
                     "cached_input": tokens[2],
-                    "cost": get_token_cost(name, model_name, tokens, variant),
+                    "cost": cost,
                 }
             else:
                 self._tokens[name]["input"] += tokens[0]
                 self._tokens[name]["output"] += tokens[1]
                 self._tokens[name]["cached_input"] += tokens[2]
-                new_cost = get_token_cost(name, model_name, tokens, variant)
-                if new_cost is not None:
+                if cost is not None:
                     old_cost = self._tokens[name]["cost"]
                     if old_cost is None:
-                        self._tokens[name]["cost"] = new_cost
+                        self._tokens[name]["cost"] = cost
                     else:
-                        self._tokens[name]["cost"] = old_cost + new_cost
+                        self._tokens[name]["cost"] = old_cost + cost
 
     def get_usage(self) -> list[TokenUsage] | None:
         with self._lock:
@@ -82,7 +81,7 @@ def tokens_log(
     provider: "Provider",
     model_name: str,
     tokens: tuple[int, int, int],
-    variant: str = "",
+    cost: float | None,
 ) -> None:
     """
     Log token usage for a provider in a thread-safe manner.
@@ -95,10 +94,12 @@ def tokens_log(
         The name of the model that used the tokens
     tokens
         A tuple of (input_tokens, output_tokens, cached_tokens)
-    variant
-        The pricing variant (e.g., "flex", "priority"). Defaults to "" (standard pricing).
+    cost
+        The turn's cost (from `Provider.value_cost()`), which accounts for
+        pricing the tokens alone can't, such as service tiers and Anthropic's
+        cache-write premium.
     """
-    _token_counter.log_tokens(provider.name, model_name, tokens, variant)
+    _token_counter.log_tokens(provider.name, model_name, tokens, cost)
 
 
 def tokens_reset() -> None:
@@ -188,7 +189,7 @@ def get_price_info(name: str, model_name: str, variant: str = "") -> TokenPrice 
 def get_token_cost(
     name: str,
     model_name: str,
-    tokens: tuple[int, int, int],
+    tokens: tuple[float, int, int],
     variant: str = "",
 ) -> float | None:
     """
@@ -201,7 +202,8 @@ def get_token_cost(
     model_name
         The model name (e.g., "gpt-5.4", "claude-sonnet-4-6", etc.)
     tokens
-        A tuple of (input_tokens, output_tokens, cached_input_tokens)
+        A tuple of (input_tokens, output_tokens, cached_input_tokens). Input
+        can include a fractional token equivalent for cache-write premiums.
     variant
         The pricing variant (e.g., "flex", "priority"). Defaults to "" (standard pricing).
 

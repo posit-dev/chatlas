@@ -90,7 +90,7 @@ update-pricing:
 .PHONY: update-bedrock-apis
 update-bedrock-apis:
 	@echo "🔀 Updating Bedrock model→API table from litellm"
-	@python3 scripts/_generate_bedrock_apis.py
+	@uv run python -m scripts._generate_bedrock_apis
 
 .PHONY: help
 help:  ## Show help messages for make targets

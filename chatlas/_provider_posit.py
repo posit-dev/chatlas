@@ -251,7 +251,11 @@ def list_models_posit(
 
     res: list[ModelInfo] = []
     for m in data.get("chat", []):
-        info: ModelInfo = {"id": m["id"], "name": m.get("display_name", m["id"])}
+        info: ModelInfo = {
+            "id": m["id"],
+            "name": m.get("display_name", m["id"]),
+            "max_context_length": m.get("max_context_length"),
+        }
         res.append(info)
 
     return res
@@ -265,7 +269,7 @@ class PositAnthropicProvider(AnthropicProvider):
         *,
         base_url: str,
         credentials: Callable[[], str],
-        max_tokens: int = 4096,
+        max_tokens: int = 32000,
         cache: Literal["5m", "1h", "none"] = "5m",
         structured_output_mode: StructuredOutputMode = "auto",
         name: str = "Posit",
@@ -307,6 +311,12 @@ class PositAnthropicProvider(AnthropicProvider):
                 },
             ),
         )
+        self._base_url = flavor_base_url
+
+    def has_batch_support(self) -> bool:
+        # The gateway has no batch endpoints; a live test flags when it gains
+        # them (`test_posit_gateway_still_lacks_batch_endpoints`).
+        return False
 
     def set_model(self, value: str) -> "PositAnthropicProvider | PositOpenAIProvider":
         if value.startswith("claude"):
@@ -360,6 +370,12 @@ class PositOpenAIProvider(OpenAICompletionsProvider):
                 },
             ),
         )
+        self._base_url = flavor_base_url
+
+    def has_batch_support(self) -> bool:
+        # The gateway has no batch endpoints; a live test flags when it gains
+        # them (`test_posit_gateway_still_lacks_batch_endpoints`).
+        return False
 
     def set_model(self, value: str) -> "PositAnthropicProvider | PositOpenAIProvider":
         if value.startswith("claude"):

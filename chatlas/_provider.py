@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import warnings
 from abc import ABC, abstractmethod
 from datetime import date
@@ -71,6 +72,9 @@ class ModelInfo(TypedDict):
     size: NotRequired[int]
     "The size of the model in bytes"
 
+    max_context_length: NotRequired[int | None]
+    "The maximum context length (in tokens) the provider reports for this model"
+
     provider: NotRequired[str]
     "The provider of the model"
 
@@ -124,8 +128,11 @@ class Provider(
     server-side tools, or naming a `Chat` constructor that can.
     """
 
-    def __init__(self, *, name: str, model: Optional[str] = None):
+    def __init__(
+        self, *, name: str, model: Optional[str] = None, base_url: str | None = None
+    ):
         self._name = name
+        self._base_url = base_url
         # The Model of the Chat using this provider, kept only to back the
         # deprecated `model` property (and `Provider(model=)`).
         self._chat_model: Optional[Model] = None
@@ -137,6 +144,21 @@ class Provider(
                 stacklevel=3,
             )
             self._chat_model = Model(name=model)
+
+    @property
+    def base_url(self) -> str | None:
+        """
+        The base URL the provider sends requests to, if known.
+
+        Used for telemetry (e.g. the OpenTelemetry `server.address` and
+        `server.port` attributes). Providers that can't determine their
+        endpoint leave it as None.
+        """
+        return self._base_url
+
+    @base_url.setter
+    def base_url(self, value: str | None) -> None:
+        self._base_url = value
 
     def check_builtin_tool_support(self, tool: ToolBuiltIn) -> None:
         """
@@ -362,6 +384,35 @@ class Provider(
         completion: ChatCompletionT,
     ) -> tuple[int, int, int] | None: ...
 
+    def value_reasoning_tokens(
+        self,
+        completion: ChatCompletionT,
+    ) -> int | None:
+        """
+        Number of reasoning tokens in the completion, or None if the provider
+        does not report them separately.
+        """
+        return None
+
+    def value_reasoning_level(self, kwargs: SubmitInputArgsT) -> str | None:
+        """
+        The reasoning effort level that the request arguments `kwargs` send,
+        exactly as sent (e.g. "low", "high"), or None if they send no level
+        (a token budget isn't a level).
+        """
+        return None
+
+    def structured_output_tool(
+        self,
+        data_model: type[BaseModel],
+        model_name: str,
+    ) -> "Tool | None":
+        """
+        The private tool added to the request to implement `data_model`, for
+        providers that implement structured output via tool calling.
+        """
+        return None
+
     def value_cost(
         self,
         completion: ChatCompletionT,
@@ -435,6 +486,7 @@ class Provider(
         self,
         conversations: list[list[Turn]],
         data_model: Optional[type[BaseModel]] = None,
+        tools: Optional[dict[str, Tool | ToolBuiltIn]] = None,
         *,
         model: Model,
     ) -> dict[str, Any]:
@@ -444,6 +496,10 @@ class Provider(
         Args:
             conversations: List of conversation histories (each is a list of Turns)
             data_model: Optional structured data model for responses
+            tools: Built-in (provider-executed) tools to include in each request.
+                Batches are a single round trip, so regular `Tool`s -- which
+                require running Python code and sending the result back --
+                aren't supported here; callers must filter those out first.
             model: The model to send the conversations to
 
         Returns:
@@ -579,6 +635,38 @@ def no_file_management(cls: ProviderClassT) -> ProviderClassT:
         if name.startswith("file_"):
             setattr(cls, name, member)
     return cls
+
+
+def match_model_id(model: str, ids: Sequence[str]) -> int | None:
+    """
+    Find the index in `ids` that best identifies `model`, or `None`.
+
+    An exact match on `model` always wins. Otherwise: Ollama drops a model's
+    default `:latest` tag when listing it; Google (and OpenRouter) list a
+    model under a `<namespace>/<model>` resource name while callers pass the
+    bare model; and Anthropic lists older models only as dated snapshots
+    (e.g. `claude-sonnet-4-5` matching `claude-sonnet-4-5-20250929`, or the
+    most recent snapshot if there are several). A match against more than one
+    id is ambiguous, so it's treated as no match at all.
+    """
+    if model in ids:
+        return ids.index(model)
+
+    stripped = model.removesuffix(":latest")
+    if stripped != model and stripped in ids:
+        return ids.index(stripped)
+
+    prefixed = [i for i, id_ in enumerate(ids) if id_.endswith(f"/{stripped}")]
+    if len(prefixed) == 1:
+        return prefixed[0]
+
+    snapshot_re = re.compile(rf"^{re.escape(stripped)}-(\d{{8}})$")
+    snapshots = [
+        (m.group(1), i) for i, id_ in enumerate(ids) if (m := snapshot_re.match(id_))
+    ]
+    if not snapshots:
+        return None
+    return max(snapshots)[1]
 
 
 def warn_provider_model_deprecated() -> None:

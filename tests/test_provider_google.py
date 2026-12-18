@@ -39,7 +39,6 @@ from .conftest import (
     assert_document_local,
     assert_images_inline,
     assert_images_remote_error,
-    assert_list_models,
     assert_pdf_local,
     assert_pdf_remote,
     assert_tool_web_fetch,
@@ -172,6 +171,60 @@ def test_google_value_tokens_without_tool_use_prompt_tokens():
     )
 
     assert provider.value_tokens(completion) == (70, 5, 30)
+
+
+def test_google_value_reasoning_tokens_from_sdk_response():
+    from google.genai.types import (
+        GenerateContentResponse,
+        GenerateContentResponseUsageMetadata,
+    )
+
+    provider = GoogleProvider(api_key="dummy", name="Google/Gemini", kwargs=None)
+    completion = GenerateContentResponse(
+        usage_metadata=GenerateContentResponseUsageMetadata(
+            prompt_token_count=10,
+            candidates_token_count=5,
+            thoughts_token_count=42,
+        )
+    )
+
+    assert provider.value_reasoning_tokens(completion) == 42
+
+
+def test_google_value_reasoning_tokens_none_when_absent():
+    from google.genai.types import (
+        GenerateContentResponse,
+        GenerateContentResponseUsageMetadata,
+    )
+
+    provider = GoogleProvider(api_key="dummy", name="Google/Gemini", kwargs=None)
+    completion = GenerateContentResponse(
+        usage_metadata=GenerateContentResponseUsageMetadata(
+            prompt_token_count=10,
+            candidates_token_count=5,
+        )
+    )
+
+    assert provider.value_reasoning_tokens(completion) is None
+
+
+def test_google_value_reasoning_tokens_from_streamed_dict():
+    from google.genai.types import (
+        GenerateContentResponse,
+        GenerateContentResponseUsageMetadata,
+    )
+
+    provider = GoogleProvider(api_key="dummy", name="Google/Gemini", kwargs=None)
+    chunk = GenerateContentResponse(
+        usage_metadata=GenerateContentResponseUsageMetadata(
+            prompt_token_count=10,
+            candidates_token_count=5,
+            thoughts_token_count=7,
+        )
+    )
+    completion = provider.stream_merge_chunks(None, chunk)
+
+    assert provider.value_reasoning_tokens(completion) == 7
 
 
 def test_normalize_finish_reason_passes_through_unknown():
@@ -682,7 +735,11 @@ def test_google_document():
 
 @pytest.mark.vcr
 def test_google_list_models():
-    assert_list_models(ChatGoogle)
+    models = ChatGoogle().list_models()
+    assert models is not None
+    assert len(models) > 0
+    assert "id" in models[0]
+    assert all(isinstance(m.get("max_context_length"), int) for m in models)
 
 
 def test_google_thought_signature_roundtrip():
@@ -986,7 +1043,13 @@ def test_google_batch_retrieve_handles_thought_signature_bytes():
         batch=polled,
         results=[],
         started_at=0,
-        hash={"provider": "x", "model": "x", "prompts": "x", "user_turns": "x"},
+        hash={
+            "provider": "x",
+            "model": "x",
+            "prompts": "x",
+            "user_turns": "x",
+            "tools": "x",
+        },
     ).model_dump_json()
 
     results = provider.batch_retrieve(polled)

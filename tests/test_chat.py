@@ -6,6 +6,7 @@ import warnings
 import pytest
 from chatlas import (
     AssistantTurn,
+    Chat,
     ChatAnthropic,
     ChatOpenAI,
     ChatOpenAICompletions,
@@ -16,6 +17,7 @@ from chatlas import (
     UserTurn,
 )
 from chatlas._chat import ToolFailureWarning, finalize_assistant_turn
+from chatlas._provider import ModelInfo
 from chatlas.types import ContentImageInline, ContentText
 from pydantic import BaseModel
 
@@ -581,6 +583,81 @@ def test_get_cost():
         match="We could not locate pricing information for model 'BADBAD' from provider 'OpenAI'. If you know the pricing for this model, specify it in `token_price`.",
     ):
         chat2.get_cost(include="all")
+
+
+def chat_with_listing(
+    monkeypatch: pytest.MonkeyPatch, model: str, models: list[ModelInfo]
+) -> tuple[Chat, list[int]]:
+    """A chat whose provider lists `models`, plus a counter of listing calls."""
+    chat = ChatOpenAI(model=model, api_key="not-used")
+    calls: list[int] = []
+
+    def list_models() -> list[ModelInfo]:
+        calls.append(1)
+        return models
+
+    monkeypatch.setattr(chat.provider, "list_models", list_models)
+    return chat, calls
+
+
+def test_get_max_context_length(monkeypatch):
+    chat, calls = chat_with_listing(
+        monkeypatch,
+        "claude-sonnet-4-5",
+        [
+            {"id": "claude-opus-4-1", "max_context_length": 200_000},
+            {"id": "claude-sonnet-4-5-20250929", "max_context_length": 1_000_000},
+        ],
+    )
+
+    # Matches a dated snapshot, and only lists models once.
+    assert chat.get_max_context_length() == 1_000_000
+    assert chat.get_max_context_length() == 1_000_000
+    assert len(calls) == 1
+
+
+def test_get_max_context_length_matches_google_resource_prefix(monkeypatch):
+    """Google lists a model as `models/<id>`, while `.model` holds the bare
+    id, as users pass it to the `Chat` constructor (#1089)."""
+    chat, _ = chat_with_listing(
+        monkeypatch,
+        "gemini-2.5-flash",
+        [{"id": "models/gemini-2.5-flash", "max_context_length": 1_048_576}],
+    )
+
+    assert chat.get_max_context_length() == 1_048_576
+
+
+def test_get_max_context_length_unknown_model_returns_none(monkeypatch):
+    chat, _ = chat_with_listing(
+        monkeypatch, "not-a-real-model", [{"id": "claude-opus-4-1"}]
+    )
+
+    assert chat.get_max_context_length() is None
+
+
+def test_get_max_context_length_model_missing_field_returns_none(monkeypatch):
+    chat, _ = chat_with_listing(
+        monkeypatch, "claude-opus-4-1", [{"id": "claude-opus-4-1"}]
+    )
+
+    assert chat.get_max_context_length() is None
+
+
+def test_get_max_context_length_unsupported_provider_returns_none(monkeypatch):
+    chat = ChatOpenAI(model="some-model", api_key="not-used")
+    calls: list[int] = []
+
+    def list_models() -> list[ModelInfo]:
+        calls.append(1)
+        raise NotImplementedError(".list_models() is not supported.")
+
+    monkeypatch.setattr(chat.provider, "list_models", list_models)
+
+    assert chat.get_max_context_length() is None
+    # A failed listing isn't cached, so a later call retries it.
+    assert chat.get_max_context_length() is None
+    assert len(calls) == 2
 
 
 # -----------------------------------------------------------------------------

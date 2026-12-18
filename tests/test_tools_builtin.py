@@ -415,8 +415,7 @@ class TestUnsupportedProviders:
             "chatlas._provider_ollama.has_ollama", lambda base_url: True
         )
         monkeypatch.setattr(
-            "chatlas._provider_ollama.ollama_model_info",
-            lambda base_url: [{"id": "llama3.2", "created_at": "x", "size": 1}],
+            "chatlas._provider_ollama.ollama_model_ids", lambda base_url: ["llama3.2"]
         )
         chat = ChatOllama(model="llama3.2")
         with pytest.raises(ValueError, match="`web_search`.*not supported by Ollama"):
