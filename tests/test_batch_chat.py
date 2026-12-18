@@ -569,3 +569,107 @@ def test_result_turns_raises_unrelated_errors():
 
         with pytest.raises(KeyError):
             job.result_turns()
+
+
+def openai_batch_line(i: int, text: str) -> dict[str, Any]:
+    return {
+        "id": f"batch_req_{i}",
+        "custom_id": f"request-{i}",
+        "response": {
+            "status_code": 200,
+            "request_id": f"req_{i}",
+            "body": {
+                "id": f"resp_{i}",
+                "object": "response",
+                "created_at": 0,
+                "model": "gpt-4.1",
+                "status": "completed",
+                "output": [
+                    {
+                        "type": "message",
+                        "id": f"msg_{i}",
+                        "role": "assistant",
+                        "status": "completed",
+                        "content": [
+                            {"type": "output_text", "text": text, "annotations": []}
+                        ],
+                    }
+                ],
+            },
+        },
+        "error": None,
+    }
+
+
+def test_openai_batch_retrieve_keeps_failed_requests_in_their_slot(monkeypatch):
+    # OpenAI writes failed requests to a separate error file, so the output
+    # file alone is missing their lines.
+    files = {
+        "file-out": [openai_batch_line(0, "Paris"), openai_batch_line(2, "Rome")],
+        "file-err": [
+            {
+                "id": "batch_req_1",
+                "custom_id": "request-1",
+                "response": None,
+                "error": {"code": "batch_expired", "message": "Batch expired."},
+            }
+        ],
+    }
+    provider = ChatOpenAI(api_key="dummy").provider
+    monkeypatch.setattr(
+        provider._client.files,  # type: ignore[attr-defined]
+        "content",
+        lambda file_id: type(
+            "F", (), {"text": "\n".join(map(json.dumps, files[file_id]))}
+        ),
+    )
+    batch = {
+        "id": "batch_1",
+        "object": "batch",
+        "endpoint": "/v1/responses",
+        "input_file_id": "file-in",
+        "completion_window": "24h",
+        "status": "completed",
+        "created_at": 0,
+        "output_file_id": "file-out",
+        "error_file_id": "file-err",
+    }
+
+    results = provider.batch_retrieve(batch)
+
+    assert [r["custom_id"] for r in results] == ["request-0", "request-1", "request-2"]
+    turns = [
+        provider.batch_result_turn(results[0]),
+        provider.batch_result_turn(results[2]),
+    ]
+    assert [t.text for t in turns if t is not None] == ["Paris", "Rome"]
+    with pytest.warns(UserWarning, match="Batch expired"):
+        assert provider.batch_result_turn(results[1]) is None
+
+
+def test_openai_batch_retrieve_when_every_request_failed(monkeypatch):
+    error_line = {
+        "id": "batch_req_0",
+        "custom_id": "request-0",
+        "response": None,
+        "error": {"code": "batch_expired", "message": "Batch expired."},
+    }
+    provider = ChatOpenAI(api_key="dummy").provider
+    monkeypatch.setattr(
+        provider._client.files,  # type: ignore[attr-defined]
+        "content",
+        lambda file_id: type("F", (), {"text": json.dumps(error_line)}),
+    )
+    batch = {
+        "id": "batch_1",
+        "object": "batch",
+        "endpoint": "/v1/responses",
+        "input_file_id": "file-in",
+        "completion_window": "24h",
+        "status": "expired",
+        "created_at": 0,
+        "output_file_id": None,
+        "error_file_id": "file-err",
+    }
+
+    assert provider.batch_retrieve(batch) == [error_line]
