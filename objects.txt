@@ -82,12 +82,16 @@ chatlas.Chat.files py:attribute 1 reference/Chat.html#chatlas.Chat.files -
 chatlas._chat.Chat.files py:attribute 1 reference/Chat.html#chatlas.Chat.files chatlas.Chat.files
 chatlas.Chat.get_cost py:function 1 reference/Chat.html#chatlas.Chat.get_cost -
 chatlas._chat.Chat.get_cost py:function 1 reference/Chat.html#chatlas.Chat.get_cost chatlas.Chat.get_cost
+chatlas.Chat.get_last_round py:function 1 reference/Chat.html#chatlas.Chat.get_last_round -
+chatlas._chat.Chat.get_last_round py:function 1 reference/Chat.html#chatlas.Chat.get_last_round chatlas.Chat.get_last_round
 chatlas.Chat.get_last_turn py:function 1 reference/Chat.html#chatlas.Chat.get_last_turn -
 chatlas._chat.Chat.get_last_turn py:function 1 reference/Chat.html#chatlas.Chat.get_last_turn chatlas.Chat.get_last_turn
 chatlas.Chat.get_max_context_length py:function 1 reference/Chat.html#chatlas.Chat.get_max_context_length -
 chatlas._chat.Chat.get_max_context_length py:function 1 reference/Chat.html#chatlas.Chat.get_max_context_length chatlas.Chat.get_max_context_length
 chatlas.Chat.get_model_object py:function 1 reference/Chat.html#chatlas.Chat.get_model_object -
 chatlas._chat.Chat.get_model_object py:function 1 reference/Chat.html#chatlas.Chat.get_model_object chatlas.Chat.get_model_object
+chatlas.Chat.get_rounds py:function 1 reference/Chat.html#chatlas.Chat.get_rounds -
+chatlas._chat.Chat.get_rounds py:function 1 reference/Chat.html#chatlas.Chat.get_rounds chatlas.Chat.get_rounds
 chatlas.Chat.get_tokens py:function 1 reference/Chat.html#chatlas.Chat.get_tokens -
 chatlas._chat.Chat.get_tokens py:function 1 reference/Chat.html#chatlas.Chat.get_tokens chatlas.Chat.get_tokens
 chatlas.Chat.get_tools py:function 1 reference/Chat.html#chatlas.Chat.get_tools -
@@ -220,6 +224,10 @@ chatlas.Turn.to_inspect_messages py:function 1 reference/Turn.html#chatlas.Turn.
 chatlas._turn.Turn.to_inspect_messages py:function 1 reference/Turn.html#chatlas.Turn.to_inspect_messages chatlas.Turn.to_inspect_messages
 chatlas.Turn py:class 1 reference/Turn.html#chatlas.Turn -
 chatlas._turn.Turn py:class 1 reference/Turn.html#chatlas.Turn chatlas.Turn
+chatlas.Round.complete py:attribute 1 reference/Round.html#chatlas.Round.complete -
+chatlas._round.Round.complete py:attribute 1 reference/Round.html#chatlas.Round.complete chatlas.Round.complete
+chatlas.Round py:class 1 reference/Round.html#chatlas.Round -
+chatlas._round.Round py:class 1 reference/Round.html#chatlas.Round chatlas.Round
 chatlas.token_usage py:function 1 reference/token_usage.html#chatlas.token_usage -
 chatlas._tokens.token_usage py:function 1 reference/token_usage.html#chatlas.token_usage chatlas.token_usage
 chatlas.Provider.base_url py:attribute 1 reference/Provider.html#chatlas.Provider.base_url -

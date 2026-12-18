@@ -184,7 +184,7 @@ chat.chat("Can you summarize our conversation so far?")
 chat.set_turns([chat.get_last_turn()])
 ```
 
-To condense automatically as the conversation grows, even partway through a [tool-calling](../get-started/tools.llms.md) loop, register an [`.on_request_start()`](../reference/Chat.llms.md#chatlas.Chat.on_request_start) callback. It runs before each request to the model, so it can shrink the history with `.set_turns()` before it’s sent. This one summarizes the conversation once the last request used 80% of the model’s context window:
+To condense automatically as the conversation grows, even partway through a [tool-calling](../get-started/tools.llms.md) loop, register an [`.on_request_start()`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.on_request_start) callback. It runs before each request to the model, so it can shrink the history with `.set_turns()` before it’s sent. This one summarizes the conversation once the last request used 80% of the model’s context window:
 
 ``` python
 from chatlas import AssistantTurn, ChatAnthropic, UserTurn

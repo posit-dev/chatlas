@@ -119,6 +119,7 @@ A provider-agnostic representation of content generated during an assistant/user
 | [UserTurn](../reference/UserTurn.llms.md#chatlas.UserTurn) | User turn - represents user input |
 | [SystemTurn](../reference/SystemTurn.llms.md#chatlas.SystemTurn) | System turn - represents system prompt |
 | [Turn](../reference/Turn.llms.md#chatlas.Turn) | Base turn class |
+| [Round](../reference/Round.llms.md#chatlas.Round) | A logical round of conversation. |
 
 ## Query token usage
 

@@ -599,7 +599,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="request-callbacks" class="level2">
 <h2 class="anchored" data-anchor-id="request-callbacks">Request callbacks</h2>
-<p>For quick, in-process tracking that doesn’t need a tracing backend, <a href="../reference/Chat.html#chatlas.Chat.on_request_start"><code>.on_request_start()</code></a> and <a href="../reference/Chat.html#chatlas.Chat.on_request_end"><code>.on_request_end()</code></a> run before and after each request to the model, including each round of a tool-calling loop. For example, to print the latency and cost of each request:</p>
+<p>For quick, in-process tracking that doesn’t need a tracing backend, <a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.on_request_start"><code>.on_request_start()</code></a> and <a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.on_request_end"><code>.on_request_end()</code></a> run before and after each request to the model, including each round of a tool-calling loop. For example, to print the latency and cost of each request:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> time</span>
 <span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> chatlas <span class="im">import</span> ChatAnthropic</span>
 <span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a></span>

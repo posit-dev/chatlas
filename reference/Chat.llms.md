@@ -40,9 +40,11 @@ You should generally not create this object yourself, but instead call [`ChatOpe
 | [extract_data](#chatlas.Chat.extract_data) | Deprecated: use `.chat_structured()` instead. |
 | [extract_data_async](#chatlas.Chat.extract_data_async) | Deprecated: use `.chat_structured_async()` instead. |
 | [get_cost](#chatlas.Chat.get_cost) | Estimate the cost of the chat. |
+| [get_last_round](#chatlas.Chat.get_last_round) | Get the last [`Round`](../reference/Round.llms.md#chatlas.Round) of conversation. |
 | [get_last_turn](#chatlas.Chat.get_last_turn) | Get the last turn in the chat with a specific role. |
 | [get_max_context_length](#chatlas.Chat.get_max_context_length) | The maximum context length (in tokens) for the chat’s current model, |
 | [get_model_object](#chatlas.Chat.get_model_object) | Get the chat’s [`Model`](https://posit-dev.github.io/chatlas/reference/types.Model.html#chatlas.types.Model). |
+| [get_rounds](#chatlas.Chat.get_rounds) | Get the conversation grouped into logical [`Round`](../reference/Round.llms.md#chatlas.Round)s. |
 | [get_tokens](#chatlas.Chat.get_tokens) | Get the tokens for each turn in the chat. |
 | [get_tools](#chatlas.Chat.get_tools) | Get the list of registered tools. |
 | [get_turns](#chatlas.Chat.get_turns) | Get all the turns (i.e., message contents) in the chat. |
@@ -448,6 +450,28 @@ This is a rough estimate, treat it as such. Providers may change their pricing f
 |----|----|----|
 |  | [float](https://docs.python.org/3/builtins/functions.html#float) | The cost of the chat, in USD. |
 
+### get_last_round
+
+``` python
+Chat.get_last_round(include_system_prompt=True)
+```
+
+Get the last [`Round`](../reference/Round.llms.md#chatlas.Round) of conversation.
+
+Note that, by default, system prompt turns are included: this is equivalent to the last item of `.get_rounds(include_system_prompt=True)`.
+
+#### Parameters
+
+| Name | Type | Description | Default |
+|----|----|----|----|
+| include_system_prompt | [bool](https://docs.python.org/3/builtins/functions.html#bool) | Whether to fold a preceding system turn into the round’s `input`. See `.get_rounds()`. | `True` |
+
+#### Returns
+
+| Name | Type | Description |
+|----|----|----|
+|  | [Round](../reference/Round.llms.md#chatlas.Round) \| None | The last round, or `None` if no rounds have occurred. |
+
 ### get_last_turn
 
 ``` python
@@ -500,6 +524,22 @@ Chat.get_model_object()
 Get the chat’s [`Model`](https://posit-dev.github.io/chatlas/reference/types.Model.html#chatlas.types.Model).
 
 This is for expert use: most of the time, [`model`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.model), [`set_model_params`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.set_model_params), and `kwargs_chat` are all you need. The returned object is a copy, so changing it doesn’t affect the chat; use those instead.
+
+### get_rounds
+
+``` python
+Chat.get_rounds(include_system_prompt=False)
+```
+
+Get the conversation grouped into logical [`Round`](../reference/Round.llms.md#chatlas.Round)s.
+
+Each `Round` pairs a user turn with the assistant and tool-result turns it produced, including any tool-calling loop. This is a read-only view derived from `.get_turns()`: it doesn’t change how turns are stored or submitted to the provider.
+
+#### Parameters
+
+| Name | Type | Description | Default |
+|----|----|----|----|
+| include_system_prompt | [bool](https://docs.python.org/3/builtins/functions.html#bool) | Whether to include system turns in the rounds. When `False` (the default), all system turns are dropped. When `True`, each system turn is folded into the `input` of the round it precedes. | `False` |
 
 ### get_tokens
 

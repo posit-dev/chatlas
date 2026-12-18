@@ -208,7 +208,7 @@ export OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true
 
 ## Request callbacks
 
-For quick, in-process tracking that doesn’t need a tracing backend, [`.on_request_start()`](../reference/Chat.llms.md#chatlas.Chat.on_request_start) and [`.on_request_end()`](../reference/Chat.llms.md#chatlas.Chat.on_request_end) run before and after each request to the model, including each round of a tool-calling loop. For example, to print the latency and cost of each request:
+For quick, in-process tracking that doesn’t need a tracing backend, [`.on_request_start()`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.on_request_start) and [`.on_request_end()`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.on_request_end) run before and after each request to the model, including each round of a tool-calling loop. For example, to print the latency and cost of each request:
 
 ``` python
 import time
