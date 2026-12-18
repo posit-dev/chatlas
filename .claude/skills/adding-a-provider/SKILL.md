@@ -119,13 +119,13 @@ When implementing a new LLM provider, follow this systematic approach:
 - Implement all abstract methods: `chat_perform()`, `chat_perform_async()`, `stream_content()`, `stream_merge_chunks()`, etc.
 - `chat_perform()`, `chat_perform_async()`, `value_cost()`, `token_count()`, `token_count_async()`, and `batch_submit()` receive the chat's `Model` as a keyword-only `model` argument; use it rather than any stored state
 - Handle model-specific response formats
+- If `data_model` uses a private tool call, still honor `stream=True`: `stream_turn()` must turn that call into `ContentJson`, as `value_turn()` does. `Chat` then yields the JSON as a single chunk at the end of the stream.
 
 **Optional hooks (telemetry)**: a provider works without these, but its OpenTelemetry spans and metrics are thinner. OpenAI-compatible providers inherit most of them.
 - `base_url`: pass the resolved endpoint to `Provider.__init__()` so spans get `server.address`/`server.port`.
 - `value_reasoning_tokens()`: if the API reports reasoning tokens separately from output tokens.
 - `value_reasoning_level()`: if the API takes a reasoning effort level; return the value exactly as the request sends it.
 - `structured_output_tool()`: if `data_model` is implemented through a private tool call rather than native structured output.
-- `can_stream()`: return `False` when `data_model` uses a private tool call, so `.stream(data_model=)` falls back to a single chunk.
 
 **Model-dependent API flavors** (rare): if different models need different
 APIs behind one `Chat[Name]()`, override `set_model()` to return the provider

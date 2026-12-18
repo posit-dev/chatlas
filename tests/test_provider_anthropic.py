@@ -1,5 +1,5 @@
 from typing import Literal, cast
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import httpx
 import httpx2
@@ -1102,142 +1102,69 @@ async def test_stream_async_with_data_model():
     assert turn.contents[0].value == {"name": "John", "age": 15}
 
 
-def _fake_tool_mode_message(model: str):
-    from anthropic.types import Message, ToolUseBlock, Usage
-
-    return Message(
-        id="msg_x",
-        content=[
-            ToolUseBlock(
-                id="toolu_x",
-                name="_structured_tool_call",
-                input={"data": {"name": "John", "age": 15}},
-                type="tool_use",
-            )
-        ],
-        model=model,
-        role="assistant",
-        stop_reason="tool_use",
-        stop_sequence=None,
-        type="message",
-        usage=Usage(input_tokens=1, output_tokens=1),
-    )
+class Person(BaseModel):
+    name: str
+    age: int
 
 
-def test_stream_with_data_model_tool_mode_downgrades_gracefully():
-    from unittest.mock import patch
+def tool_mode_chat():
+    return ChatAnthropic(model="claude-haiku-4-5", structured_output_mode="tool")
 
-    from chatlas._content import ContentJson
 
-    model = "claude-3-5-sonnet-20241022"
-    chat = ChatAnthropic(model=model, structured_output_mode="tool", api_key="x")
+def assert_single_json_turn(chat: ChatAnthropic):
+    turn = chat.get_last_turn()
+    assert turn is not None
+    assert len(turn.contents) == 1
+    assert isinstance(turn.contents[0], ContentJson)
+    assert turn.contents[0].value == {"name": "John", "age": 15}
 
-    class Person(BaseModel):
-        name: str
-        age: int
 
-    fake = _fake_tool_mode_message(model)
-    provider = cast(AnthropicProvider, chat.provider)
-
-    with patch.object(provider._client.messages, "create", return_value=fake):
+@pytest.mark.vcr
+def test_stream_with_data_model_tool_mode():
+    chat = tool_mode_chat()
+    with patch.object(
+        chat.provider, "chat_perform", wraps=chat.provider.chat_perform
+    ) as perform:
         with pytest.warns(UserWarning, match="can.t stream"):
             chunks = list(chat.stream("John, age 15", data_model=Person))
+    assert perform.call_args.kwargs["stream"] is True
 
-    person = Person.model_validate_json("".join(chunks))
-    assert person == Person(name="John", age=15)
-
-    turn = chat.get_last_turn()
-    assert turn is not None
-    assert len(turn.contents) == 1
-    assert isinstance(turn.contents[0], ContentJson)
-    assert turn.contents[0].value == {"name": "John", "age": 15}
+    assert Person.model_validate_json("".join(chunks)) == Person(name="John", age=15)
+    assert_single_json_turn(chat)
 
 
+@pytest.mark.vcr
 @pytest.mark.asyncio
-async def test_stream_async_with_data_model_tool_mode_downgrades_gracefully():
-    from unittest.mock import AsyncMock, patch
-
-    from chatlas._content import ContentJson
-
-    model = "claude-3-5-sonnet-20241022"
-    chat = ChatAnthropic(model=model, structured_output_mode="tool", api_key="x")
-
-    class Person(BaseModel):
-        name: str
-        age: int
-
-    fake = _fake_tool_mode_message(model)
-    provider = cast(AnthropicProvider, chat.provider)
-
-    with patch.object(
-        provider._async_client.messages,
-        "create",
-        new=AsyncMock(return_value=fake),
-    ):
-        with pytest.warns(UserWarning, match="can.t stream"):
-            chunks = [
-                chunk
-                async for chunk in await chat.stream_async(
-                    "John, age 15", data_model=Person
-                )
-            ]
-
-    person = Person.model_validate_json("".join(chunks))
-    assert person == Person(name="John", age=15)
-
-    turn = chat.get_last_turn()
-    assert turn is not None
-    assert len(turn.contents) == 1
-    assert isinstance(turn.contents[0], ContentJson)
-    assert turn.contents[0].value == {"name": "John", "age": 15}
-
-
-def test_chat_structured_stream_true_tool_mode_downgrades_gracefully():
-    from unittest.mock import patch
-
-    model = "claude-3-5-sonnet-20241022"
-    chat = ChatAnthropic(model=model, structured_output_mode="tool", api_key="x")
-
-    class Person(BaseModel):
-        name: str
-        age: int
-
-    fake = _fake_tool_mode_message(model)
-    provider = cast(AnthropicProvider, chat.provider)
-
-    with patch.object(provider._client.messages, "create", return_value=fake):
-        with pytest.warns(UserWarning, match="can.t stream"):
-            person = chat.chat_structured(
-                "John, age 15", data_model=Person, stream=True
+async def test_stream_async_with_data_model_tool_mode():
+    chat = tool_mode_chat()
+    with pytest.warns(UserWarning, match="can.t stream"):
+        chunks = [
+            chunk
+            async for chunk in await chat.stream_async(
+                "John, age 15", data_model=Person
             )
+        ]
 
+    assert Person.model_validate_json("".join(chunks)) == Person(name="John", age=15)
+    assert_single_json_turn(chat)
+
+
+@pytest.mark.vcr
+def test_chat_structured_stream_true_tool_mode():
+    chat = tool_mode_chat()
+    with pytest.warns(UserWarning, match="can.t stream"):
+        person = chat.chat_structured("John, age 15", data_model=Person, stream=True)
     assert person == Person(name="John", age=15)
 
 
+@pytest.mark.vcr
 @pytest.mark.asyncio
-async def test_chat_structured_async_stream_true_tool_mode_downgrades_gracefully():
-    from unittest.mock import AsyncMock, patch
-
-    model = "claude-3-5-sonnet-20241022"
-    chat = ChatAnthropic(model=model, structured_output_mode="tool", api_key="x")
-
-    class Person(BaseModel):
-        name: str
-        age: int
-
-    fake = _fake_tool_mode_message(model)
-    provider = cast(AnthropicProvider, chat.provider)
-
-    with patch.object(
-        provider._async_client.messages,
-        "create",
-        new=AsyncMock(return_value=fake),
-    ):
-        with pytest.warns(UserWarning, match="can.t stream"):
-            person = await chat.chat_structured_async(
-                "John, age 15", data_model=Person, stream=True
-            )
-
+async def test_chat_structured_async_stream_true_tool_mode():
+    chat = tool_mode_chat()
+    with pytest.warns(UserWarning, match="can.t stream"):
+        person = await chat.chat_structured_async(
+            "John, age 15", data_model=Person, stream=True
+        )
     assert person == Person(name="John", age=15)
 
 

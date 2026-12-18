@@ -1814,8 +1814,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         include_tools: bool = True,
         kwargs: Optional[SubmitInputArgsT] = None,
     ) -> dict[str, Any]:
-        stream = self._resolve_stream(stream, data_model)
-
         display = self._markdown_display(echo=echo)
 
         response = ChatResponse(
@@ -1925,8 +1923,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         include_tools: bool = True,
         kwargs: Optional[SubmitInputArgsT] = None,
     ) -> dict[str, Any]:
-        stream = self._resolve_stream(stream, data_model)
-
         display = self._markdown_display(echo=echo)
 
         response = ChatResponseAsync(
@@ -2996,8 +2992,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         controller: StreamController,
         include_tools: bool = True,
     ) -> Generator[str | Content, None, None]:
-        stream = self._resolve_stream(stream, data_model)
-
         with AgentOtel(
             self.provider, self._model.name, self._conversation_id
         ) as agent_otel:
@@ -3103,8 +3097,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         controller: StreamController,
         include_tools: bool = True,
     ) -> AsyncGenerator[str | Content, None]:
-        stream = self._resolve_stream(stream, data_model)
-
         with AgentOtel(
             self.provider, self._model.name, self._conversation_id
         ) as agent_otel:
@@ -3274,6 +3266,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 acc = TurnAccumulator(self._turns, controller)
                 acc.begin_turn(user_turn)
 
+                streamed_text = False
                 try:
                     result = None
                     while True:
@@ -3292,6 +3285,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             text = display_text(content)
                             if text:
                                 otel.record_text()
+                            if isinstance(content, ContentText) and content.text:
+                                streamed_text = True
                             yield from acc.process_content(
                                 content, text, content_mode, emit
                             )
@@ -3312,6 +3307,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         turn = finalize_assistant_turn(self.provider, self._model, turn)
                         otel.record_output(turn)
                         acc.complete_turn(turn)
+                        if data_model is not None and not streamed_text:
+                            text = unstreamed_structured_text(turn)
+                            if text:
+                                emit(text)
+                                yield text
                     else:
                         partial_turn = self._turns[-1] if self._turns else None
                         if isinstance(partial_turn, AssistantTurn):
@@ -3459,6 +3459,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 acc = TurnAccumulator(self._turns, controller)
                 acc.begin_turn(user_turn)
 
+                streamed_text = False
                 try:
                     result = None
                     while True:
@@ -3477,6 +3478,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             text = display_text(content)
                             if text:
                                 otel.record_text()
+                            if isinstance(content, ContentText) and content.text:
+                                streamed_text = True
                             for item in acc.process_content(
                                 content, text, content_mode, emit
                             ):
@@ -3499,6 +3502,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         turn = finalize_assistant_turn(self.provider, self._model, turn)
                         otel.record_output(turn)
                         acc.complete_turn(turn)
+                        if data_model is not None and not streamed_text:
+                            text = unstreamed_structured_text(turn)
+                            if text:
+                                emit(text)
+                                yield text
                     else:
                         partial_turn = self._turns[-1] if self._turns else None
                         if isinstance(partial_turn, AssistantTurn):
@@ -3543,15 +3551,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 otel.record_output(turn)
                 self._turns.extend([user_turn, turn])
                 otel.record_completed(response)
-
-    def _resolve_stream(self, stream: bool, data_model: type[BaseModel] | None) -> bool:
-        if not stream or self.provider.can_stream(data_model, model=self._model):
-            return stream
-        warnings.warn(
-            "This provider can't stream structured data, so it will arrive all at once.",
-            stacklevel=caller_stacklevel(),
-        )
-        return False
 
     def _collect_all_kwargs(
         self,
@@ -4126,13 +4125,31 @@ async def aclose_response(response: Any) -> None:
 
 
 def nonstream_yield_text(turn: Turn, data_model: type[BaseModel] | None) -> str:
-    # Structured output lives in `ContentJson`, which `turn.text` doesn't include.
     if data_model is None:
         return turn.text
+    return structured_text(turn) or turn.text
+
+
+def unstreamed_structured_text(turn: Turn) -> str:
+    """
+    The structured data of a streamed turn whose data never arrived as text
+    (e.g., extraction via a forced tool call), so the stream can still yield it.
+    """
+    text = structured_text(turn)
+    if text:
+        warnings.warn(
+            "This model can't stream structured data, so it arrives all at once.",
+            stacklevel=caller_stacklevel(),
+        )
+    return text
+
+
+def structured_text(turn: Turn) -> str:
+    # Structured output lives in `ContentJson`, which `turn.text` doesn't include.
     for content in turn.contents:
         if isinstance(content, ContentJson):
             return orjson.dumps(content.value).decode("utf-8")
-    return turn.text
+    return ""
 
 
 def finalize_assistant_turn(

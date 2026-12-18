@@ -514,14 +514,6 @@ class AnthropicProvider(
         add_nonstreaming_timeout(kwargs, self._async_client.timeout)
         return await self._async_client.messages.create(**kwargs)  # type: ignore
 
-    def can_stream(
-        self, data_model: Optional[type[BaseModel]], *, model: Model
-    ) -> bool:
-        # In tool mode, the data arrives as tool input rather than text.
-        if data_model is None:
-            return True
-        return self._use_native_structured_output(model)
-
     def _use_native_structured_output(self, model: Model) -> bool:
         mode = self._structured_output_mode
         return mode == "native" or (
