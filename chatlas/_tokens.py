@@ -35,9 +35,9 @@ class ThreadSafeTokenCounter:
     def log_tokens(
         self,
         name: str,
-        model: str,
+        model_name: str,
         tokens: tuple[int, int, int],
-        variant: str = "",
+        cost: float | None,
     ) -> None:
         logger.info(
             f"Provider '{name}' generated a response of {tokens[1]} tokens "
@@ -48,23 +48,22 @@ class ThreadSafeTokenCounter:
             if name not in self._tokens:
                 self._tokens[name] = {
                     "name": name,
-                    "model": model,
+                    "model": model_name,
                     "input": tokens[0],
                     "output": tokens[1],
                     "cached_input": tokens[2],
-                    "cost": get_token_cost(name, model, tokens, variant),
+                    "cost": cost,
                 }
             else:
                 self._tokens[name]["input"] += tokens[0]
                 self._tokens[name]["output"] += tokens[1]
                 self._tokens[name]["cached_input"] += tokens[2]
-                new_cost = get_token_cost(name, model, tokens, variant)
-                if new_cost is not None:
+                if cost is not None:
                     old_cost = self._tokens[name]["cost"]
                     if old_cost is None:
-                        self._tokens[name]["cost"] = new_cost
+                        self._tokens[name]["cost"] = cost
                     else:
-                        self._tokens[name]["cost"] = old_cost + new_cost
+                        self._tokens[name]["cost"] = old_cost + cost
 
     def get_usage(self) -> list[TokenUsage] | None:
         with self._lock:
@@ -79,7 +78,10 @@ _token_counter = ThreadSafeTokenCounter()
 
 
 def tokens_log(
-    provider: "Provider", tokens: tuple[int, int, int], variant: str = ""
+    provider: "Provider",
+    model_name: str,
+    tokens: tuple[int, int, int],
+    cost: float | None,
 ) -> None:
     """
     Log token usage for a provider in a thread-safe manner.
@@ -88,12 +90,16 @@ def tokens_log(
     ----------
     provider
         The provider instance
+    model_name
+        The name of the model that used the tokens
     tokens
         A tuple of (input_tokens, output_tokens, cached_tokens)
-    variant
-        The pricing variant (e.g., "flex", "priority"). Defaults to "" (standard pricing).
+    cost
+        The turn's cost (from `Provider.value_cost()`), which accounts for
+        pricing the tokens alone can't, such as service tiers and Anthropic's
+        cache-write premium.
     """
-    _token_counter.log_tokens(provider.name, provider.model, tokens, variant)
+    _token_counter.log_tokens(provider.name, model_name, tokens, cost)
 
 
 def tokens_reset() -> None:
@@ -130,9 +136,9 @@ f = resources.files("chatlas").joinpath("data/prices.json").read_text(encoding="
 pricing_list: list[TokenPrice] = orjson.loads(f)["data"]
 
 
-def get_price_info(name: str, model: str, variant: str = "") -> TokenPrice | None:
+def get_price_info(name: str, model_name: str, variant: str = "") -> TokenPrice | None:
     """
-    Get token pricing information given a provider name and model
+    Get token pricing information given a provider name and model name
 
     Note
     ----
@@ -143,7 +149,7 @@ def get_price_info(name: str, model: str, variant: str = "") -> TokenPrice | Non
     ----------
     name
         The provider name (e.g., "OpenAI", "Anthropic", etc.)
-    model
+    model_name
         The model name (e.g., "gpt-5.4", "claude-sonnet-4-6", etc.)
     variant
         The pricing variant (e.g., "flex", "priority"). Defaults to "" (standard pricing).
@@ -158,7 +164,7 @@ def get_price_info(name: str, model: str, variant: str = "") -> TokenPrice | Non
             item
             for item in pricing_list
             if item["provider"] == name
-            and item["model"] == model
+            and item["model"] == model_name
             and item.get("variant", "") == variant
         ),
         None,
@@ -171,7 +177,7 @@ def get_price_info(name: str, model: str, variant: str = "") -> TokenPrice | Non
                 item
                 for item in pricing_list
                 if item["provider"] == name
-                and item["model"] == model
+                and item["model"] == model_name
                 and item.get("variant", "") == ""
             ),
             None,
@@ -182,8 +188,8 @@ def get_price_info(name: str, model: str, variant: str = "") -> TokenPrice | Non
 
 def get_token_cost(
     name: str,
-    model: str,
-    tokens: tuple[int, int, int],
+    model_name: str,
+    tokens: tuple[float, int, int],
     variant: str = "",
 ) -> float | None:
     """
@@ -193,10 +199,11 @@ def get_token_cost(
     ----------
     name
         The provider name (e.g., "OpenAI", "Anthropic", etc.)
-    model
+    model_name
         The model name (e.g., "gpt-5.4", "claude-sonnet-4-6", etc.)
     tokens
-        A tuple of (input_tokens, output_tokens, cached_input_tokens)
+        A tuple of (input_tokens, output_tokens, cached_input_tokens). Input
+        can include a fractional token equivalent for cache-write premiums.
     variant
         The pricing variant (e.g., "flex", "priority"). Defaults to "" (standard pricing).
 
@@ -205,7 +212,7 @@ def get_token_cost(
     float | None
         The cost of the turn in USD, or None if the cost could not be calculated.
     """
-    price = get_price_info(name, model, variant)
+    price = get_price_info(name, model_name, variant)
     if price is None:
         return None
     input_price = tokens[0] * (price.get("input", 0) / 1e6)

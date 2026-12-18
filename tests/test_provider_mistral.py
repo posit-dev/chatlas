@@ -5,7 +5,6 @@ from .conftest import (
     assert_data_extraction,
     assert_images_inline,
     assert_images_remote,
-    assert_list_models,
     assert_turns_existing,
     assert_turns_system,
 )
@@ -77,7 +76,11 @@ def test_data_extraction():
 
 @pytest.mark.vcr
 def test_mistral_model_list():
-    assert_list_models(ChatMistral)
+    models = ChatMistral().list_models()
+    assert models is not None
+    assert len(models) > 0
+    assert "id" in models[0]
+    assert all(isinstance(m.get("max_context_length"), int) for m in models)
 
 
 def test_mistral_seed_zero_is_sent_as_random_seed():

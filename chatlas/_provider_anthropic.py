@@ -14,6 +14,7 @@ from typing import (
     overload,
 )
 
+import httpx2
 import orjson
 from pydantic import BaseModel
 
@@ -45,6 +46,7 @@ from ._content import (
 from ._content_file import ensure_bytes, materialize_url_content
 from ._files import FileMetadata, maybe_write, open_binary
 from ._logging import log_model_default
+from ._model import Model
 from ._provider import (
     BatchStatus,
     ModelInfo,
@@ -75,6 +77,7 @@ if TYPE_CHECKING:
         Message,
         MessageParam,
         RawMessageStreamEvent,
+        RedactedThinkingBlockParam,
         ServerToolUseBlock,
         TextBlock,
         ThinkingBlock,
@@ -108,13 +111,14 @@ if TYPE_CHECKING:
         ToolResultBlockParam,
         DocumentBlockParam,
         ThinkingBlockParam,
+        RedactedThinkingBlockParam,
     ]
 else:
     Message = object
     RawMessageStreamEvent = object
 
 
-def supports_structured_outputs(model: str) -> bool:
+def supports_structured_outputs(model_name: str) -> bool:
     """
     Check if the model supports the structured outputs API.
 
@@ -123,7 +127,7 @@ def supports_structured_outputs(model: str) -> bool:
     The pattern isn't anchored to the start, so Bedrock IDs (`anthropic.claude-...`,
     or with a cross-region prefix such as `us.anthropic.claude-...`) match too.
     """
-    return bool(re.search(r"claude-[a-z]+-(4-[5-9]|[5-9]|[1-9]\d)(-|$)", model))
+    return bool(re.search(r"claude-[a-z]+-(4-[5-9]|[5-9]|[1-9]\d)(-|$)", model_name))
 
 
 StructuredOutputMode = Literal["auto", "native", "tool"]
@@ -149,7 +153,7 @@ def ChatAnthropic(
     *,
     system_prompt: Optional[str] = None,
     model: "Optional[ModelParam]" = None,
-    max_tokens: int = 4096,
+    max_tokens: int = 32000,
     reasoning: Optional["int | ReasoningEffort | ThinkingConfigEnabledParam"] = None,
     cache: Literal["5m", "1h", "none"] = "5m",
     structured_output_mode: StructuredOutputMode = "auto",
@@ -279,58 +283,30 @@ def ChatAnthropic(
     Caching
     -------
 
-    Caching with Claude is a bit more complicated than other providers but we
-    believe that on average it will save you both money and time, so we have
-    enabled it by default. With other providers, like OpenAI and Google,
-    you only pay for cache reads, which cost 10% of the normal price. With
-    Claude, you also pay for cache writes, which cost 125% of the normal price
-    for 5 minute caching and 200% of the normal price for 1 hour caching.
+    Reusing a long prompt can save money because cache reads cost less than
+    ordinary input. Claude charges 1.25 times the input rate for five-minute
+    cache writes and twice the input rate for one-hour writes.
 
-    How does this affect the total cost of a conversation? Imagine the first
-    turn sends 1000 input tokens and receives 200 output tokens. The second
-    turn must first send both the input and output from the previous turn
-    (1200 tokens). It then sends a further 1000 tokens and receives 200 tokens
-    back.
-
-    To compare the prices of these two approaches we can ignore the cost of
-    output tokens, because they are the same for both. How much will the input
-    tokens cost? If we don't use caching, we send 1000 tokens in the first turn
-    and 2200 (1000 + 200 + 1000) tokens in the second turn for a total of 3200
-    tokens. If we use caching, we'll send (the equivalent of) 1000 * 1.25 = 1250
-    tokens in the first turn. In the second turn, 1000 of the input tokens will
-    be cached so the total cost is 1000 * 0.1 + (200 + 1000) * 1.25 = 1600
-    tokens. That makes a total of 2850 tokens, i.e. 11% fewer tokens,
-    decreasing the overall cost.
-
-    Obviously, the details will vary from conversation to conversation, but
-    if you have a large system prompt that you re-use many times you should
-    expect to see larger savings. You can see exactly how many input and
-    cache input tokens each turn uses, along with the total cost,
-    with `chat.get_tokens()`. If you don't see savings for your use case, you can
-    suppress caching with `cache="none"`.
-
-    Note: Claude will only cache longer prompts, with caching requiring at least
-    1024-4096 tokens, depending on the model. So don't be surprised if you
-    don't see any differences with caching if you have a short prompt.
-
-    See all the details at
-    <https://docs.claude.com/en/docs/build-with-claude/prompt-caching>.
+    Use `chat.get_tokens()` to see cache reads and `chat.get_cost()` to
+    estimate the cost. See
+    [Anthropic's prompt caching guide](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
+    for minimum prompt lengths and pricing.
     """
 
     if model is None:
-        model = log_model_default("claude-sonnet-5")
+        model = log_model_default("claude-sonnet-5-5")
 
     kwargs_chat = reasoning_kwargs(reasoning)
 
     return Chat(
         provider=AnthropicProvider(
             api_key=api_key,
-            model=model,
             max_tokens=max_tokens,
             cache=cache,
             structured_output_mode=structured_output_mode,
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
@@ -373,6 +349,20 @@ def serving_model(completion: Message) -> str:
     return served_model or completion.model
 
 
+def add_nonstreaming_timeout(
+    kwargs: "SubmitInputArgs", client_timeout: float | httpx2.Timeout | None
+) -> None:
+    """
+    The `anthropic` SDK refuses non-streaming requests whose `max_tokens` could
+    exceed its 10-minute timeout (anything over ~21k, including our default).
+    An explicit timeout skips that check. Streaming requests are left alone so
+    they keep the SDK's idle timeout.
+    """
+    if kwargs.get("stream") or "timeout" in kwargs:
+        return
+    kwargs["timeout"] = client_timeout
+
+
 class AnthropicProvider(
     Provider[Message, RawMessageStreamEvent, Message, "SubmitInputArgs"]
 ):
@@ -381,15 +371,14 @@ class AnthropicProvider(
     def __init__(
         self,
         *,
-        max_tokens: int = 4096,
-        model: str,
+        max_tokens: int = 32000,
         api_key: Optional[str] = None,
         name: str = "Anthropic",
         cache: Literal["5m", "1h", "none"] = "5m",
         structured_output_mode: StructuredOutputMode = "auto",
         kwargs: Optional["ChatClientArgs"] = None,
     ):
-        super().__init__(name=name, model=model)
+        super().__init__(name=name)
         try:
             from anthropic import Anthropic, AsyncAnthropic
         except ImportError:
@@ -411,6 +400,7 @@ class AnthropicProvider(
         # TODO: worth bringing in sync types?
         self._client = Anthropic(**sync_kwargs)  # type: ignore
         self._async_client = AsyncAnthropic(**async_kwargs)
+        self._base_url = str(self._client.base_url)
 
     def close(self) -> None:
         self._client.close()
@@ -432,6 +422,7 @@ class AnthropicProvider(
                 "input": pricing.get("input"),
                 "output": pricing.get("output"),
                 "cached_input": pricing.get("cached_input"),
+                "max_context_length": m.max_input_tokens,
             }
             res.append(info)
 
@@ -447,6 +438,7 @@ class AnthropicProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -458,6 +450,7 @@ class AnthropicProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -468,19 +461,24 @@ class AnthropicProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
+        add_nonstreaming_timeout(kwargs, self._client.timeout)
         return self._client.messages.create(**kwargs)  # type: ignore
 
     @overload
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -492,6 +490,7 @@ class AnthropicProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -502,13 +501,17 @@ class AnthropicProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
+        add_nonstreaming_timeout(kwargs, self._async_client.timeout)
         return await self._async_client.messages.create(**kwargs)  # type: ignore
 
     def _chat_perform_args(
@@ -518,12 +521,14 @@ class AnthropicProvider(
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
+        *,
+        model: Model,
     ) -> "SubmitInputArgs":
         tool_schemas = [self._anthropic_tool_schema(tool) for tool in tools.values()]
 
         mode = self._structured_output_mode
         use_native = mode == "native" or (
-            mode == "auto" and supports_structured_outputs(self.model)
+            mode == "auto" and supports_structured_outputs(model.name)
         )
 
         if data_model is not None and use_native:
@@ -555,7 +560,7 @@ class AnthropicProvider(
         kwargs_full: "SubmitInputArgs" = {
             "stream": stream,
             "messages": self._as_message_params(turns),
-            "model": self.model,
+            "model": model.name,
             "max_tokens": self._max_tokens,
             "tools": tool_schemas,
             **(kwargs or {}),
@@ -592,13 +597,26 @@ class AnthropicProvider(
 
         return kwargs_full
 
+    def structured_output_tool(
+        self, data_model: type[BaseModel], model_name: str
+    ) -> "Tool | None":
+        mode = self._structured_output_mode
+        use_native = mode == "native" or (
+            mode == "auto" and supports_structured_outputs(model_name)
+        )
+        if use_native:
+            return None
+        return self.create_data_model_tool(data_model)
+
     @staticmethod
-    def create_data_model_tool(data_model: type[BaseModel]) -> Tool:
+    def create_data_model_tool(
+        data_model: type[BaseModel], name: str = "_structured_tool_call"
+    ) -> Tool:
         def _structured_tool_call(**kwargs: Any):
             """Extract structured data"""
             pass
 
-        data_model_tool = Tool.from_func(_structured_tool_call)
+        data_model_tool = Tool.from_func(_structured_tool_call, name=name)
 
         data_model_schema = basemodel_to_param_schema(data_model)
 
@@ -730,24 +748,24 @@ class AnthropicProvider(
 
     def value_tokens(self, completion):
         usage = completion.usage
-        input_tokens = completion.usage.input_tokens
-
-        # Account for cache writes by adjusting input tokens
-        # Cache writes cost 125% for 5m and 200% for 1h
-        # https://docs.claude.com/en/docs/build-with-claude/prompt-caching
-        cache_input = usage.cache_creation_input_tokens or 0
-        cache_mult = 2.0 if self._cache == "1h" else 1.25
-
         return (
-            input_tokens + int(cache_input * cache_mult),
-            completion.usage.output_tokens,
-            usage.cache_read_input_tokens if usage.cache_read_input_tokens else 0,
+            usage.input_tokens + (usage.cache_creation_input_tokens or 0),
+            usage.output_tokens,
+            usage.cache_read_input_tokens or 0,
         )
+
+    def value_reasoning_level(self, kwargs):
+        output_config = kwargs.get("output_config")
+        if not isinstance(output_config, dict):
+            return None
+        return output_config.get("effort")
 
     def value_cost(
         self,
         completion,
         tokens: tuple[int, int, int] | None = None,
+        *,
+        model: Model,
     ) -> float | None:
         """
         Compute the cost for a completion, pricing a refusal fallback at the
@@ -760,17 +778,44 @@ class AnthropicProvider(
         if tokens is None:
             return None
 
-        model = serving_model(completion) if completion is not None else self.model
-        return get_token_cost(self.name, model, tokens)
+        if completion is None:
+            return get_token_cost(self.name, model.name, tokens)
+
+        # Cache writes are billed at 125% of the input rate (5m TTL) or 200%
+        # (1h TTL), but `tokens` counts them at 100%.
+        # https://docs.claude.com/en/docs/build-with-claude/prompt-caching
+        writes = completion.usage.cache_creation_input_tokens or 0
+        details = completion.usage.cache_creation
+        if details is not None:
+            # During streaming only the total is updated. Server tools always
+            # add 5-minute writes, so the initial 1-hour count still holds.
+            writes_1h = details.ephemeral_1h_input_tokens
+        else:
+            writes_1h = writes if self._cache == "1h" else 0
+        premium = writes_1h + (writes - writes_1h) * 0.25
+        input_tokens, output_tokens, cached_tokens = tokens
+        # Bedrock returns a bare Claude name, omitting the region and provider
+        # prefixes that determine the price of the requested model.
+        price_model = (
+            model.name if self.name == "AWS/Bedrock" else serving_model(completion)
+        )
+        return get_token_cost(
+            self.name,
+            price_model,
+            (input_tokens + premium, output_tokens, cached_tokens),
+        )
 
     def token_count(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        kwargs = self._token_count_args(turns, tools=tools, data_model=data_model)
+        kwargs = self._token_count_args(
+            turns, model=model, tools=tools, data_model=data_model
+        )
         res = self._client.messages.count_tokens(**kwargs)
         return res.input_tokens
 
@@ -778,10 +823,13 @@ class AnthropicProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        kwargs = self._token_count_args(turns, tools=tools, data_model=data_model)
+        kwargs = self._token_count_args(
+            turns, model=model, tools=tools, data_model=data_model
+        )
         res = await self._async_client.messages.count_tokens(**kwargs)
         return res.input_tokens
 
@@ -789,6 +837,7 @@ class AnthropicProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> dict[str, Any]:
@@ -797,6 +846,7 @@ class AnthropicProvider(
             turns=turns,
             tools=tools,
             data_model=data_model,
+            model=model,
         )
 
         args_to_keep = [
@@ -941,8 +991,8 @@ class AnthropicProvider(
             # https://docs.claude.com/en/docs/build-with-claude/prompt-caching#how-automatic-prefix-checking-works
             is_last_turn = i == len(turns) - 1
             if self._cache_control() and is_last_turn and len(content) > 0:
-                # Note: ThinkingBlockParam (i.e., type: "thinking") doesn't support cache_control
-                if content[-1].get("type") != "thinking":
+                # Thinking blocks (redacted or not) don't support cache_control
+                if content[-1].get("type") not in ("thinking", "redacted_thinking"):
                     content[-1]["cache_control"] = self._cache_control()  # type: ignore
 
             role: Literal["user", "assistant"] = (
@@ -953,11 +1003,14 @@ class AnthropicProvider(
 
     @staticmethod
     def _as_replayable_content(content: Content) -> Content:
-        # The API rejects unsigned thinking blocks, so replay them as text
-        if isinstance(content, ContentThinking) and not (content.extra or {}).get(
-            "signature"
-        ):
-            return ContentText(text=str(content))
+        if isinstance(content, ContentThinking):
+            extra = content.extra or {}
+            # Unsigned, but the API requires redacted thinking back unchanged
+            if "redacted_data" in extra:
+                return content
+            # The API rejects unsigned thinking blocks, so replay them as text
+            if not extra.get("signature"):
+                return ContentText(text=str(content))
         return content
 
     @staticmethod
@@ -1050,6 +1103,8 @@ class AnthropicProvider(
             return res
         elif isinstance(content, ContentThinking):
             extra = content.extra or {}
+            if "redacted_data" in extra:
+                return {"type": "redacted_thinking", "data": extra["redacted_data"]}
             return {
                 "type": "thinking",
                 "thinking": content.thinking,
@@ -1140,7 +1195,12 @@ class AnthropicProvider(
             c.type == "tool_use" and c.name == "_structured_tool_call"
             for c in completion.content
         )
-        uses_new_output_format = has_data_model and not uses_old_tool_approach
+        # Text sent alongside a tool call is a preamble ("Let me check..."),
+        # not the structured data, which arrives after the tool loop.
+        has_tool_call = any(c.type == "tool_use" for c in completion.content)
+        uses_new_output_format = (
+            has_data_model and not uses_old_tool_approach and not has_tool_call
+        )
 
         for content in completion.content:
             if content.type == "text":
@@ -1177,6 +1237,11 @@ class AnthropicProvider(
                         extra={"signature": content.signature},
                     )
                 )
+            elif content.type == "redacted_thinking":
+                # https://platform.claude.com/docs/en/build-with-claude/thinking#redacted-thinking-blocks
+                contents.append(
+                    ContentThinking(thinking="", extra={"redacted_data": content.data})
+                )
             elif content.type == "server_tool_use":
                 request = anthropic_server_tool_request(content)
                 if request is None:
@@ -1203,6 +1268,9 @@ class AnthropicProvider(
         self,
         conversations: list[list[Turn]],
         data_model: Optional[type[BaseModel]] = None,
+        tools: Optional[dict[str, Tool | ToolBuiltIn]] = None,
+        *,
+        model: Model,
     ):
         from anthropic import NotGiven
 
@@ -1213,21 +1281,22 @@ class AnthropicProvider(
             kwargs = self._chat_perform_args(
                 stream=False,
                 turns=turns,
-                tools={},
+                tools=tools or {},
                 data_model=data_model,
+                model=model,
             )
 
             params: "MessageCreateParamsNonStreaming" = {
                 "messages": kwargs.get("messages", {}),
-                "model": self.model,
-                "max_tokens": kwargs.get("max_tokens", 4096),
+                "model": model.name,
+                "max_tokens": kwargs.get("max_tokens", self._max_tokens),
             }
 
-            tools = kwargs.get("tools")
+            tool_params = kwargs.get("tools")
             tool_choice = kwargs.get("tool_choice")
             output_config = kwargs.get("output_config")
-            if tools and not isinstance(tools, NotGiven):
-                params["tools"] = tools
+            if tool_params and not isinstance(tool_params, NotGiven):
+                params["tools"] = tool_params
             if tool_choice and not isinstance(tool_choice, NotGiven):
                 params["tool_choice"] = tool_choice
             if output_config and not isinstance(output_config, NotGiven):
@@ -1348,7 +1417,7 @@ def anthropic_meta(obj: "AnthropicFileMetadata") -> FileMetadata:
 def ChatBedrockAnthropic(
     *,
     model: Optional[str] = None,
-    max_tokens: int = 4096,
+    max_tokens: int = 32000,
     reasoning: Optional["int | ReasoningEffort | ThinkingConfigEnabledParam"] = None,
     cache: Literal["5m", "none"] = "5m",
     structured_output_mode: StructuredOutputMode = "auto",
@@ -1529,13 +1598,12 @@ def ChatBedrockAnthropic(
     """
 
     if model is None:
-        model = log_model_default("us.anthropic.claude-sonnet-5")
+        model = log_model_default("us.anthropic.claude-sonnet-5-5")
 
     kwargs_chat = reasoning_kwargs(reasoning)
 
     return Chat(
         provider=AnthropicBedrockProvider(
-            model=model,
             max_tokens=max_tokens,
             cache=cache,
             structured_output_mode=structured_output_mode,
@@ -1547,6 +1615,7 @@ def ChatBedrockAnthropic(
             base_url=base_url,
             kwargs=kwargs,
         ),
+        model=Model(name=model),
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
@@ -1573,13 +1642,12 @@ class AnthropicBedrockProvider(AnthropicProvider):
     def __init__(
         self,
         *,
-        model: str,
         aws_secret_key: str | None,
         aws_access_key: str | None,
         aws_region: str | None,
         aws_profile: str | None,
         aws_session_token: str | None,
-        max_tokens: int = 4096,
+        max_tokens: int = 32000,
         cache: Literal["5m", "none"] = "5m",
         structured_output_mode: StructuredOutputMode = "auto",
         base_url: str | None,
@@ -1588,7 +1656,6 @@ class AnthropicBedrockProvider(AnthropicProvider):
     ):
         super().__init__(
             name=name,
-            model=model,
             max_tokens=max_tokens,
             cache=cache,
             structured_output_mode=structured_output_mode,
@@ -1614,6 +1681,8 @@ class AnthropicBedrockProvider(AnthropicProvider):
 
         self._client = AnthropicBedrock(**kwargs_full)  # type: ignore
         self._async_client = AsyncAnthropicBedrock(**kwargs_full)  # type: ignore
+        # Replaces the plain Anthropic client's base_url set by super().__init__().
+        self._base_url = str(self._client.base_url)
 
     def _chat_perform_args(
         self,
@@ -1622,9 +1691,13 @@ class AnthropicBedrockProvider(AnthropicProvider):
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
+        *,
+        model: Model,
     ) -> "SubmitInputArgs":
         return bedrock_anthropic_version(
-            super()._chat_perform_args(stream, turns, tools, data_model, kwargs)
+            super()._chat_perform_args(
+                stream, turns, tools, data_model, kwargs, model=model
+            )
         )
 
     def list_models(self):
@@ -1645,6 +1718,8 @@ class AnthropicBedrockProvider(AnthropicProvider):
                 "input": pricing.get("input"),
                 "output": pricing.get("output"),
                 "cached_input": pricing.get("cached_input"),
+                # Bedrock's foundation-model listing doesn't report a context length.
+                "max_context_length": None,
             }
             res.append(info)
 
