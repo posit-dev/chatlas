@@ -19,7 +19,7 @@ from botocore.exceptions import (
     UnauthorizedSSOTokenError,
 )
 from chatlas import ChatBedrock
-from chatlas._content import ContentThinking
+from chatlas._content import ContentJson, ContentThinking
 from chatlas._model import Model
 from chatlas._provider_bedrock_converse import (
     BedrockConverseProvider,
@@ -31,6 +31,7 @@ from chatlas._provider_bedrock_converse import (
 )
 from chatlas._tokens import get_token_cost
 from chatlas._turn import UserTurn
+from pydantic import BaseModel
 
 from .conftest import (
     assert_data_extraction,
@@ -1577,7 +1578,7 @@ class TestStructuredOutputAndCaching:
         tool_config = args.get("toolConfig")
         assert tool_config is not None
         tool_choice = tool_config.get("toolChoice")
-        assert tool_choice == {"tool": {"name": "_structured_tool_call"}}
+        assert tool_choice == {"tool": {"name": "structured_tool_call__"}}
 
     def test_data_model_tool_response_becomes_json_content(self):
         from chatlas._content import ContentJson
@@ -1592,7 +1593,7 @@ class TestStructuredOutputAndCaching:
                             {
                                 "toolUse": {
                                     "toolUseId": "structured-1",
-                                    "name": "_structured_tool_call",
+                                    "name": "structured_tool_call__",
                                     "input": {"data": {"name": "Alice", "age": 30}},
                                 }
                             }
@@ -1612,6 +1613,50 @@ class TestStructuredOutputAndCaching:
         assert len(contents) == 1
         assert contents[0].value == {"name": "Alice", "age": 30}
 
+    def test_data_model_tool_survives_nova_stripping_leading_underscores(self):
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        provider = self.provider()
+        args = provider._chat_perform_args(
+            stream=False,
+            turns=[UserTurn("John is 15 years old.")],
+            tools={},
+            data_model=Person,
+            model=Model(name="us.amazon.nova-lite-v1:0"),
+        )
+        tool_config = args.get("toolConfig")
+        assert tool_config is not None
+        sent_name = cast(dict, tool_config.get("toolChoice"))["tool"]["name"]
+
+        response = cast(
+            "ConverseResponseTypeDef",
+            {
+                "output": {
+                    "message": {
+                        "role": "assistant",
+                        "content": [
+                            {
+                                "toolUse": {
+                                    "toolUseId": "structured-1",
+                                    "name": sent_name.lstrip("_"),
+                                    "input": {"data": {"name": "John", "age": 15}},
+                                }
+                            }
+                        ],
+                    }
+                },
+                "stopReason": "tool_use",
+                "usage": {"inputTokens": 1, "outputTokens": 1, "totalTokens": 2},
+            },
+        )
+
+        turn = provider.value_turn(response, has_data_model=True)
+        assert [c.value for c in turn.contents if isinstance(c, ContentJson)] == [
+            {"name": "John", "age": 15}
+        ]
+
     def test_malformed_structured_tool_input_raises_value_error(self):
         response = cast(
             "ConverseResponseTypeDef",
@@ -1623,7 +1668,7 @@ class TestStructuredOutputAndCaching:
                             {
                                 "toolUse": {
                                     "toolUseId": "structured-1",
-                                    "name": "_structured_tool_call",
+                                    "name": "structured_tool_call__",
                                     "input": [],
                                 }
                             }
@@ -1649,7 +1694,7 @@ class TestStructuredOutputAndCaching:
                             {
                                 "toolUse": {
                                     "toolUseId": "structured-1",
-                                    "name": "_structured_tool_call",
+                                    "name": "structured_tool_call__",
                                     "input": {},
                                 }
                             }

@@ -609,12 +609,14 @@ class AnthropicProvider(
         return self.create_data_model_tool(data_model)
 
     @staticmethod
-    def create_data_model_tool(data_model: type[BaseModel]) -> Tool:
+    def create_data_model_tool(
+        data_model: type[BaseModel], name: str = "_structured_tool_call"
+    ) -> Tool:
         def _structured_tool_call(**kwargs: Any):
             """Extract structured data"""
             pass
 
-        data_model_tool = Tool.from_func(_structured_tool_call)
+        data_model_tool = Tool.from_func(_structured_tool_call, name=name)
 
         data_model_schema = basemodel_to_param_schema(data_model)
 

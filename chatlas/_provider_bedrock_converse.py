@@ -99,6 +99,9 @@ if TYPE_CHECKING:
         ToolTypeDef,
     )
 
+# Amazon Nova v1 models strip leading underscores from tool names.
+STRUCTURED_TOOL_NAME = "structured_tool_call__"
+
 
 def decode_eventstream(chunks: Iterator[bytes]) -> Iterator[dict]:
     """
@@ -811,7 +814,9 @@ class BedrockConverseProvider(
     ) -> Tool:
         # The Converse API has no native structured output support, so
         # `data_model` is always implemented via a private tool call.
-        return AnthropicProvider.create_data_model_tool(data_model)
+        return AnthropicProvider.create_data_model_tool(
+            data_model, name=STRUCTURED_TOOL_NAME
+        )
 
     def translate_model_params(self, params: StandardModelParams) -> ConverseSubmitArgs:
         inference_config: InferenceConfigurationTypeDef = {}
@@ -985,7 +990,7 @@ class BedrockConverseProvider(
                 if (
                     has_data_model
                     and tool_use
-                    and tool_use["name"] == "_structured_tool_call"
+                    and tool_use["name"] == STRUCTURED_TOOL_NAME
                 ):
                     tool_input = tool_use["input"]
                     if not isinstance(tool_input, dict):
