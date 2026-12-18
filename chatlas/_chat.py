@@ -2546,6 +2546,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         back automatically. So compact with
         `chat.set_turns(compact(chat.get_turns()))` rather than passing
         `turns` to `.set_turns()`, which would duplicate the pending turn.
+        When the pending turn holds tool results, keep the assistant turn that
+        requested them, or the provider will reject the request.
 
         Parameters
         ----------
