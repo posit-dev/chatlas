@@ -218,6 +218,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         self._tools: dict[str, Tool | ToolBuiltIn] = {}
         self._on_tool_request_callbacks = CallbackManager()
         self._on_tool_result_callbacks = CallbackManager()
+        self._on_request_start_callbacks = CallbackManager()
+        self._on_request_end_callbacks = CallbackManager()
         self._current_display: Optional[MarkdownDisplay] = None
         self.set_echo_options()
         self._mcp_manager = MCPSessionManager()
@@ -2530,6 +2532,73 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         """
         return self._on_tool_result_callbacks.add(callback)
 
+    def on_request_start(
+        self, callback: Callable[[list[Turn]], None | Awaitable[None]]
+    ):
+        """
+        Register a callback for a model request start event.
+
+        A model request start event occurs before each request to the model
+        within the tool-calling loop -- once per request, whether or not any
+        tools end up being called. This is useful for inspecting the
+        outgoing conversation, or for rewriting it (e.g. via `.set_turns()`)
+        to compact the history as the context window fills up.
+
+        `turns` is the complete outgoing request: the current chat history
+        plus the pending turn about to be sent (ending in the user's turn on
+        the first request of a `.chat()`/`.chat_async()` call, or in the
+        synthesized tool-result turn on a later request in the same call).
+        To compact the conversation, call `.set_turns()` with the trimmed
+        *history* (e.g. `chat.set_turns(compact(chat.get_turns()))`) rather
+        than passing `turns` straight back in, since `.set_turns()` doesn't
+        expect the pending turn to already be included.
+
+        Parameters
+        ----------
+        callback
+            A function to be called when a model request start event
+            occurs. This function must have a single argument, which will
+            be the list of turns about to be sent. The return value is
+            ignored, but may be a coroutine when used with `.chat_async()`
+            or `.stream_async()`.
+
+        Returns
+        -------
+        A callable that can be used to remove the callback later.
+        """
+        return self._on_request_start_callbacks.add(callback)
+
+    def on_request_end(
+        self,
+        callback: Callable[[AssistantTurn[CompletionT]], None | Awaitable[None]],
+    ):
+        """
+        Register a callback for a model request end event.
+
+        A model request end event occurs after each request to the model
+        within the tool-calling loop, before any tool calls in the response
+        are invoked. This is useful for tracking latency or cost per
+        request, or for observing tool requests before they run.
+
+        If the request is cancelled, `turn` is a partial assistant turn
+        (i.e., `turn.is_partial` is `True`) with no token counts or cost. If
+        the request errors, this callback does not fire.
+
+        Parameters
+        ----------
+        callback
+            A function to be called when a model request end event occurs.
+            This function must have a single argument, which will be the
+            assistant turn just returned by the model. The return value is
+            ignored, but may be a coroutine when used with `.chat_async()`
+            or `.stream_async()`.
+
+        Returns
+        -------
+        A callable that can be used to remove the callback later.
+        """
+        return self._on_request_end_callbacks.add(callback)
+
     @property
     def current_display(self) -> Optional[MarkdownDisplay]:
         """
@@ -2893,6 +2962,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             user_turn_result: UserTurn | None = user_turn
             while user_turn_result is not None:
                 agent_otel.note_request()
+                self._on_request_start_callbacks.invoke(
+                    [*self._turns, user_turn_result]
+                )
                 turn_generator = self._submit_turns(
                     user_turn_result,
                     echo=echo,
@@ -2907,6 +2979,14 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 try:
                     for chunk in turn_generator:
                         yield chunk
+                except GeneratorExit:
+                    # Close first so the partial turn is stored before the
+                    # end hook reads it.
+                    turn_generator.close()
+                    turn = self.get_last_turn(role="assistant")
+                    if turn is not None:
+                        self._on_request_end_callbacks.invoke(turn)
+                    raise
                 finally:
                     # Close deterministically so an abandoned stream unwinds
                     # the chat span (recording it as interrupted) before the
@@ -2916,6 +2996,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 turn = self.get_last_turn(role="assistant")
                 assert turn is not None
                 agent_otel.note_turn(turn)
+                self._on_request_end_callbacks.invoke(turn)
                 user_turn_result = None
 
                 if controller.cancelled:
@@ -2994,6 +3075,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             user_turn_result: UserTurn | None = user_turn
             while user_turn_result is not None:
                 agent_otel.note_request()
+                await self._on_request_start_callbacks.invoke_async(
+                    [*self._turns, user_turn_result]
+                )
                 turn_generator = self._submit_turns_async(
                     user_turn_result,
                     echo=echo,
@@ -3008,12 +3092,22 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 try:
                     async for chunk in turn_generator:
                         yield chunk
+                except GeneratorExit:
+                    # Not `CancelledError`: task cancellation can land before
+                    # this request has stored a turn, so `get_last_turn()`
+                    # would return a stale one.
+                    await turn_generator.aclose()
+                    turn = self.get_last_turn(role="assistant")
+                    if turn is not None:
+                        await self._on_request_end_callbacks.invoke_async(turn)
+                    raise
                 finally:
                     await turn_generator.aclose()
 
                 turn = self.get_last_turn(role="assistant")
                 assert turn is not None
                 agent_otel.note_turn(turn)
+                await self._on_request_end_callbacks.invoke_async(turn)
                 user_turn_result = None
 
                 if controller.cancelled:

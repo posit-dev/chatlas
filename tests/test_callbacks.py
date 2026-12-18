@@ -1,5 +1,6 @@
 import time
 
+import pytest
 from chatlas._callbacks import CallbackManager
 
 
@@ -70,3 +71,41 @@ def test_add_callback_removal():
     rm_cb1()  # should not raise an error
     # Callback list hasn't changed
     assert callbacks.get_callbacks() == cb_list
+
+
+def test_invoke_rejects_callback_returning_an_awaitable(recwarn):
+    callbacks = CallbackManager()
+
+    async def do_work():
+        pass
+
+    # Not `async def` itself, so `is_async_callable()` doesn't catch it, but
+    # there's no event loop here to run the coroutine it returns.
+    callbacks.add(lambda: do_work())  # noqa: PLW0108
+
+    with pytest.raises(RuntimeError, match="Can't use async callbacks"):
+        callbacks.invoke()
+
+    # The rejected coroutine is closed rather than left dangling, so this
+    # doesn't also raise an unrelated "coroutine was never awaited" warning.
+    assert len(recwarn) == 0
+
+
+@pytest.mark.asyncio
+async def test_invoke_async_awaits_coroutine_returned_by_sync_callback():
+    callbacks = CallbackManager()
+    ran = False
+
+    async def do_work():
+        nonlocal ran
+        ran = True
+
+    # A plain (non-`async def`) callback that returns a coroutine -- e.g. a
+    # lambda wrapping an async call -- isn't itself detected as async, but
+    # its returned coroutine should still be awaited rather than silently
+    # dropped.
+    callbacks.add(lambda: do_work())  # noqa: PLW0108
+
+    await callbacks.invoke_async()
+
+    assert ran is True

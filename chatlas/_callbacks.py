@@ -1,3 +1,4 @@
+import inspect
 from collections import OrderedDict
 from typing import Any, Callable
 
@@ -30,7 +31,23 @@ class CallbackManager:
                     "Can't use async callbacks with `.chat()`/`.stream()`."
                     "Async callbacks can only be used with `.chat_async()`/`.stream_async()`."
                 )
-            callback(*args, **kwargs)
+            result = callback(*args, **kwargs)
+            # Catch a callback that isn't itself `async def` (so the check
+            # above didn't catch it), but that returns an awaitable anyway
+            # (e.g. a lambda wrapping an async call) -- there's no event
+            # loop here to await it on, so it would otherwise be silently
+            # dropped.
+            if inspect.isawaitable(result):
+                # Close it before raising rather than leaving it dangling,
+                # which would otherwise surface as an unrelated "coroutine
+                # was never awaited" warning alongside this error.
+                close = getattr(result, "close", None)
+                if callable(close):
+                    close()
+                raise RuntimeError(
+                    "Can't use async callbacks with `.chat()`/`.stream()`."
+                    "Async callbacks can only be used with `.chat_async()`/`.stream_async()`."
+                )
 
     async def invoke_async(self, *args: Any, **kwargs: Any) -> None:
         if not self._callbacks:
@@ -39,10 +56,13 @@ class CallbackManager:
         # Invoke in reverse insertion order
         for callback_id in reversed(list(self._callbacks.keys())):
             callback = self._callbacks[callback_id]
-            if is_async_callable(callback):
-                await callback(*args, **kwargs)
-            else:
-                callback(*args, **kwargs)
+            result = callback(*args, **kwargs)
+            # `is_async_callable()` only recognizes `async def` callables.
+            # A plain callable that itself returns an awaitable (e.g. a
+            # lambda wrapping an async call) wouldn't be detected there, so
+            # await any awaitable result rather than silently dropping it.
+            if inspect.isawaitable(result):
+                await result
 
     def count(self) -> int:
         return len(self._callbacks)
