@@ -251,7 +251,11 @@ def list_models_posit(
 
     res: list[ModelInfo] = []
     for m in data.get("chat", []):
-        info: ModelInfo = {"id": m["id"], "name": m.get("display_name", m["id"])}
+        info: ModelInfo = {
+            "id": m["id"],
+            "name": m.get("display_name", m["id"]),
+            "max_context_length": m.get("max_context_length"),
+        }
         res.append(info)
 
     return res

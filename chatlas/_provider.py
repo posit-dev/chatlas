@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import warnings
 from abc import ABC, abstractmethod
 from datetime import date
@@ -70,6 +71,9 @@ class ModelInfo(TypedDict):
 
     size: NotRequired[int]
     "The size of the model in bytes"
+
+    max_context_length: NotRequired[int | None]
+    "The maximum context length (in tokens) the provider reports for this model"
 
     provider: NotRequired[str]
     "The provider of the model"
@@ -626,6 +630,38 @@ def no_file_management(cls: ProviderClassT) -> ProviderClassT:
         if name.startswith("file_"):
             setattr(cls, name, member)
     return cls
+
+
+def match_model_id(model: str, ids: Sequence[str]) -> int | None:
+    """
+    Find the index in `ids` that best identifies `model`, or `None`.
+
+    An exact match on `model` always wins. Otherwise: Ollama drops a model's
+    default `:latest` tag when listing it; Google (and OpenRouter) list a
+    model under a `<namespace>/<model>` resource name while callers pass the
+    bare model; and Anthropic lists older models only as dated snapshots
+    (e.g. `claude-sonnet-4-5` matching `claude-sonnet-4-5-20250929`, or the
+    most recent snapshot if there are several). A match against more than one
+    id is ambiguous, so it's treated as no match at all.
+    """
+    if model in ids:
+        return ids.index(model)
+
+    stripped = model.removesuffix(":latest")
+    if stripped != model and stripped in ids:
+        return ids.index(stripped)
+
+    prefixed = [i for i, id_ in enumerate(ids) if id_.endswith(f"/{stripped}")]
+    if len(prefixed) == 1:
+        return prefixed[0]
+
+    snapshot_re = re.compile(rf"^{re.escape(stripped)}-(\d{{8}})$")
+    snapshots = [
+        (m.group(1), i) for i, id_ in enumerate(ids) if (m := snapshot_re.match(id_))
+    ]
+    if not snapshots:
+        return None
+    return max(snapshots)[1]
 
 
 def warn_provider_model_deprecated() -> None:

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import urllib.request
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional
 from urllib.parse import urlparse
 
 import orjson
@@ -108,7 +108,7 @@ def ChatOllama(
             raise RuntimeError("Can't find locally running ollama.")
         raise RuntimeError(f"Can't connect to ollama at {base_url}.")
 
-    model_ids = [m["id"] for m in ollama_model_info(base_url)]
+    model_ids = ollama_model_ids(base_url)
 
     if model is None:
         # Allowed so that `ChatOllama().list_models()` works; chatting requires a model.
@@ -171,33 +171,90 @@ class OllamaProvider(OpenAICompletionsProvider):
         model: Model,
     ) -> "SubmitInputArgs":
         if not model.name:
-            model_ids = ", ".join(
-                m["id"] for m in ollama_model_info(self._discovery_base_url)
-            )
+            model_ids = ", ".join(ollama_model_ids(self._discovery_base_url))
             raise ValueError(f"Must specify model. Available models: {model_ids}")
         return super()._chat_perform_args(
             stream, turns, tools, data_model, kwargs, model=model
         )
 
 
-def ollama_model_info(base_url: str) -> list[ModelInfo]:
+def ollama_tags(base_url: str) -> list[dict[str, Any]]:
+    """The `/api/tags` listing, with each model's `:latest` tag dropped."""
     response = urllib.request.urlopen(url=f"{base_url}/api/tags")
     data = orjson.loads(response.read())
-    models = data.get("models", [])
-    if not models:
-        return []
-
-    res: list[ModelInfo] = []
-    for model in models:
-        # TODO: add capabilities
-        info: ModelInfo = {
+    return [
+        {
             "id": re.sub(":latest$", "", model["name"]),
             "created_at": model["modified_at"],
             "size": model["size"],
         }
+        for model in data.get("models", [])
+    ]
+
+
+def ollama_model_ids(base_url: str) -> list[str]:
+    """The installed model ids, for constructor/chat-time validation.
+
+    Only hits `/api/tags`, unlike `ollama_model_info()`, so validating a
+    model name doesn't also fetch every installed model's `/api/show`
+    details.
+    """
+    return [m["id"] for m in ollama_tags(base_url)]
+
+
+def ollama_model_info(base_url: str) -> list[ModelInfo]:
+    res: list[ModelInfo] = []
+    for tag in ollama_tags(base_url):
+        # TODO: add capabilities
+        info: ModelInfo = {
+            "id": tag["id"],
+            "created_at": tag["created_at"],
+            "size": tag["size"],
+            "max_context_length": ollama_max_context_length(base_url, tag["id"]),
+        }
         res.append(info)
 
     return res
+
+
+# Very unlikely to change during a session, and `/api/show` is a per-model
+# request, so a model listing with many models doesn't refetch each one.
+ollama_model_details_cache: dict[tuple[str, str], Any] = {}
+
+
+def ollama_model_details(base_url: str, model: str) -> Any:
+    """Raw `/api/show` response for `model`.
+
+    See https://github.com/ollama/ollama/blob/main/docs/api.md#show-model-information
+    """
+    key = (base_url, model)
+    if key in ollama_model_details_cache:
+        return ollama_model_details_cache[key]
+
+    req = urllib.request.Request(
+        url=f"{base_url}/api/show",
+        data=orjson.dumps({"model": model, "verbose": False}),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    response = urllib.request.urlopen(req)
+    details = orjson.loads(response.read())
+
+    ollama_model_details_cache[key] = details
+    return details
+
+
+def ollama_max_context_length(base_url: str, model: str) -> int | None:
+    try:
+        details = ollama_model_details(base_url, model)
+    except Exception:
+        return None
+
+    info = details.get("model_info", {})
+    arch = info.get("general.architecture")
+    if arch is None:
+        return None
+    return info.get(f"{arch}.context_length")
 
 
 def has_ollama(base_url):

@@ -779,6 +779,7 @@ class TestProviderCapabilities:
                 "input": None,
                 "output": None,
                 "cached_input": None,
+                "max_context_length": None,
             }
         ]
 
