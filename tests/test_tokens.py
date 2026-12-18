@@ -1,4 +1,5 @@
-from typing import Optional
+from types import SimpleNamespace
+from typing import Any, Optional, cast
 
 import pytest
 from chatlas import AssistantTurn, ChatAnthropic, ChatGoogle, ChatOpenAI, UserTurn
@@ -12,6 +13,7 @@ from chatlas._tokens import (
     tokens_log,
     tokens_reset,
 )
+from chatlas._turn import StructuredOutputError
 from chatlas.types import ContentToolRequest, ContentToolResult
 from pydantic import BaseModel
 
@@ -368,3 +370,60 @@ def test_provider_value_cost():
         completion=None, tokens=tokens, model=Model(name="unknown-model")
     )
     assert cost_unknown is None
+
+
+class Name(BaseModel):
+    name: str
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("is_async", [False, True])
+async def test_unusable_structured_response_still_logs_tokens(
+    stream: bool, is_async: bool
+):
+    tokens_reset()
+    chat = ChatOpenAI(api_key="fake_key", model="gpt-4.1")
+    completion = SimpleNamespace(
+        usage=SimpleNamespace(
+            input_tokens=10,
+            output_tokens=5,
+            input_tokens_details=SimpleNamespace(cached_tokens=0),
+        ),
+        service_tier=None,
+    )
+
+    def perform(*args, **kwargs):
+        return iter([completion]) if stream else completion
+
+    async def perform_async(*args, **kwargs):
+        if not stream:
+            return completion
+
+        async def chunks():
+            yield completion
+
+        return chunks()
+
+    def unusable(*args, **kwargs):
+        raise StructuredOutputError("truncated")
+
+    provider = cast(Any, chat.provider)
+    provider.chat_perform = perform
+    provider.chat_perform_async = perform_async
+    provider.stream_content = lambda *args, **kwargs: []
+    provider.stream_merge_chunks = lambda result, chunk: chunk
+    provider.stream_turn = unusable
+    provider.value_turn = unusable
+
+    with pytest.raises(StructuredOutputError):
+        if is_async:
+            await chat.chat_structured_async("hi", data_model=Name, stream=stream)
+        else:
+            chat.chat_structured("hi", data_model=Name, stream=stream)
+
+    usage = token_usage()
+    assert usage is not None
+    assert (usage[0]["input"], usage[0]["output"]) == (10, 5)
+    assert usage[0]["cost"] is not None
+    tokens_reset()
