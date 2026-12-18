@@ -242,6 +242,7 @@ class OpenRouterProvider(OpenAICompletionsProvider):
                 "input": openrouter_rate(pricing.get("prompt")),
                 "output": openrouter_rate(pricing.get("completion")),
                 "cached_input": openrouter_rate(pricing.get("input_cache_read")),
+                "max_context_length": getattr(m, "context_length", None),
             }
             if m.created is not None:
                 info["created_at"] = datetime.fromtimestamp(m.created).date()

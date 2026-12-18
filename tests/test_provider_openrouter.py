@@ -104,6 +104,7 @@ def test_openrouter_list_models():
     assert minimax["input"] == 0.3
     assert minimax["output"] == 1.2
     assert minimax["cached_input"] == 0.03
+    assert minimax["max_context_length"] == 204800
 
 
 def test_openrouter_list_models_preserves_owned_by_when_present():
@@ -214,7 +215,10 @@ def _completion_with_cost(cost: object) -> "ChatCompletion":
 
 def test_openrouter_cost_prefers_reported_value():
     provider = OpenRouterProvider(api_key="fake")
-    assert provider.value_cost(_completion_with_cost(0.00123456), model=MODEL) == 0.00123456
+    assert (
+        provider.value_cost(_completion_with_cost(0.00123456), model=MODEL)
+        == 0.00123456
+    )
 
 
 def test_openrouter_cost_zero_is_preserved():
