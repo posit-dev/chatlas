@@ -3473,8 +3473,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 turns=tuple(self.get_turns(include_system_prompt=True)),
             )
 
-            try:
-                with closing(run_tool(tool, request, otel.span, context)) as outputs:
+            # The handler sits inside the `with` so that it can't catch an error
+            # from closing the tool early: a generator that's being closed
+            # can't yield (an error result).
+            with closing(run_tool(tool, request, otel.span, context)) as outputs:
+                try:
                     for x in outputs:
                         if isinstance(x, ContentToolResult):
                             result = x
@@ -3486,9 +3489,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         self._on_tool_result_callbacks.invoke(result)
                         yield result
 
-            except Exception as e:
-                yield self._handle_tool_error_result(request, e, otel)
-                return
+                except Exception as e:
+                    yield self._handle_tool_error_result(request, e, otel)
+                    return
 
             otel.record_result(result)
 
@@ -3526,9 +3529,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 turns=tuple(self.get_turns(include_system_prompt=True)),
             )
 
-            try:
-                outputs = run_tool_async(tool, request, otel.span, context)
-                async with aclosing(outputs):
+            # See _invoke_tool() for why the handler sits inside the `async with`
+            outputs = run_tool_async(tool, request, otel.span, context)
+            async with aclosing(outputs):
+                try:
                     async for x in outputs:
                         if isinstance(x, ContentToolResult):
                             result = x
@@ -3539,9 +3543,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         await self._on_tool_result_callbacks.invoke_async(result)
                         yield result
 
-            except Exception as e:
-                yield self._handle_tool_error_result(request, e, otel)
-                return
+                except Exception as e:
+                    yield self._handle_tool_error_result(request, e, otel)
+                    return
 
             otel.record_result(result)
 

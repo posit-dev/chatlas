@@ -338,6 +338,62 @@ async def test_async_generator_tool_cleanup_sees_context_when_abandoned_early():
     assert cleanup_seen["request_id"] == request.id
 
 
+def test_generator_tool_cleanup_error_propagates_when_abandoned_early():
+    chat = ChatOpenAI()
+
+    def gen_tool():
+        try:
+            yield "a"
+            yield "b"
+        finally:
+            raise ValueError("cleanup failed")
+
+    chat.register_tool(gen_tool)
+
+    gen = chat._invoke_tool(make_request("gen_tool", chat))
+    next(gen)
+    with pytest.raises(ValueError, match="cleanup failed"):
+        gen.close()
+
+
+@pytest.mark.asyncio
+async def test_async_generator_tool_cleanup_error_propagates_when_abandoned_early():
+    chat = ChatOpenAI()
+
+    async def gen_tool():
+        try:
+            yield "a"
+            yield "b"
+        finally:
+            raise ValueError("cleanup failed")
+
+    chat.register_tool(gen_tool)
+
+    gen = chat._invoke_tool_async(make_request("gen_tool", chat))
+    await gen.__anext__()
+    with pytest.raises(ValueError, match="cleanup failed"):
+        await gen.aclose()
+
+
+@pytest.mark.asyncio
+async def test_sync_generator_tool_cleanup_error_propagates_in_async_chat():
+    chat = ChatOpenAI()
+
+    def gen_tool():
+        try:
+            yield "a"
+            yield "b"
+        finally:
+            raise ValueError("cleanup failed")
+
+    chat.register_tool(gen_tool)
+
+    gen = chat._invoke_tool_async(make_request("gen_tool", chat))
+    await gen.__anext__()
+    with pytest.raises(ValueError, match="cleanup failed"):
+        await gen.aclose()
+
+
 @pytest.mark.asyncio
 async def test_parallel_tool_calls_each_see_their_own_context():
     chat = ChatOpenAI()
