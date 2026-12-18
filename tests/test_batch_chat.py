@@ -456,7 +456,12 @@ class Person(BaseModel):
 def test_structured_result_from_turn_passes_through_missing_turn():
     """A turn that's None (request failed, or never performed) stays None,
     matching how `batch_chat_structured()` already represents that case."""
-    assert structured_result_from_turn(None, Person, index=0) is None
+    assert structured_result_from_turn(None, Person) is None
+
+
+def test_structured_result_from_turn_passes_through_unusable_response():
+    error = StructuredOutputError("Response was truncated.")
+    assert structured_result_from_turn(error, Person) is error
 
 
 def test_structured_result_from_turn_extracts_valid_data():
@@ -465,37 +470,64 @@ def test_structured_result_from_turn_extracts_valid_data():
         finish_reason="success",
     )
 
-    result = structured_result_from_turn(turn, Person, index=0)
+    result = structured_result_from_turn(turn, Person)
 
     assert result == Person(name="Alex", age=42)
 
 
-def test_structured_result_from_turn_records_missing_json_as_none(recwarn):
+def test_structured_result_from_turn_returns_missing_json_error():
     """A response with no JSON content (e.g. a prose refusal) doesn't crash
-    the whole batch; it's recorded as None for that one prompt, with a
-    warning explaining why."""
+    the whole batch; the error is returned for that one prompt."""
     turn = AssistantTurn(
         [ContentText(text="I'm sorry, I can't do that.")],
         finish_reason="success",
     )
 
-    result = structured_result_from_turn(turn, Person, index=2)
+    result = structured_result_from_turn(turn, Person)
 
-    assert result is None
-    assert any("Data extraction failed" in str(w.message) for w in recwarn.list)
-    assert any("prompt 2" in str(w.message) for w in recwarn.list)
+    assert isinstance(result, ValueError)
+    assert "Data extraction failed" in str(result)
 
 
-def test_structured_result_from_turn_records_schema_mismatch_as_none(recwarn):
+def test_structured_result_from_turn_returns_schema_mismatch_error():
     turn = AssistantTurn(
         [ContentJson(value={"name": "Alex"})],  # missing required `age`
         finish_reason="success",
     )
 
-    result = structured_result_from_turn(turn, Person, index=0)
+    result = structured_result_from_turn(turn, Person)
 
-    assert result is None
-    assert len(recwarn.list) == 1
+    assert isinstance(result, ValueError)
+
+
+def test_batch_chat_structured_warns_once_for_unusable_responses(monkeypatch):
+    """Unusable responses come back as None, with one warning (as in ellmer)
+    naming each failed prompt. A failed request (None turn) isn't included."""
+    turns = [
+        StructuredOutputError("Response was truncated."),
+        AssistantTurn(
+            [ContentJson(value={"name": "Alex", "age": 42})],
+            finish_reason="success",
+        ),
+        None,
+        AssistantTurn([ContentText(text="I can't.")], finish_reason="success"),
+    ]
+    monkeypatch.setattr(BatchJob, "step_until_done", lambda self: True)
+    monkeypatch.setattr(BatchJob, "result_turns", lambda self: turns)
+
+    with tempfile.NamedTemporaryFile(suffix=".json") as temp_file:
+        chat = ChatOpenAIMockBatchSubmit()
+        with pytest.warns(UserWarning) as record:
+            res = batch_chat_structured(
+                chat, ["a", "b", "c", "d"], temp_file.name, Person
+            )
+
+    assert res == [None, Person(name="Alex", age=42), None, None]
+    assert len(record) == 1
+    msg = str(record[0].message)
+    assert "Failed to extract data from 2/4 prompts" in msg
+    assert "* 0: Response was truncated." in msg
+    assert "* 3: Data extraction failed" in msg
 
 
 def test_result_turns_recovers_from_a_bad_result():
@@ -516,10 +548,9 @@ def test_result_turns_recovers_from_a_bad_result():
 
         chat.provider.batch_result_turn = flaky_batch_result_turn
 
-        with pytest.warns(UserWarning, match="prompt 0: boom"):
-            turns = job.result_turns()
+        turns = job.result_turns()
 
-        assert turns[0] is None
+        assert isinstance(turns[0], StructuredOutputError)
         assert isinstance(turns[1], AssistantTurn)
 
 

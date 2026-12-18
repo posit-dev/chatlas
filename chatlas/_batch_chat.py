@@ -10,7 +10,6 @@ significant cost savings (up to 50% less than regular requests).
 from __future__ import annotations
 
 import copy
-import warnings
 from pathlib import Path
 from typing import TypeVar, Union
 
@@ -18,7 +17,7 @@ from pydantic import BaseModel
 
 from ._batch_job import BatchJob, ContentT
 from ._chat import Chat
-from ._turn import AssistantTurn
+from ._turn import AssistantTurn, StructuredOutputError, warn_extraction_failures
 
 ChatT = TypeVar("ChatT", bound=Chat)
 BaseModelT = TypeVar("BaseModelT", bound=BaseModel)
@@ -83,7 +82,7 @@ def batch_chat(
     chats = []
     assistant_turns = job.result_turns()
     for user, assistant in zip(job.user_turns, assistant_turns):
-        if assistant is not None:
+        if isinstance(assistant, AssistantTurn):
             new_chat = copy.deepcopy(chat)
             new_chat.add_turn(user)
             new_chat.add_turn(assistant)
@@ -182,28 +181,27 @@ def batch_chat_structured(
     if job.step_until_done() is None:
         return None
 
-    assistant_turns = job.result_turns()
-    return [
-        structured_result_from_turn(turn, data_model, index=i)
-        for i, turn in enumerate(assistant_turns)
+    results = [
+        structured_result_from_turn(turn, data_model) for turn in job.result_turns()
     ]
+    warn_extraction_failures(
+        {i: r for i, r in enumerate(results) if isinstance(r, Exception)},
+        len(results),
+    )
+    return [None if isinstance(r, Exception) else r for r in results]
 
 
 def structured_result_from_turn(
-    turn: AssistantTurn | None,
+    turn: AssistantTurn | StructuredOutputError | None,
     data_model: type[BaseModelT],
-    *,
-    index: int,
-) -> BaseModelT | None:
-    if turn is None:
-        return None
+) -> BaseModelT | ValueError | None:
+    if not isinstance(turn, AssistantTurn):
+        return turn
 
     try:
-        json = Chat._extract_turn_json(turn)
-        return data_model.model_validate(json)
+        return data_model.model_validate(Chat._extract_turn_json(turn))
     except ValueError as e:
-        warnings.warn(f"Failed to extract structured data for prompt {index}: {e}")
-        return None
+        return e
 
 
 def batch_chat_completed(

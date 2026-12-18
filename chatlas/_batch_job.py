@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-import warnings
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, Literal, Optional, TypeVar, Union
@@ -248,16 +247,20 @@ class BatchJob:
         self._save_state()
         return True
 
-    def result_turns(self) -> list[AssistantTurn | None]:
-        turns = []
-        for i, result in enumerate(self.results):
+    def result_turns(self) -> list[AssistantTurn | StructuredOutputError | None]:
+        """
+        One entry per prompt: the assistant turn, `None` if the request failed,
+        or the error if a structured response was unusable.
+        """
+        turns: list[AssistantTurn | StructuredOutputError | None] = []
+        for result in self.results:
             try:
                 turn = self.provider.batch_result_turn(
                     result, has_data_model=self.data_model is not None
                 )
             except StructuredOutputError as e:
-                warnings.warn(f"Failed to extract structured data for prompt {i}: {e}")
-                turn = None
+                turns.append(e)
+                continue
             if turn and turn.tokens is None and turn.completion:
                 turn.tokens = self.provider.value_tokens(turn.completion)
             turns.append(turn)

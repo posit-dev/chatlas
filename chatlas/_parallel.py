@@ -25,7 +25,7 @@ from ._chat import Chat
 from ._content import ContentToolRequest, ContentToolResult, ToolInfo
 from ._progress import ProgressTracker
 from ._stream_controller import StreamController
-from ._turn import StructuredOutputError, user_turn
+from ._turn import StructuredOutputError, user_turn, warn_extraction_failures
 
 if TYPE_CHECKING:
     from ._batch_job import ContentT
@@ -447,7 +447,17 @@ async def parallel_chat_structured(
         kwargs=kwargs,
     )
 
-    return [structured_chat_result(x, data_model) for x in chats]
+    results = [structured_chat_result(x, data_model) for x in chats]
+    warn_extraction_failures(
+        {
+            i: r
+            for i, (x, r) in enumerate(zip(chats, results))
+            if isinstance(r, StructuredOutputError)
+            or (isinstance(x, Chat) and isinstance(r, Exception))
+        },
+        len(results),
+    )
+    return results
 
 
 def structured_chat_result(

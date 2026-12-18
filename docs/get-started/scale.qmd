@@ -138,7 +138,7 @@ The `on_error` parameter controls what happens when a request fails:
 
 With `"return"` and `"continue"`, the returned list has one element per prompt: a successful result, an `Exception` (if the request failed), or `None` (if the request was never submitted).
 
-With `parallel_chat_structured()`, a response that can't be converted to the data model (for example, because it was truncated) is returned as an `Exception` in that prompt's slot, whatever `on_error` is set to.
+With `parallel_chat_structured()`, a response that can't be converted to the data model (for example, because it was truncated) is returned as an `Exception` in that prompt's slot, whatever `on_error` is set to, and a warning lists which prompts failed.
 
 ## Batch requests
 

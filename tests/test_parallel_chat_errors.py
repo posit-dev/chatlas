@@ -349,3 +349,39 @@ async def test_parallel_chat_structured_unrelated_json_decode_error_still_blocks
     assert isinstance(results[0], Exception)
     assert results[1] is None
     assert results[2] is None
+
+
+@pytest.mark.asyncio
+async def test_parallel_chat_structured_warns_once_for_unusable_responses(
+    monkeypatch,
+):
+    """As in ellmer, one warning names each prompt whose response was
+    unusable. A failed request isn't included."""
+    from chatlas._turn import StructuredOutputError
+
+    mismatched_turn = AssistantTurn(
+        [ContentJson(value={"name": "Alex"})],  # missing required `age`
+        finish_reason="success",
+    )
+    _patch_submit_turns_async(
+        monkeypatch,
+        [
+            StructuredOutputError("Response was truncated."),
+            _ok_turn(),
+            mismatched_turn,
+            RuntimeError("request failed"),
+        ],
+    )
+
+    chat = ChatOpenAI(api_key="fake-key")
+    with pytest.warns(UserWarning) as record:
+        await parallel_chat_structured(
+            chat, ["p1", "p2", "p3", "p4"], Person, max_active=1, on_error="continue"
+        )
+
+    assert len(record) == 1
+    msg = str(record[0].message)
+    assert "Failed to extract data from 2/4 prompts" in msg
+    assert "* 0: Response was truncated." in msg
+    assert "* 2: " in msg
+    assert "request failed" not in msg

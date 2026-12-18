@@ -489,6 +489,17 @@ def parse_structured_json(data: str | dict[str, Any]) -> ContentJson:
         ) from None
 
 
+def warn_extraction_failures(failures: dict[int, Exception], total: int) -> None:
+    if not failures:
+        return
+    details = "\n".join(f"* {i}: {e}" for i, e in failures.items())
+    warnings.warn(
+        f"Failed to extract data from {len(failures)}/{total} prompts:\n{details}",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def caller_stacklevel() -> int:
     """
     The `warnings.warn()` stacklevel of the nearest frame outside chatlas.
