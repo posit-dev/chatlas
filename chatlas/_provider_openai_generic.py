@@ -271,6 +271,7 @@ class OpenAIAbstractProvider(
         self,
         conversations: list[list[Turn]],
         data_model: Optional[type[BaseModel]] = None,
+        tools: Optional[dict[str, Tool | ToolBuiltIn]] = None,
         *,
         model: Model,
     ):
@@ -284,7 +285,7 @@ class OpenAIAbstractProvider(
                 kwargs = self._chat_perform_args(
                     stream=False,
                     turns=turns,
-                    tools={},
+                    tools=tools or {},
                     data_model=data_model,
                     model=model,
                 )

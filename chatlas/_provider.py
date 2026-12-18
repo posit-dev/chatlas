@@ -486,6 +486,7 @@ class Provider(
         self,
         conversations: list[list[Turn]],
         data_model: Optional[type[BaseModel]] = None,
+        tools: Optional[dict[str, Tool | ToolBuiltIn]] = None,
         *,
         model: Model,
     ) -> dict[str, Any]:
@@ -495,6 +496,10 @@ class Provider(
         Args:
             conversations: List of conversation histories (each is a list of Turns)
             data_model: Optional structured data model for responses
+            tools: Built-in (provider-executed) tools to include in each request.
+                Batches are a single round trip, so regular `Tool`s -- which
+                require running Python code and sending the result back --
+                aren't supported here; callers must filter those out first.
             model: The model to send the conversations to
 
         Returns:

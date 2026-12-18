@@ -428,6 +428,16 @@ def test_posit_anthropic_provider_uses_anthropic_flavor_base_url():
     )
 
 
+def test_posit_anthropic_provider_does_not_support_batch():
+    # Posit's Anthropic gateway proxy doesn't expose the batches endpoint,
+    # unlike the upstream Anthropic API this provider otherwise inherits from.
+    provider = PositAnthropicProvider(
+        base_url="https://gateway.posit.ai",
+        credentials=lambda: "test-token",
+    )
+    assert provider.has_batch_support() is False
+
+
 def test_posit_openai_provider_uses_openai_flavor_base_url():
     provider = PositOpenAIProvider(
         base_url="https://gateway.posit.ai",

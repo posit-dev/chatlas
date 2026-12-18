@@ -1043,7 +1043,13 @@ def test_google_batch_retrieve_handles_thought_signature_bytes():
         batch=polled,
         results=[],
         started_at=0,
-        hash={"provider": "x", "model": "x", "prompts": "x", "user_turns": "x"},
+        hash={
+            "provider": "x",
+            "model": "x",
+            "prompts": "x",
+            "user_turns": "x",
+            "tools": "x",
+        },
     ).model_dump_json()
 
     results = provider.batch_retrieve(polled)

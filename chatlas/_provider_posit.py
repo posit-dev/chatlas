@@ -313,6 +313,11 @@ class PositAnthropicProvider(AnthropicProvider):
         )
         self._base_url = flavor_base_url
 
+    def has_batch_support(self) -> bool:
+        # Posit's Anthropic gateway proxy doesn't expose the batches endpoint
+        # that the upstream Anthropic API has.
+        return False
+
     def set_model(self, value: str) -> "PositAnthropicProvider | PositOpenAIProvider":
         if value.startswith("claude"):
             return self
