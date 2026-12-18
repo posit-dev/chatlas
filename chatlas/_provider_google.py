@@ -312,6 +312,7 @@ class GoogleProvider(
                 "input": pricing.get("input"),
                 "output": pricing.get("output"),
                 "cached_input": pricing.get("cached_input"),
+                "max_context_length": m.input_token_limit,
             }
             res.append(info)
 

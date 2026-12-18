@@ -123,8 +123,7 @@ def test_chat_inputs_accept_file_metadata_directly():
 def test_files_accessor_type(monkeypatch):
     monkeypatch.setattr("chatlas._provider_ollama.has_ollama", lambda base_url: True)
     monkeypatch.setattr(
-        "chatlas._provider_ollama.ollama_model_info",
-        lambda base_url: [{"id": "llama3.1", "created_at": "x", "size": 1}],
+        "chatlas._provider_ollama.ollama_model_ids", lambda base_url: ["llama3.1"]
     )
     chat = ChatOllama(model="llama3.1")
     assert isinstance(chat.files, FileManager)
@@ -133,8 +132,7 @@ def test_files_accessor_type(monkeypatch):
 def test_unsupported_provider_raises(monkeypatch):
     monkeypatch.setattr("chatlas._provider_ollama.has_ollama", lambda base_url: True)
     monkeypatch.setattr(
-        "chatlas._provider_ollama.ollama_model_info",
-        lambda base_url: [{"id": "llama3.1", "created_at": "x", "size": 1}],
+        "chatlas._provider_ollama.ollama_model_ids", lambda base_url: ["llama3.1"]
     )
     chat = ChatOllama(model="llama3.1")
     with pytest.raises(NotImplementedError, match="file management"):

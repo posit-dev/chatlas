@@ -74,7 +74,6 @@ from .conftest import (
     assert_document_local,
     assert_images_inline,
     assert_images_remote,
-    assert_list_models,
     assert_pdf_local,
     assert_pdf_remote,
     assert_tool_web_fetch,
@@ -1298,7 +1297,11 @@ def test_anthropic_legacy_httpx_client_rejected():
 
 @pytest.mark.vcr
 def test_anthropic_list_models():
-    assert_list_models(chat_func)
+    models = chat_func().list_models()
+    assert models is not None
+    assert len(models) > 0
+    assert "id" in models[0]
+    assert all(isinstance(m.get("max_context_length"), int) for m in models)
 
 
 def test_anthropic_empty_assistant_turn_placeholder():

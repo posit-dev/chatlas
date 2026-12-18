@@ -470,7 +470,11 @@ def test_list_models_posit_parses_response(monkeypatch: pytest.MonkeyPatch):
         200,
         {
             "chat": [
-                {"id": "claude-sonnet-4-6", "display_name": "Claude Sonnet 4.6"},
+                {
+                    "id": "claude-sonnet-4-6",
+                    "display_name": "Claude Sonnet 4.6",
+                    "max_context_length": 200_000,
+                },
                 {"id": "qwen3-8b", "display_name": "Qwen3 8B"},
             ]
         },
@@ -488,8 +492,12 @@ def test_list_models_posit_parses_response(monkeypatch: pytest.MonkeyPatch):
     )
 
     assert models == [
-        {"id": "claude-sonnet-4-6", "name": "Claude Sonnet 4.6"},
-        {"id": "qwen3-8b", "name": "Qwen3 8B"},
+        {
+            "id": "claude-sonnet-4-6",
+            "name": "Claude Sonnet 4.6",
+            "max_context_length": 200_000,
+        },
+        {"id": "qwen3-8b", "name": "Qwen3 8B", "max_context_length": None},
     ]
     assert captured_headers["Authorization"] == "Bearer test-token"
 

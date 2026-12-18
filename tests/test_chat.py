@@ -6,6 +6,7 @@ import warnings
 import pytest
 from chatlas import (
     AssistantTurn,
+    Chat,
     ChatAnthropic,
     ChatOpenAI,
     ChatOpenAICompletions,
@@ -16,7 +17,8 @@ from chatlas import (
     UserTurn,
 )
 from chatlas._chat import ToolFailureWarning, finalize_assistant_turn
-from chatlas.types import ContentImageInline, ContentText
+from chatlas._provider import ModelInfo
+from chatlas.types import ContentImageInline, ContentText, Model
 from pydantic import BaseModel
 
 
@@ -581,6 +583,90 @@ def test_get_cost():
         match="We could not locate pricing information for model 'BADBAD' from provider 'OpenAI'. If you know the pricing for this model, specify it in `token_price`.",
     ):
         chat2.get_cost(include="all")
+
+
+class FakeProvider:
+    """A minimal stand-in that only implements what `Chat` needs for
+    `.get_max_context_length()`."""
+
+    def __init__(self, model: str, models: list[ModelInfo]):
+        self.model_name = model
+        self._models = models
+        self.list_models_calls = 0
+
+    def list_models(self) -> list[ModelInfo]:
+        self.list_models_calls += 1
+        return self._models
+
+
+def test_get_max_context_length():
+    provider = FakeProvider(
+        "claude-sonnet-4-5",
+        [
+            {"id": "claude-opus-4-1", "max_context_length": 200_000},
+            {"id": "claude-sonnet-4-5-20250929", "max_context_length": 1_000_000},
+        ],
+    )
+    chat = Chat(
+        provider=provider,  # type: ignore[arg-type]
+        model=Model(name=provider.model_name),
+    )
+
+    # Matches a dated snapshot, and only lists models once.
+    assert chat.get_max_context_length() == 1_000_000
+    assert chat.get_max_context_length() == 1_000_000
+    assert provider.list_models_calls == 1
+
+
+def test_get_max_context_length_matches_google_resource_prefix():
+    """Google lists a model as `models/<id>`, while `.model` holds the bare
+    id, as users pass it to the `Chat` constructor (#1089)."""
+    provider = FakeProvider(
+        "gemini-2.5-flash",
+        [{"id": "models/gemini-2.5-flash", "max_context_length": 1_048_576}],
+    )
+    chat = Chat(
+        provider=provider,  # type: ignore[arg-type]
+        model=Model(name=provider.model_name),
+    )
+
+    assert chat.get_max_context_length() == 1_048_576
+
+
+def test_get_max_context_length_unknown_model_returns_none():
+    provider = FakeProvider("not-a-real-model", [{"id": "claude-opus-4-1"}])
+    chat = Chat(
+        provider=provider,  # type: ignore[arg-type]
+        model=Model(name=provider.model_name),
+    )
+
+    assert chat.get_max_context_length() is None
+
+
+def test_get_max_context_length_model_missing_field_returns_none():
+    provider = FakeProvider("claude-opus-4-1", [{"id": "claude-opus-4-1"}])
+    chat = Chat(
+        provider=provider,  # type: ignore[arg-type]
+        model=Model(name=provider.model_name),
+    )
+
+    assert chat.get_max_context_length() is None
+
+
+def test_get_max_context_length_unsupported_provider_returns_none():
+    class NoListModelsProvider(FakeProvider):
+        def list_models(self) -> list[ModelInfo]:
+            raise NotImplementedError(".list_models() is not supported.")
+
+    provider = NoListModelsProvider("some-model", [])
+    chat = Chat(
+        provider=provider,  # type: ignore[arg-type]
+        model=Model(name=provider.model_name),
+    )
+
+    assert chat.get_max_context_length() is None
+    # A failed listing isn't cached, so a later call can retry it.
+    assert chat.get_max_context_length() is None
 
 
 # -----------------------------------------------------------------------------

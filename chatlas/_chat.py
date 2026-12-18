@@ -65,7 +65,13 @@ from ._logging import log_tool_error
 from ._mcp_manager import MCPSessionManager
 from ._model import Model, copy_model
 from ._otel import AgentOtel, ChatOtel, ToolOtel, activate_span
-from ._provider import ModelInfo, Provider, StandardModelParams, SubmitInputArgsT
+from ._provider import (
+    ModelInfo,
+    Provider,
+    StandardModelParams,
+    SubmitInputArgsT,
+    match_model_id,
+)
 from ._stream_controller import StreamController
 from ._tokens import tokens_log
 from ._tools import Tool, ToolBuiltIn, ToolRejectError
@@ -214,6 +220,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         self.set_echo_options()
         self._mcp_manager = MCPSessionManager()
 
+        # Populated on the first `.get_max_context_length()` call; `MISSING`
+        # means it hasn't been attempted yet. A listing that fails isn't
+        # cached, so a later call can retry it.
+        self._model_listing: list[ModelInfo] | MISSING_TYPE = MISSING
+
     def close(self) -> None:
         """
         Release resources held by this chat's provider (e.g., HTTP connection
@@ -335,6 +346,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             - `owned_by` (str, optional): Organization that owns the model
             - `provider` (str, optional): Model provider name
             - `size` (int, optional): Model size in bytes
+            - `max_context_length` (int, optional): The model's maximum context
+              length in tokens, as reported by the provider
             - `url` (str, optional): URL with more information about the model
 
             The list is typically sorted by creation date (most recent first).
@@ -345,6 +358,59 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         with information about where to find model listings online.
         """
         return self.provider.list_models()
+
+    def get_max_context_length(self) -> int | None:
+        """
+        The maximum context length (in tokens) for the chat's current model,
+        as reported by the provider.
+
+        Compare it against `.token_count(include="complete")` to see how
+        much of a model's context window a conversation has used.
+
+        The first call lists the provider's models, which costs a request to
+        its model listing endpoint; the result is cached for the life of this
+        `Chat`. Switching `.model` doesn't require a new request, since the
+        cached listing already covers every model the provider offers.
+
+        Returns
+        -------
+        int | None
+            The maximum context length in tokens, or `None` if the provider
+            doesn't support `.list_models()`, or doesn't report a maximum
+            context length for the current model.
+
+        Examples
+        --------
+        ```python
+        from chatlas import ChatAnthropic
+
+        chat = ChatAnthropic()
+        chat.chat("What is 1 + 1?")
+        used = chat.token_count(include="complete")
+        print(f"{used} / {chat.get_max_context_length()}")
+        ```
+        """
+        models = self._cached_model_listing()
+        if models is None:
+            return None
+
+        idx = match_model_id(self._model.name, [m["id"] for m in models])
+        if idx is None:
+            return None
+
+        return models[idx].get("max_context_length")
+
+    def _cached_model_listing(self) -> list[ModelInfo] | None:
+        if not isinstance(self._model_listing, MISSING_TYPE):
+            return self._model_listing
+
+        try:
+            models = self.provider.list_models()
+        except Exception:
+            return None
+
+        self._model_listing = models
+        return models
 
     def get_turns(
         self,

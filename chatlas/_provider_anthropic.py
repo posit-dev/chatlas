@@ -420,6 +420,7 @@ class AnthropicProvider(
                 "input": pricing.get("input"),
                 "output": pricing.get("output"),
                 "cached_input": pricing.get("cached_input"),
+                "max_context_length": m.max_input_tokens,
             }
             res.append(info)
 
@@ -1702,6 +1703,8 @@ class AnthropicBedrockProvider(AnthropicProvider):
                 "input": pricing.get("input"),
                 "output": pricing.get("output"),
                 "cached_input": pricing.get("cached_input"),
+                # Bedrock's foundation-model listing doesn't report a context length.
+                "max_context_length": None,
             }
             res.append(info)
 
