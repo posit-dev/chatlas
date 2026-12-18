@@ -77,6 +77,7 @@ if TYPE_CHECKING:
         Message,
         MessageParam,
         RawMessageStreamEvent,
+        RedactedThinkingBlockParam,
         ServerToolUseBlock,
         TextBlock,
         ThinkingBlock,
@@ -110,6 +111,7 @@ if TYPE_CHECKING:
         ToolResultBlockParam,
         DocumentBlockParam,
         ThinkingBlockParam,
+        RedactedThinkingBlockParam,
     ]
 else:
     Message = object
@@ -987,8 +989,8 @@ class AnthropicProvider(
             # https://docs.claude.com/en/docs/build-with-claude/prompt-caching#how-automatic-prefix-checking-works
             is_last_turn = i == len(turns) - 1
             if self._cache_control() and is_last_turn and len(content) > 0:
-                # Note: ThinkingBlockParam (i.e., type: "thinking") doesn't support cache_control
-                if content[-1].get("type") != "thinking":
+                # Thinking blocks (redacted or not) don't support cache_control
+                if content[-1].get("type") not in ("thinking", "redacted_thinking"):
                     content[-1]["cache_control"] = self._cache_control()  # type: ignore
 
             role: Literal["user", "assistant"] = (
@@ -999,11 +1001,14 @@ class AnthropicProvider(
 
     @staticmethod
     def _as_replayable_content(content: Content) -> Content:
-        # The API rejects unsigned thinking blocks, so replay them as text
-        if isinstance(content, ContentThinking) and not (content.extra or {}).get(
-            "signature"
-        ):
-            return ContentText(text=str(content))
+        if isinstance(content, ContentThinking):
+            extra = content.extra or {}
+            # Unsigned, but the API requires redacted thinking back unchanged
+            if "redacted_data" in extra:
+                return content
+            # The API rejects unsigned thinking blocks, so replay them as text
+            if not extra.get("signature"):
+                return ContentText(text=str(content))
         return content
 
     @staticmethod
@@ -1096,6 +1101,8 @@ class AnthropicProvider(
             return res
         elif isinstance(content, ContentThinking):
             extra = content.extra or {}
+            if "redacted_data" in extra:
+                return {"type": "redacted_thinking", "data": extra["redacted_data"]}
             return {
                 "type": "thinking",
                 "thinking": content.thinking,
@@ -1227,6 +1234,11 @@ class AnthropicProvider(
                         thinking=content.thinking,
                         extra={"signature": content.signature},
                     )
+                )
+            elif content.type == "redacted_thinking":
+                # https://platform.claude.com/docs/en/build-with-claude/thinking#redacted-thinking-blocks
+                contents.append(
+                    ContentThinking(thinking="", extra={"redacted_data": content.data})
                 )
             elif content.type == "server_tool_use":
                 request = anthropic_server_tool_request(content)

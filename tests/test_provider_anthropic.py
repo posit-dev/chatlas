@@ -17,6 +17,7 @@ from anthropic.types import (
     RawContentBlockStopEvent,
     RawMessageDeltaEvent,
     RawMessageStartEvent,
+    RedactedThinkingBlock,
     ServerToolUsage,
     ServerToolUseBlock,
     TextBlock,
@@ -1567,6 +1568,72 @@ def test_anthropic_message_params_convert_unsigned_thinking_blocks():
     assert messages[1]["content"] == [
         {"text": "<thinking>\nhmm\n</thinking>\n", "type": "text"}
     ]
+
+
+def test_anthropic_as_turn_keeps_redacted_thinking_blocks():
+    # https://docs.claude.com/en/docs/build-with-claude/extended-thinking#thinking-redaction
+    from chatlas._content import ContentText, ContentThinking
+
+    provider = AnthropicProvider(api_key="dummy")
+
+    completion = Message(
+        id="msg",
+        type="message",
+        role="assistant",
+        model="claude-sonnet-4-5",
+        content=[
+            RedactedThinkingBlock(type="redacted_thinking", data="encrypted"),
+            TextBlock(type="text", text="hello", citations=None),
+        ],
+        stop_reason="end_turn",
+        stop_sequence=None,
+        usage=Usage(input_tokens=1, output_tokens=1),
+    )
+
+    turn = provider._as_turn(completion)
+
+    thinking = next(c for c in turn.contents if isinstance(c, ContentThinking))
+    assert thinking.thinking == ""
+    assert thinking.extra == {"redacted_data": "encrypted"}
+    assert any(isinstance(c, ContentText) and c.text == "hello" for c in turn.contents)
+
+
+def test_anthropic_message_params_replay_redacted_thinking_blocks():
+    from chatlas._content import ContentText, ContentThinking
+
+    provider = AnthropicProvider(api_key="dummy")
+
+    turns = [
+        UserTurn("hi"),
+        AssistantTurn(
+            [
+                ContentThinking(thinking="", extra={"redacted_data": "encrypted"}),
+                ContentText(text="hello"),
+            ]
+        ),
+        UserTurn("again"),
+    ]
+    messages = provider._as_message_params(turns)
+
+    assert messages[1]["content"] == [
+        {"type": "redacted_thinking", "data": "encrypted"},
+        {"text": "hello", "type": "text"},
+    ]
+
+
+def test_anthropic_cache_control_skips_redacted_thinking_blocks():
+    from chatlas._content import ContentThinking
+
+    provider = AnthropicProvider(api_key="dummy", cache="5m")
+
+    turns = [
+        UserTurn("hi"),
+        AssistantTurn(
+            [ContentThinking(thinking="", extra={"redacted_data": "encrypted"})]
+        ),
+    ]
+    messages = provider._as_message_params(turns)
+    assert "cache_control" not in messages[1]["content"][-1]
 
 
 def test_anthropic_batch_submit_includes_tools_in_every_conversation():

@@ -75,6 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `Chat.export()` and `interpolate_file()` now always use UTF-8, so they no longer fail or garble text on non-UTF-8 systems. (#437)
 * The Inspect integration (e.g. `chat.to_solver()`) no longer crashes on conversations that include thinking content. (#493)
 * `ChatBedrock()` no longer drops redacted reasoning when streaming. (#468)
+* `ChatAnthropic()` no longer drops redacted thinking blocks, which could cause errors in multi-turn conversations that use extended thinking with tool calls. (#508)
 * `ChatGoogle()` now reports the same `finish_reason` values as other providers (e.g. `"content_filter"` and `"tool_use"`) instead of raw Gemini values. (#473)
 * `content_image_url()` no longer ignores `detail` for `data:` URLs. (#467)
 * `content_image_file(resize="200x200!")` no longer errors on images larger than the target size. (#433)
