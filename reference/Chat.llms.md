@@ -41,6 +41,7 @@ You should generally not create this object yourself, but instead call [`ChatOpe
 | [extract_data_async](#chatlas.Chat.extract_data_async) | Deprecated: use `.chat_structured_async()` instead. |
 | [get_cost](#chatlas.Chat.get_cost) | Estimate the cost of the chat. |
 | [get_last_turn](#chatlas.Chat.get_last_turn) | Get the last turn in the chat with a specific role. |
+| [get_max_context_length](#chatlas.Chat.get_max_context_length) | The maximum context length (in tokens) for the chat’s current model, |
 | [get_model_object](#chatlas.Chat.get_model_object) | Get the chat’s [`Model`](https://posit-dev.github.io/chatlas/reference/types.Model.html#chatlas.types.Model). |
 | [get_tokens](#chatlas.Chat.get_tokens) | Get the tokens for each turn in the chat. |
 | [get_tools](#chatlas.Chat.get_tools) | Get the list of registered tools. |
@@ -437,7 +438,7 @@ This is a rough estimate, treat it as such. Providers may change their pricing f
 | Name | Type | Description | Default |
 |----|----|----|----|
 | include | [Literal](https://docs.python.org/3/library/typing.html#typing.Literal)\['all', 'last'\] | One of the following (default is “all”): - `"all"`: Return the total cost of all turns in the chat. - `"last"`: Return the cost of the last turn in the chat. | `'all'` |
-| token_price | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)\[[float](https://docs.python.org/3/builtins/functions.html#float), [float](https://docs.python.org/3/builtins/functions.html#float), [float](https://docs.python.org/3/builtins/functions.html#float)\]\] | An optional tuple in the format of (input_token_cost, output_token_cost, cached_token_cost) for bringing your own cost information. - `"input_token_cost"`: The cost per user token in USD per million tokens. - `"output_token_cost"`: The cost per assistant token in USD per million tokens. - `"cached_token_cost"`: The cost per cached token read in USD per million tokens. | `None` |
+| token_price | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)\[[float](https://docs.python.org/3/builtins/functions.html#float), [float](https://docs.python.org/3/builtins/functions.html#float), [float](https://docs.python.org/3/builtins/functions.html#float)\]\] | Custom prices in USD per million tokens, given as `(input, output, cache_read)`. Cache writes use the input price. | `None` |
 
 #### Returns
 
@@ -458,6 +459,35 @@ Get the last turn in the chat with a specific role.
 | Name | Type | Description | Default |
 |----|----|----|----|
 | role | [Literal](https://docs.python.org/3/library/typing.html#typing.Literal)\['assistant', 'user', 'system'\] | The role of the turn to return. | `'assistant'` |
+
+### get_max_context_length
+
+``` python
+Chat.get_max_context_length()
+```
+
+The maximum context length (in tokens) for the chat’s current model, as reported by the provider.
+
+Compare it against `.token_count(include="complete")` to see how much of a model’s context window a conversation has used. Local servers like Ollama may run a model with a smaller context window than this maximum, depending on their configuration.
+
+The first call lists the provider’s models, which costs a request to its model listing endpoint; the result is cached for the life of this `Chat`. Switching `.model` doesn’t require a new request, since the cached listing already covers every model the provider offers.
+
+#### Returns
+
+| Name | Type | Description |
+|----|----|----|
+|  | [int](https://docs.python.org/3/builtins/functions.html#int) \| None | The maximum context length in tokens, or `None` if the provider doesn’t support `.list_models()`, or doesn’t report a maximum context length for the current model. |
+
+#### Examples
+
+``` python
+from chatlas import ChatAnthropic
+
+chat = ChatAnthropic()
+chat.chat("What is 1 + 1?")
+used = chat.token_count(include="complete")
+print(f"{used} / {chat.get_max_context_length()}")
+```
 
 ### get_model_object
 
@@ -569,7 +599,7 @@ print(f"Cheapest model: {cheapest['id']}")
 
 | Name | Type | Description |
 |----|----|----|
-|  | [list](https://docs.python.org/3/builtins/stdtypes.html#list)\[`ModelInfo`\] | A list of ModelInfo dictionaries containing model information. Each dictionary contains: - `id` (str): The model identifier to use with the Chat constructor - `name` (str, optional): Human-readable model name - `input` (float, optional): Cost per input token in USD per million tokens - `output` (float, optional): Cost per output token in USD per million tokens - `cached_input` (float, optional): Cost per cached input token in USD per million tokens - `created_at` (date, optional): Date the model was created - `owned_by` (str, optional): Organization that owns the model - `provider` (str, optional): Model provider name - `size` (int, optional): Model size in bytes - `url` (str, optional): URL with more information about the model The list is typically sorted by creation date (most recent first). |
+|  | [list](https://docs.python.org/3/builtins/stdtypes.html#list)\[`ModelInfo`\] | A list of ModelInfo dictionaries containing model information. Each dictionary contains: - `id` (str): The model identifier to use with the Chat constructor - `name` (str, optional): Human-readable model name - `input` (float, optional): Cost per input token in USD per million tokens - `output` (float, optional): Cost per output token in USD per million tokens - `cached_input` (float, optional): Cost per cached input token in USD per million tokens - `created_at` (date, optional): Date the model was created - `owned_by` (str, optional): Organization that owns the model - `provider` (str, optional): Model provider name - `size` (int, optional): Model size in bytes - `max_context_length` (int, optional): The model’s maximum context length in tokens, as reported by the provider - `url` (str, optional): URL with more information about the model The list is typically sorted by creation date (most recent first). |
 
 #### Note
 

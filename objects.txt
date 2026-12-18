@@ -84,6 +84,8 @@ chatlas.Chat.get_cost py:function 1 reference/Chat.html#chatlas.Chat.get_cost -
 chatlas._chat.Chat.get_cost py:function 1 reference/Chat.html#chatlas.Chat.get_cost chatlas.Chat.get_cost
 chatlas.Chat.get_last_turn py:function 1 reference/Chat.html#chatlas.Chat.get_last_turn -
 chatlas._chat.Chat.get_last_turn py:function 1 reference/Chat.html#chatlas.Chat.get_last_turn chatlas.Chat.get_last_turn
+chatlas.Chat.get_max_context_length py:function 1 reference/Chat.html#chatlas.Chat.get_max_context_length -
+chatlas._chat.Chat.get_max_context_length py:function 1 reference/Chat.html#chatlas.Chat.get_max_context_length chatlas.Chat.get_max_context_length
 chatlas.Chat.get_model_object py:function 1 reference/Chat.html#chatlas.Chat.get_model_object -
 chatlas._chat.Chat.get_model_object py:function 1 reference/Chat.html#chatlas.Chat.get_model_object chatlas.Chat.get_model_object
 chatlas.Chat.get_tokens py:function 1 reference/Chat.html#chatlas.Chat.get_tokens -

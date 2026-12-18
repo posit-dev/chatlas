@@ -18,11 +18,11 @@ Chat with a model hosted on AWS Bedrock.
 
 Bedrock exposes three APIs across two endpoints, and `api` selects which one to use and which request format to send:
 
-- `"responses"` uses the OpenAI Responses API on the `bedrock-mantle` endpoint. This is the only way to reach the GPT-5 family, Grok, and Gemma on Bedrock.
+- `"responses"` uses the OpenAI Responses API on the `bedrock-mantle` endpoint for models such as GPT-5.6, Grok, and Gemma.
 - `"messages"` uses the Anthropic Messages API on the `bedrock-mantle` endpoint. Only Claude models are available here, but it includes some (like Claude Mythos) that no other Bedrock API serves.
 - `"converse"` uses the Converse API on the `bedrock-runtime` endpoint. This is the default path for models available through Converse.
 
-By default the API is picked from `model`, falling back to `"converse"` for models that aren’t recognised as mantle-only. Set `api` explicitly to override this – which is also how you reach a mantle model that Converse can also serve, since those aren’t auto-routed.
+The model ID determines the default API. For example, `"openai.gpt-5.6-sol"` uses Responses, while `"us.openai.gpt-5.6-sol"` uses Converse with the US inference profile. Set `api` explicitly to override the default.
 
 Note that the two endpoints have separate token quotas, so moving a model from one to the other changes which quota it consumes.
 
@@ -61,7 +61,7 @@ The direct Converse client uses raw HTTPX plus AWS libraries. The `bedrock` extr
 ``` python
 from chatlas import ChatBedrock
 
-# Frontier OpenAI models, which only exist on bedrock-mantle
+# GPT-5.6 through the Responses API
 chat = ChatBedrock(model="openai.gpt-5.6-sol")
 chat.chat("What is 1 + 1? Just the number.")
 

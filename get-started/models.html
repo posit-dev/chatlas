@@ -80,7 +80,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-8f68c619070a9997a612f17db9fc177b.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-73afc4612c5d9d146bc3d44db04fd8f7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-09abb65cf4bc819ed1d6a2e182a35b13.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script src="../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
 <link href="../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
 <link href="../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
@@ -654,7 +654,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <ul>
 <li><strong><code>id</code></strong>: Model identifier to use with the <code>Chat</code> constructor</li>
 <li><strong><code>input</code>/<code>output</code>/<code>cached_input</code></strong>: Token pricing in USD per million tokens</li>
+<li><strong><code>max_context_length</code></strong>: The model’s maximum context length in tokens, when the provider reports one</li>
 </ul>
+<p>For the <code>Chat</code> you’re currently using, <a href="../reference/Chat.html#chatlas.Chat.get_max_context_length"><code>.get_max_context_length()</code></a> looks up this value for the current model, so you can compare it against <a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.token_count"><code>.token_count(include="complete")</code></a> to see how much of the context window a conversation has used:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> chatlas <span class="im">import</span> ChatAnthropic</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>chat <span class="op">=</span> ChatAnthropic()</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>chat.chat(<span class="st">"What is 1 + 1?"</span>)</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>used <span class="op">=</span> chat.token_count(include<span class="op">=</span><span class="st">"complete"</span>)</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"</span><span class="sc">{</span>used<span class="sc">}</span><span class="ss"> / </span><span class="sc">{</span>chat<span class="sc">.</span>get_max_context_length()<span class="sc">}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 
 
 </section>

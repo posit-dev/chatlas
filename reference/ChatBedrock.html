@@ -80,7 +80,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-8f68c619070a9997a612f17db9fc177b.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-73afc4612c5d9d146bc3d44db04fd8f7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-09abb65cf4bc819ed1d6a2e182a35b13.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -862,11 +862,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Chat with a model hosted on AWS Bedrock.</p>
 <p>Bedrock exposes three APIs across two endpoints, and <code>api</code> selects which one to use and which request format to send:</p>
 <ul>
-<li><code>"responses"</code> uses the OpenAI Responses API on the <code>bedrock-mantle</code> endpoint. This is the only way to reach the GPT-5 family, Grok, and Gemma on Bedrock.</li>
+<li><code>"responses"</code> uses the OpenAI Responses API on the <code>bedrock-mantle</code> endpoint for models such as GPT-5.6, Grok, and Gemma.</li>
 <li><code>"messages"</code> uses the Anthropic Messages API on the <code>bedrock-mantle</code> endpoint. Only Claude models are available here, but it includes some (like Claude Mythos) that no other Bedrock API serves.</li>
 <li><code>"converse"</code> uses the Converse API on the <code>bedrock-runtime</code> endpoint. This is the default path for models available through Converse.</li>
 </ul>
-<p>By default the API is picked from <code>model</code>, falling back to <code>"converse"</code> for models that aren’t recognised as mantle-only. Set <code>api</code> explicitly to override this – which is also how you reach a mantle model that Converse can also serve, since those aren’t auto-routed.</p>
+<p>The model ID determines the default API. For example, <code>"openai.gpt-5.6-sol"</code> uses Responses, while <code>"us.openai.gpt-5.6-sol"</code> uses Converse with the US inference profile. Set <code>api</code> explicitly to override the default.</p>
 <p>Note that the two endpoints have separate token quotas, so moving a model from one to the other changes which quota it consumes.</p>
 <section id="prerequisites" class="level2 doc-section doc-section-prerequisites">
 <h2 class="doc-section doc-section-prerequisites anchored" data-anchor-id="prerequisites">Prerequisites</h2>
@@ -978,7 +978,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="doc-section doc-section-examples anchored" data-anchor-id="examples">Examples</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> chatlas <span class="im">import</span> ChatBedrock</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Frontier OpenAI models, which only exist on bedrock-mantle</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="co"># GPT-5.6 through the Responses API</span></span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>chat <span class="op">=</span> ChatBedrock(model<span class="op">=</span><span class="st">"openai.gpt-5.6-sol"</span>)</span>
 <span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>chat.chat(<span class="st">"What is 1 + 1? Just the number."</span>)</span>
 <span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a></span>
