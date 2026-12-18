@@ -1733,7 +1733,7 @@ def test_anthropic_legacy_structured_tool_rejects_string_encoded_data():
     arguments, so a `data` field holding a JSON-encoded *string* (instead of
     an object) means the model nested JSON-as-text -- it shouldn't be
     silently re-parsed and accepted."""
-    from chatlas._turn import IncompleteResponseError
+    from chatlas._turn import StructuredOutputError
 
     provider = AnthropicProvider(api_key="dummy")
     msg = structured_message(
@@ -1748,5 +1748,5 @@ def test_anthropic_legacy_structured_tool_rejects_string_encoded_data():
         stop_reason="tool_use",
     )
 
-    with pytest.raises(IncompleteResponseError):
+    with pytest.raises(StructuredOutputError):
         provider._as_turn(msg, has_data_model=True)

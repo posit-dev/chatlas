@@ -26,7 +26,7 @@ from chatlas._batch_chat import (
 )
 from chatlas._model import Model
 from chatlas._provider import BatchStatus
-from chatlas._turn import Turn
+from chatlas._turn import StructuredOutputError, Turn
 from chatlas.types import ContentImageInline, ContentJson, ContentText
 from pydantic import BaseModel
 
@@ -498,36 +498,9 @@ def test_structured_result_from_turn_records_schema_mismatch_as_none(recwarn):
     assert len(recwarn.list) == 1
 
 
-def test_structured_result_from_turn_prefers_finish_reason_over_parse_error(recwarn):
-    """A finish reason explaining the truncation is more useful than a
-    generic parse error, so it takes precedence."""
-    turn = AssistantTurn(
-        [ContentJson(value={"name": "Alex", "age": 42})],
-        finish_reason="max_tokens",
-    )
-
-    result = structured_result_from_turn(turn, Person, index=0)
-
-    assert result is None
-    assert any("max_tokens" in str(w.message) for w in recwarn.list)
-
-
-def test_structured_result_from_turn_leaves_healthy_finish_reasons_alone():
-    for finish_reason in ["success", "tool_use", "stop_sequence", None]:
-        turn = AssistantTurn(
-            [ContentJson(value={"name": "Alex", "age": 42})],
-            finish_reason=finish_reason,
-        )
-
-        result = structured_result_from_turn(turn, Person, index=0)
-
-        assert result == Person(name="Alex", age=42)
-
-
 def test_result_turns_recovers_from_a_bad_result():
-    """A result that can't be converted into a turn (e.g. because the
-    response is truncated and the provider refuses to parse it) doesn't
-    prevent every other result in the batch from being retrieved."""
+    """One result whose structured output is unusable doesn't prevent the
+    rest of the batch from being retrieved."""
     with tempfile.NamedTemporaryFile(suffix=".json") as temp_file:
         chat = ChatOpenAIMockBatchSubmit()
         job = BatchJob(chat, ["a", "b"], temp_file.name, data_model=Person, wait=False)
@@ -535,7 +508,7 @@ def test_result_turns_recovers_from_a_bad_result():
 
         def flaky_batch_result_turn(result, has_data_model=False):
             if result.get("bad"):
-                raise ValueError("boom")
+                raise StructuredOutputError("boom")
             return AssistantTurn(
                 [ContentJson(value={"name": "Alex", "age": 42})],
                 finish_reason="success",
@@ -548,3 +521,20 @@ def test_result_turns_recovers_from_a_bad_result():
 
         assert turns[0] is None
         assert isinstance(turns[1], AssistantTurn)
+
+
+def test_result_turns_raises_unrelated_errors():
+    """Only unusable structured output is recorded as None; anything else
+    (e.g. a bug converting the result) still raises."""
+    with tempfile.NamedTemporaryFile(suffix=".json") as temp_file:
+        chat = ChatOpenAIMockBatchSubmit()
+        job = BatchJob(chat, ["a"], temp_file.name, data_model=Person, wait=False)
+        job.results = [{"x": 1}]
+
+        def broken_batch_result_turn(result, has_data_model=False):
+            raise KeyError("output")
+
+        chat.provider.batch_result_turn = broken_batch_result_turn
+
+        with pytest.raises(KeyError):
+            job.result_turns()

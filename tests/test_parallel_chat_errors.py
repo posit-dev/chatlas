@@ -210,32 +210,6 @@ def test_structured_chat_result_records_schema_mismatch_as_error():
     assert isinstance(result, Exception)
 
 
-def test_structured_chat_result_prefers_finish_reason_over_parse_error():
-    """A finish reason explaining the truncation is more useful than a
-    generic parse error, so it takes precedence."""
-    chat = _chat_with_last_turn(
-        ContentJson(value={"name": "Alex", "age": 42}),
-        finish_reason="max_tokens",
-    )
-
-    result = structured_chat_result(chat, Person)
-
-    assert isinstance(result, Exception)
-    assert "max_tokens" in str(result)
-
-
-def test_structured_chat_result_leaves_healthy_finish_reasons_alone():
-    for finish_reason in ["success", "tool_use", "stop_sequence", None]:
-        chat = _chat_with_last_turn(
-            ContentJson(value={"name": "Alex", "age": 42}),
-            finish_reason=finish_reason,
-        )
-
-        result = structured_chat_result(chat, Person)
-
-        assert isinstance(result, StructuredChatResult)
-
-
 def _patch_submit_turns_async(monkeypatch, responses):
     """Replace Chat._submit_turns_async() with a fake that, per call (in
     order), either raises the given exception or appends a valid assistant
@@ -271,11 +245,11 @@ async def test_parallel_chat_structured_incomplete_response_does_not_block_other
     failure, so it shouldn't stop later prompts from being submitted under
     the default on_error="return" (which otherwise does exactly that after
     a genuine request failure)."""
-    from chatlas._turn import IncompleteResponseError
+    from chatlas._turn import StructuredOutputError
 
     _patch_submit_turns_async(
         monkeypatch,
-        [IncompleteResponseError("Response was truncated."), _ok_turn(), _ok_turn()],
+        [StructuredOutputError("Response was truncated."), _ok_turn(), _ok_turn()],
     )
 
     chat = ChatOpenAI(api_key="fake-key")
@@ -297,14 +271,14 @@ async def test_parallel_chat_structured_incomplete_response_does_not_block_other
 async def test_parallel_chat_structured_stop_mode_raises_on_incomplete_response(
     monkeypatch,
 ):
-    from chatlas._turn import IncompleteResponseError
+    from chatlas._turn import StructuredOutputError
 
     _patch_submit_turns_async(
-        monkeypatch, [IncompleteResponseError("Response was truncated.")]
+        monkeypatch, [StructuredOutputError("Response was truncated.")]
     )
 
     chat = ChatOpenAI(api_key="fake-key")
-    with pytest.raises(IncompleteResponseError):
+    with pytest.raises(StructuredOutputError):
         await parallel_chat_structured(
             chat, ["p1"], Person, max_active=1, on_error="stop"
         )
@@ -334,16 +308,13 @@ async def test_parallel_chat_structured_stop_mode_raises_on_schema_mismatch(
 async def test_parallel_chat_structured_malformed_json_does_not_block_others(
     monkeypatch,
 ):
-    """Malformed (or wrong-shaped) structured-output JSON -- raised as
-    IncompleteResponseError by parse_structured_json() inside a provider's
-    turn construction -- is a per-prompt data problem, not a request
-    failure, so it shouldn't stop later prompts under the default
-    on_error="return"."""
-    from chatlas._turn import IncompleteResponseError
+    """Malformed or wrong-shaped JSON is a per-prompt data problem, not a
+    request failure, so it shouldn't stop later prompts."""
+    from chatlas._turn import StructuredOutputError
 
     _patch_submit_turns_async(
         monkeypatch,
-        [IncompleteResponseError("bad json"), _ok_turn(), _ok_turn()],
+        [StructuredOutputError("bad json"), _ok_turn(), _ok_turn()],
     )
 
     chat = ChatOpenAI(api_key="fake-key")
@@ -367,20 +338,20 @@ async def test_parallel_chat_structured_stop_mode_halts_new_submissions(monkeypa
     submissions immediately -- not just raise at the end after every other
     prompt has already been submitted (and billed)."""
     from chatlas._chat import Chat
-    from chatlas._turn import IncompleteResponseError
+    from chatlas._turn import StructuredOutputError
 
     call_count = 0
 
     async def fake_submit_turns_async(self, user_turn, *args, **kwargs):
         nonlocal call_count
         call_count += 1
-        raise IncompleteResponseError("Response was truncated.")
+        raise StructuredOutputError("Response was truncated.")
         yield  # pragma: no cover - makes this an async generator
 
     monkeypatch.setattr(Chat, "_submit_turns_async", fake_submit_turns_async)
 
     chat = ChatOpenAI(api_key="fake-key")
-    with pytest.raises(IncompleteResponseError):
+    with pytest.raises(StructuredOutputError):
         await parallel_chat_structured(
             chat, ["p1", "p2", "p3"], Person, max_active=1, on_error="stop"
         )
@@ -392,13 +363,9 @@ async def test_parallel_chat_structured_stop_mode_halts_new_submissions(monkeypa
 async def test_parallel_chat_structured_unrelated_json_decode_error_still_blocks(
     monkeypatch,
 ):
-    """A bare json.JSONDecodeError that has nothing to do with structured
-    output (e.g. a malformed HTTP response body, or a tool call's malformed
-    arguments) is a genuine request failure, not a structured-extraction
-    problem -- parse_structured_json() is what tags the latter as
-    IncompleteResponseError, so anything else should still be treated like
-    any other request failure and block later submissions under the
-    default on_error="return"."""
+    """A decode error unrelated to structured output (e.g. a tool call's
+    malformed arguments) is still a request failure, so it blocks later
+    submissions under on_error="return"."""
     import json
 
     _patch_submit_turns_async(

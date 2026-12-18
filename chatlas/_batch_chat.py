@@ -18,7 +18,7 @@ from pydantic import BaseModel
 
 from ._batch_job import BatchJob, ContentT
 from ._chat import Chat
-from ._turn import AssistantTurn, check_finish_reason
+from ._turn import AssistantTurn
 
 ChatT = TypeVar("ChatT", bound=Chat)
 BaseModelT = TypeVar("BaseModelT", bound=BaseModel)
@@ -195,27 +195,13 @@ def structured_result_from_turn(
     *,
     index: int,
 ) -> BaseModelT | None:
-    """
-    Convert a batch turn into its extracted structured data.
-
-    A missing turn (the request failed or was never performed) passes
-    through as `None`. Otherwise, the turn's finish reason is checked before
-    extraction, since a truncated response can still parse as valid (but
-    incomplete) JSON -- e.g. an empty array that's indistinguishable from a
-    legitimate empty result -- and the finish reason is what explains that.
-    Any failure (an incomplete response, missing JSON content, or data that
-    doesn't match `data_model`) is warned about and recorded as `None`,
-    mirroring how a failed request is already represented, so one bad
-    response doesn't take down the whole batch.
-    """
     if turn is None:
         return None
 
     try:
-        check_finish_reason(turn.finish_reason, "error")
         json = Chat._extract_turn_json(turn)
         return data_model.model_validate(json)
-    except Exception as e:
+    except ValueError as e:
         warnings.warn(f"Failed to extract structured data for prompt {index}: {e}")
         return None
 

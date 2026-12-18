@@ -58,7 +58,7 @@ from ._tools import Tool, ToolBuiltIn
 from ._turn import (
     AssistantTurn,
     FinishReason,
-    IncompleteResponseError,
+    StructuredOutputError,
     SystemTurn,
     Turn,
     UserTurn,
@@ -1003,12 +1003,12 @@ class BedrockConverseProvider(
                 ):
                     tool_input = tool_use["input"]
                     if not isinstance(tool_input, dict):
-                        raise IncompleteResponseError(
+                        raise StructuredOutputError(
                             "Expected data extraction tool to return a dictionary."
                         )
                     data = tool_input.get("data")
                     if not isinstance(data, dict):
-                        raise IncompleteResponseError(
+                        raise StructuredOutputError(
                             "Expected data extraction tool to return a 'data' dictionary."
                         )
                     contents.append(parse_structured_json(data))

@@ -25,7 +25,7 @@ from ._chat import Chat
 from ._content import ContentToolRequest, ContentToolResult, ToolInfo
 from ._progress import ProgressTracker
 from ._stream_controller import StreamController
-from ._turn import IncompleteResponseError, check_finish_reason, user_turn
+from ._turn import StructuredOutputError, user_turn
 
 if TYPE_CHECKING:
     from ._batch_job import ContentT
@@ -451,12 +451,8 @@ async def parallel_chat_structured(
         kwargs=kwargs,
     )
 
-    # Request failures already raised inside _parallel_chat_impl() when
-    # on_error == "stop"; a structured-extraction failure (e.g. a schema
-    # mismatch) only becomes visible once its chat has completed, so it's
-    # checked here instead -- one result at a time, so "stop" raises on the
-    # first bad one instead of running every remaining response (including
-    # any side-effecting `data_model` validators) through extraction first.
+    # A response that doesn't match `data_model` only surfaces here, after
+    # every request has finished, so "stop" has to be honored here too.
     results: list[StructuredChatResult[BaseModelT, ChatT] | Exception | None] = []
     for x in chats:
         result = structured_chat_result(x, data_model)
@@ -471,29 +467,15 @@ def structured_chat_result(
     x: ChatT | Exception | None,
     data_model: type[BaseModelT],
 ) -> StructuredChatResult[BaseModelT, ChatT] | Exception | None:
-    """
-    Convert a completed chat into its extracted structured data.
-
-    A request failure (`x` is an `Exception`) or a request that was never
-    submitted (`x` is `None`) passes straight through. Otherwise, the turn's
-    finish reason is checked before extraction, since a truncated response
-    can still parse as valid (but incomplete) JSON -- e.g. an empty array
-    that's indistinguishable from a legitimate empty result -- and the
-    finish reason is what explains that. Any failure (an incomplete
-    response, missing JSON content, or data that doesn't match
-    `data_model`) is returned as an exception rather than raised, so one bad
-    response doesn't take down the whole batch.
-    """
     if not isinstance(x, Chat):
         return x
 
     turn = x.get_last_turn(role="assistant")
     assert turn is not None
     try:
-        check_finish_reason(turn.finish_reason, "error")
         dat = Chat._extract_turn_json(turn)
         return StructuredChatResult(data=data_model.model_validate(dat), chat=x)
-    except Exception as e:
+    except ValueError as e:
         return e
 
 
@@ -572,16 +554,8 @@ async def _parallel_chat_impl(
                 async for _ in response:
                     pass
 
-            except IncompleteResponseError as e:
-                # The request succeeded; the response just couldn't be used
-                # for structured extraction (e.g. it was truncated, or its
-                # JSON was malformed or the wrong shape -- see
-                # parse_structured_json()). That's a per-prompt data
-                # problem, not a request failure, so under "return"/
-                # "continue" it shouldn't stop other prompts from being
-                # submitted. Under "stop" the user asked to halt at the
-                # first sign of trouble, so it's still treated like any
-                # other error there.
+            except StructuredOutputError as e:
+                # The request itself succeeded, so only "stop" halts the rest.
                 conv.error = e
                 if error_controller.on_error_mode == "stop":
                     error_controller.record_error(e)

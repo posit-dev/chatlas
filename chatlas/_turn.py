@@ -474,28 +474,18 @@ def check_finish_reason(
         return
 
     if signal == "error":
-        raise IncompleteResponseError(msg)
+        raise StructuredOutputError(msg)
     warnings.warn(msg, UserWarning, stacklevel=caller_stacklevel())
 
 
 def parse_structured_json(data: str | dict[str, Any]) -> ContentJson:
-    """
-    Parse a provider's structured-output payload into `ContentJson`.
-
-    `check_finish_reason(signal="error")` only catches a response a provider
-    flagged as incomplete; a response that parses as JSON but isn't shaped
-    like the requested object (e.g. a bare array) still reaches here. Both
-    ways this can fail -- the payload isn't valid JSON, or it's valid JSON
-    of the wrong shape -- are raised as the same `IncompleteResponseError`,
-    so code that processes many responses (parallel/batch structured
-    extraction) can record just this one response as unusable instead of
-    mistaking it for a request failure.
-    """
     try:
         parsed = orjson.loads(data) if isinstance(data, str) else data
         return ContentJson(value=parsed)
-    except (orjson.JSONDecodeError, ValidationError) as e:
-        raise IncompleteResponseError(str(e)) from e
+    except (orjson.JSONDecodeError, ValidationError):
+        raise StructuredOutputError(
+            f"The model didn't return structured data. It replied: {str(data)[:200]!r}"
+        ) from None
 
 
 def caller_stacklevel() -> int:
@@ -547,17 +537,11 @@ class ToolNotInvokedError(Exception):
     pass
 
 
-class IncompleteResponseError(ValueError):
+class StructuredOutputError(ValueError):
     """
-    Raised by `check_finish_reason(signal="error")` for a finish reason that
-    leaves a response incomplete.
-
-    A subclass of `ValueError` (so existing `except ValueError` handling
-    still catches it) rather than a plain one, so callers that need to treat
-    "the response is incomplete" differently from other failures -- e.g.
-    parallel and batch structured extraction, which shouldn't let a
-    truncated response for one prompt stop the rest from being submitted --
-    can do so without re-parsing the message.
+    A response arrived but holds no usable structured data: it was truncated,
+    or isn't JSON of the requested shape. Parallel and batch extraction record
+    it against that one prompt rather than treating it as a failed request.
     """
 
     pass

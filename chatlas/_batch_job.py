@@ -16,7 +16,13 @@ from ._chat import Chat
 from ._content import Content
 from ._provider import BatchStatus
 from ._tools import Tool, ToolBuiltIn
-from ._turn import AssistantTurn, Turn, normalize_turns_for_provider, user_turn
+from ._turn import (
+    AssistantTurn,
+    StructuredOutputError,
+    Turn,
+    normalize_turns_for_provider,
+    user_turn,
+)
 from ._typing_extensions import TypedDict
 
 BatchStage = Literal["submitting", "waiting", "retrieving", "done"]
@@ -243,23 +249,13 @@ class BatchJob:
         return True
 
     def result_turns(self) -> list[AssistantTurn | None]:
-        """
-        Convert each raw batch result into its assistant turn.
-
-        A result that can't be converted into a turn (e.g. a response that's
-        truncated and whose provider refuses to parse it, see
-        `check_finish_reason()`) is warned about and recorded as `None`, the
-        same way a non-200 response already is in `batch_result_turn()`, so
-        one bad result doesn't prevent every other result in the batch from
-        being retrieved.
-        """
         turns = []
         for result in self.results:
             try:
                 turn = self.provider.batch_result_turn(
                     result, has_data_model=self.data_model is not None
                 )
-            except Exception as e:
+            except StructuredOutputError as e:
                 warnings.warn(f"Failed to convert a batch result to a turn: {e}")
                 turn = None
             if turn and turn.tokens is None and turn.completion:

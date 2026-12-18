@@ -61,7 +61,7 @@ from ._tools_builtin import ToolWebFetch, ToolWebSearch
 from ._turn import (
     AssistantTurn,
     FinishReason,
-    IncompleteResponseError,
+    StructuredOutputError,
     SystemTurn,
     Turn,
     UserTurn,
@@ -1214,22 +1214,19 @@ class AnthropicProvider(
             elif content.type == "tool_use":
                 if uses_old_tool_approach and content.name == "_structured_tool_call":
                     if not isinstance(content.input, dict):
-                        raise IncompleteResponseError(
+                        raise StructuredOutputError(
                             "Expected data extraction tool to return a dictionary."
                         )
                     if "data" not in content.input:
-                        raise IncompleteResponseError(
+                        raise StructuredOutputError(
                             "Expected data extraction tool to return a 'data' field."
                         )
                     else:
                         d = content.input["data"]
                         if not isinstance(d, dict):
-                            # Already-decoded tool arguments, so a string here
-                            # means the model nested JSON-as-text rather than
-                            # returning an object -- parse_structured_json()
-                            # would happily re-parse that string, accepting a
-                            # shape the dict check above is meant to reject.
-                            raise IncompleteResponseError(
+                            # Checked here because parse_structured_json()
+                            # would decode a JSON-encoded string.
+                            raise StructuredOutputError(
                                 "Expected data extraction tool to return a "
                                 "dictionary for 'data'."
                             )
