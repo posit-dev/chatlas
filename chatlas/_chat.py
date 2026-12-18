@@ -541,11 +541,19 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         """
         Get the last [](`~chatlas.Round`) of conversation.
 
+        Note that, by default, system prompt turns are included: this is
+        equivalent to the last item of `.get_rounds(include_system_prompt=True)`.
+
         Parameters
         ----------
         include_system_prompt
             Whether to fold a preceding system turn into the round's
             `input`. See `.get_rounds()`.
+
+        Returns
+        -------
+        Round | None
+            The last round, or `None` if no rounds have occurred.
         """
         rounds = self.get_rounds(include_system_prompt=include_system_prompt)
         return rounds[-1] if rounds else None
