@@ -29,7 +29,13 @@ from chatlas._content import (
 )
 from chatlas._stream_controller import StreamController
 from chatlas._tools import ToolBuiltIn
-from chatlas._turn import AssistantTurn, Turn, user_turn
+from chatlas._turn import (
+    AssistantTurn,
+    StructuredOutputError,
+    Turn,
+    parse_structured_json,
+    user_turn,
+)
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.trace import TracerProvider
@@ -1668,6 +1674,42 @@ def test_error_during_turn_build_recorded_on_span(
     assert attrs.get("gen_ai.usage.input_tokens") == 13
     exc_events = [e for e in chat_span.events if e.name == "exception"]
     assert len(exc_events) == 1
+
+
+@pytest.mark.parametrize("capture", [False, True])
+def test_structured_output_error_reply_only_recorded_with_content_capture(
+    otel_setup: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
+    capture: bool,
+):
+    if capture:
+        monkeypatch.setenv("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "true")
+    chat = ChatOpenAI(model="gpt-4o-mini")
+    _mock_completion(chat)
+
+    # Not a literal at the call site: the recorded stacktrace quotes source lines.
+    reply = "my secret reply"
+
+    def bad_value_turn(completion, has_data_model, turns=()):
+        parse_structured_json(reply)
+        raise AssertionError("unreachable")
+
+    chat.provider.value_turn = bad_value_turn  # type: ignore[method-assign]
+
+    with pytest.raises(StructuredOutputError, match=reply):
+        chat.chat("Say hello.", stream=False)
+
+    chat_span = _finished_span(otel_setup, "chat ")
+    assert chat_span.status.status_code.name == "ERROR"
+    assert "expected shape" in (chat_span.status.description or "")
+    (exc_event,) = [e for e in chat_span.events if e.name == "exception"]
+    exc_attrs = exc_event.attributes or {}
+    recorded = [
+        chat_span.status.description or "",
+        str(exc_attrs.get("exception.message")),
+        str(exc_attrs.get("exception.stacktrace")),
+    ]
+    assert all((reply in x) == capture for x in recorded)
 
 
 def test_error_during_stream_turn_build_not_masked_by_ok_status(

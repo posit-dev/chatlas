@@ -484,8 +484,8 @@ def parse_structured_json(data: str | dict[str, Any]) -> ContentJson:
         return ContentJson(value=parsed)
     except (orjson.JSONDecodeError, ValidationError):
         raise StructuredOutputError(
-            "The model didn't return data in the expected shape. "
-            f"It replied: {str(data)[:200]!r}"
+            "The model didn't return data in the expected shape.",
+            reply=str(data)[:200],
         ) from None
 
 
@@ -556,4 +556,14 @@ class StructuredOutputError(ValueError):
     it against that one prompt rather than treating it as a failed request.
     """
 
-    pass
+    def __init__(self, message: str, *, reply: str | None = None):
+        self.message = message
+        # Kept apart from `message` so telemetry can omit it: it's model
+        # output, which tracing records only with content capture enabled.
+        self.reply = reply
+        if reply is not None:
+            message = f"{message} It replied: {reply!r}"
+        super().__init__(message)
+
+    def without_reply(self) -> StructuredOutputError:
+        return StructuredOutputError(self.message).with_traceback(self.__traceback__)
