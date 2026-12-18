@@ -50,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `.register_tool()` now keeps the description and parameters of a `Tool` you built yourself, as `.set_tools()` does. (#496)
 * `Chat.get_tokens()` no longer errors when the conversation ends with an unanswered user turn or doesn't strictly alternate between user and assistant turns.
 * `ChatPosit()` now sends requests to the right endpoint after `chat.model` is switched between Claude and non-Claude models. (#430)
-* Anthropic-backed providers (`ChatAnthropic()`, `ChatPosit()`, `ChatBedrock()`, etc.) no longer fail with `Invalid signature in thinking block` when the conversation history contains reasoning from a non-Claude model. (#430)
+* `ChatAnthropic()` no longer drops redacted thinking blocks, which could cause errors in multi-turn conversations that use extended thinking with tool calls. (#508)
 * Streaming from Chat Completions-based providers no longer drops text from servers that send an empty `reasoning` field.
 * `ChatOpenAI()` now supports multi-turn conversations with OpenAI-compatible servers such as llama.cpp.
 * Bedrock-backed providers now work with `content_pdf_url()` and `content_document_url()`: chatlas downloads the file, since Bedrock can't fetch URLs itself. (#410)

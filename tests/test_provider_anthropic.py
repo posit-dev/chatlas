@@ -276,9 +276,7 @@ def test_anthropic_web_search_citations():
 
 
 def test_anthropic_web_fetch_citation_uses_document_index_for_source():
-    provider = AnthropicProvider(
-        api_key="dummy", kwargs=None
-    )
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
     completion = Message(
         id="msg",
         type="message",
@@ -403,9 +401,7 @@ def test_anthropic_stream_usage_keeps_message_start_counts_omitted_by_delta():
 
 
 def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():
-    provider = AnthropicProvider(
-        api_key="dummy", kwargs=None
-    )
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
     completion = Message(
         id="msg",
         type="message",
@@ -446,9 +442,7 @@ def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():
 
 
 def test_anthropic_citation_with_url_keeps_its_own_source():
-    provider = AnthropicProvider(
-        api_key="dummy", kwargs=None
-    )
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
     completion = Message(
         id="msg",
         type="message",
@@ -483,9 +477,7 @@ def test_anthropic_citation_with_url_keeps_its_own_source():
 
 
 def test_anthropic_web_fetch_citation_with_invalid_document_index_has_no_source():
-    provider = AnthropicProvider(
-        api_key="dummy", kwargs=None
-    )
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
     completion = Message(
         id="msg",
         type="message",
@@ -520,9 +512,7 @@ def test_anthropic_web_fetch_citation_with_invalid_document_index_has_no_source(
 
 
 def test_anthropic_web_fetch_citation_resolves_across_turns():
-    provider = AnthropicProvider(
-        api_key="dummy", kwargs=None
-    )
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
 
     turn_1_fetch = web_fetch_result("https://a.example", "First document")
     prior_turns = [
@@ -580,9 +570,7 @@ def test_anthropic_web_fetch_citation_resolves_across_turns():
 
 
 def test_anthropic_web_fetch_citation_accounts_for_attached_document():
-    provider = AnthropicProvider(
-        api_key="dummy", kwargs=None
-    )
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
 
     prior_turns = [
         UserTurn(
@@ -640,9 +628,7 @@ def test_anthropic_web_fetch_citation_accounts_for_attached_document():
 
 
 def test_anthropic_web_fetch_citation_uses_pdf_url_when_present():
-    provider = AnthropicProvider(
-        api_key="dummy", kwargs=None
-    )
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
 
     prior_turns = [
         UserTurn(
@@ -689,9 +675,7 @@ def test_anthropic_web_fetch_citation_uses_pdf_url_when_present():
 
 
 def test_anthropic_web_fetch_citation_accounts_for_tool_result_documents():
-    provider = AnthropicProvider(
-        api_key="dummy", kwargs=None
-    )
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
 
     request = ContentToolRequest(id="call-1", name="lookup", arguments={})
     prior_turns = [
@@ -836,9 +820,7 @@ def test_anthropic_concurrent_streams_dont_share_state():
     `stream_content` needs across chunks has to live with the stream -- not on
     the provider.
     """
-    provider = AnthropicProvider(
-        api_key="dummy", kwargs=None
-    )
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
 
     def events(text: str, url: str):
         return [
@@ -1258,9 +1240,7 @@ def test_anthropic_adaptive_effort_merges_with_structured_output():
     class Person(BaseModel):
         name: str
 
-    provider = AnthropicProvider(
-        structured_output_mode="native"
-    )
+    provider = AnthropicProvider(structured_output_mode="native")
     args = provider._chat_perform_args(
         stream=False,
         turns=[],
@@ -1450,7 +1430,7 @@ def test_anthropic_as_turn_keeps_redacted_thinking_blocks():
 
     thinking = next(c for c in turn.contents if isinstance(c, ContentThinking))
     assert thinking.thinking == ""
-    assert thinking.extra == {"data": "encrypted"}
+    assert thinking.extra == {"redacted_data": "encrypted"}
     assert any(isinstance(c, ContentText) and c.text == "hello" for c in turn.contents)
 
 
@@ -1463,7 +1443,7 @@ def test_anthropic_message_params_replay_redacted_thinking_blocks():
         UserTurn("hi"),
         AssistantTurn(
             [
-                ContentThinking(thinking="", extra={"data": "encrypted"}),
+                ContentThinking(thinking="", extra={"redacted_data": "encrypted"}),
                 ContentText(text="hello"),
             ]
         ),
@@ -1471,9 +1451,6 @@ def test_anthropic_message_params_replay_redacted_thinking_blocks():
     ]
     messages = provider._as_message_params(turns)
 
-    # A redacted_thinking block must be replayed as-is, not flattened to text
-    # the way an unsigned thinking block is (the API rejects unsigned
-    # thinking, but requires redacted_thinking back unchanged).
     assert messages[1]["content"] == [
         {"type": "redacted_thinking", "data": "encrypted"},
         {"text": "hello", "type": "text"},
@@ -1487,28 +1464,12 @@ def test_anthropic_cache_control_skips_redacted_thinking_blocks():
 
     turns = [
         UserTurn("hi"),
-        AssistantTurn([ContentThinking(thinking="", extra={"data": "encrypted"})]),
+        AssistantTurn(
+            [ContentThinking(thinking="", extra={"redacted_data": "encrypted"})]
+        ),
     ]
     messages = provider._as_message_params(turns)
     assert "cache_control" not in messages[1]["content"][-1]
-
-
-def test_anthropic_stream_content_echoes_redacted_thinking_at_start():
-    from chatlas._content import ContentThinking
-
-    provider = AnthropicProvider(api_key="dummy")
-
-    chunk = RawContentBlockStartEvent(
-        type="content_block_start",
-        index=0,
-        content_block=RedactedThinkingBlock(type="redacted_thinking", data="encrypted"),
-    )
-
-    contents = provider.stream_content(chunk, completion=None)
-    assert len(contents) == 1
-    assert isinstance(contents[0], ContentThinking)
-    assert contents[0].thinking == ""
-    assert contents[0].extra == {"data": "encrypted"}
 
 
 def structured_message(content: list, stop_reason: str = "end_turn") -> "Message":

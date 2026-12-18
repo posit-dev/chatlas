@@ -5,7 +5,6 @@ from typing import Callable, Literal, Sequence
 from ._content import (
     PROVIDER_ANNOTATION_TYPES,
     Content,
-    ContentThinking,
     ContentThinkingDelta,
 )
 from ._stream_controller import StreamController
@@ -67,12 +66,8 @@ class TurnAccumulator:
 
         # Reasoning goes to the display as the content object itself: the display
         # needs the `phase` to know where the block starts and ends, and each
-        # backend renders reasoning differently from ordinary text. A complete
-        # `ContentThinking` (e.g. Anthropic's redacted_thinking, which arrives
-        # whole with no deltas) goes through the same path: `display_text()`
-        # returns its `thinking`, which is empty and therefore falsy, so it
-        # would otherwise fall through unemitted.
-        if isinstance(content, (ContentThinkingDelta, ContentThinking)):
+        # backend renders reasoning differently from ordinary text.
+        if isinstance(content, ContentThinkingDelta):
             emit(content)
             if content_mode == "all":
                 items.append(content)
@@ -133,23 +128,15 @@ class TurnAccumulator:
         if self._turn_idx is None:
             raise RuntimeError("_update_turn called before begin_turn")
         contents = self._turns[self._turn_idx].contents
-        # Only content that opts in via __add__ (text, thinking deltas) merges
-        # with its predecessor; everything else appends, since two tool
-        # requests aren't one tool request. Testing for __add__ rather than
-        # catching TypeError keeps a genuine bug inside __add__ from silently
-        # degrading into an append.
-        #
-        # A complete ContentThinking (e.g. a redacted_thinking block, which
-        # arrives whole rather than as deltas) is excluded even though it
-        # defines __add__: that method exists for merging delta-accumulated
-        # text, and applying it to two separately-arrived complete blocks
-        # would keep only the second one's `extra`, discarding the first's
-        # opaque payload.
+        # Only content that opts in via __add__ (text, thinking) merges with its
+        # predecessor; everything else appends, since two tool requests aren't
+        # one tool request. Testing for __add__ rather than catching TypeError
+        # keeps a genuine bug inside __add__ from silently degrading into an
+        # append.
         if (
             contents
             and type(contents[-1]) is type(content)
             and hasattr(content, "__add__")
-            and not isinstance(content, ContentThinking)
         ):
             contents[-1] = contents[-1] + content  # type: ignore[operator]
             return

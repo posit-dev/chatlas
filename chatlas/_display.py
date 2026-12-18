@@ -69,13 +69,9 @@ class MarkdownDisplay(ABC):
 
     def _append(self, content: Union[str, Content]) -> None:
         if isinstance(content, ContentThinking):
-            # A complete block, so there's nothing left to stream into it. A
-            # redacted block has no `thinking` text, so show a placeholder
-            # rather than an empty panel.
+            # A complete block, so there's nothing left to stream into it.
             self._segments.append(
-                ThinkingSegment(
-                    thinking=content.thinking or "[redacted]", is_open=False
-                )
+                ThinkingSegment(thinking=content.thinking, is_open=False)
             )
             return
 

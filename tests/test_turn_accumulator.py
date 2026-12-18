@@ -3,7 +3,6 @@ from chatlas._content import (
     ContentCitation,
     ContentJson,
     ContentText,
-    ContentThinking,
     ContentToolRequest,
     ContentToolRequestSearch,
     ContentToolResponseSearch,
@@ -54,24 +53,6 @@ def test_update_turn_appends_non_mergeable_adjacent_content(first, second):
     turns: list = []
     acc = TurnAccumulator(turns, StreamController())
     acc.begin_turn(UserTurn("hello"))
-    acc._update_turn(first)
-    acc._update_turn(second)
-    contents = turns[1].contents
-    assert contents == [first, second]
-
-
-def test_update_turn_keeps_two_consecutive_complete_thinking_blocks_separate():
-    # Each complete ContentThinking (e.g. two consecutive redacted_thinking
-    # blocks) carries its own opaque payload in `extra`. ContentThinking.__add__
-    # exists for merging a delta-accumulated block, but applying it here would
-    # keep only the second block's `extra`, silently discarding the first's
-    # encrypted payload if the stream were cancelled right after -- the partial
-    # turn is built solely from these appends/merges.
-    turns: list = []
-    acc = TurnAccumulator(turns, StreamController())
-    acc.begin_turn(UserTurn("hello"))
-    first = ContentThinking(thinking="", extra={"data": "first-encrypted"})
-    second = ContentThinking(thinking="", extra={"data": "second-encrypted"})
     acc._update_turn(first)
     acc._update_turn(second)
     contents = turns[1].contents
@@ -163,27 +144,4 @@ def test_process_content_text_mode_does_not_yield_citation():
     acc = _acc()
     cit = ContentCitation(source=WebSource(url="https://a.com"))
     out = list(acc.process_content(cit, None, "text", lambda x: None))
-    assert out == []
-
-
-def test_process_content_emits_and_yields_complete_thinking_block():
-    # A redacted_thinking block arrives whole (no deltas), so stream_content
-    # returns a complete ContentThinking rather than a ContentThinkingDelta.
-    # It must still reach the live display and (in "all" mode) the caller --
-    # `display_text()` returns "" for it, which is falsy, so this isn't just
-    # the plain-text fallback path.
-    acc = _acc()
-    thinking = ContentThinking(thinking="", extra={"data": "encrypted"})
-    emitted = []
-    out = list(acc.process_content(thinking, "", "all", emitted.append))
-    assert emitted == [thinking]
-    assert out == [thinking]
-
-
-def test_process_content_text_mode_still_emits_complete_thinking_block():
-    acc = _acc()
-    thinking = ContentThinking(thinking="", extra={"data": "encrypted"})
-    emitted = []
-    out = list(acc.process_content(thinking, "", "text", emitted.append))
-    assert emitted == [thinking]
     assert out == []

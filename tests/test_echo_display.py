@@ -293,33 +293,6 @@ def test_echo_text_non_streaming_omits_thinking():
     assert output() == "The answer is 4."
 
 
-def redacted_thinking_chunks() -> list[Content]:
-    # A redacted_thinking block (Anthropic) arrives whole, as a single
-    # `ContentThinking` with no `thinking` text -- not as deltas.
-    return [
-        ContentThinking(thinking="", extra={"data": "encrypted"}),
-        text("The answer is **4**."),
-    ]
-
-
-def test_echo_renders_redacted_thinking_placeholder_while_streaming():
-    chat = make_chat([redacted_thinking_chunks()])
-    output = capture_echo(chat)
-    chat.chat("what is 2+2?", echo="all")
-    res = output()
-    assert "The answer is 4." in res
-    assert "[redacted]" in res
-
-
-def test_echo_renders_redacted_thinking_placeholder_non_streaming():
-    chat = make_chat([redacted_thinking_chunks()])
-    output = capture_echo(chat)
-    chat.chat("what is 2+2?", echo="output", stream=False)
-    res = output()
-    assert "The answer is 4." in res
-    assert "[redacted]" in res
-
-
 def test_echo_thinking_then_tool_request():
     """A tool request has to close the thinking block, not land inside it."""
     chunks = [

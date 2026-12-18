@@ -5,7 +5,6 @@ from chatlas._content import (
     ContentDocument,
     ContentPDF,
     ContentText,
-    ContentThinking,
     ContentToolRequestFetch,
     ContentToolRequestSearch,
     ContentToolResponseFetch,
@@ -289,14 +288,3 @@ def test_web_content_survives_markdown_rendering(content, label, detail):
 def test_web_content_str_has_no_link_reference_prefix(content, label, detail):
     """The `[label]:` form is the bug; assert it can't come back."""
     assert not str(content).startswith("[")
-
-
-def test_content_thinking_renders_redacted_placeholder():
-    """A redacted thinking block has no `thinking` text, so render a
-    placeholder instead of an empty `<thinking>` tag."""
-    redacted = ContentThinking(thinking="", extra={"data": "encrypted"})
-    assert "[redacted]" in str(redacted)
-    assert "[redacted]" in str(redacted.tagify())
-
-    normal = ContentThinking(thinking="hmm", extra={"signature": "sig"})
-    assert "[redacted]" not in str(normal)
