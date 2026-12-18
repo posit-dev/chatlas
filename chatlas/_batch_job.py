@@ -98,13 +98,7 @@ class BatchJob:
         with open(self.path, "r") as f:
             raw = json.load(f)
 
-        # State files written before built-in tools were threaded through
-        # batch requests have no "tools" hash. Treat that as the hash of an
-        # empty tool set (what those submissions actually had) rather than
-        # failing validation, so existing in-flight jobs keep working after
-        # an upgrade. A chat that now has built-in tools still correctly
-        # fails the hash comparison below, since no empty-tools submission
-        # could have included them.
+        # Older state files have no tools hash; their batches were sent without tools.
         raw.get("hash", {}).setdefault("tools", self._hash([]))
         state = BatchState.model_validate(raw)
 
@@ -145,11 +139,7 @@ class BatchJob:
             "prompts": self._hash([str(p) for p in self.prompts]),
             "user_turns": self._hash([str(turn) for turn in turns]),
             "tools": self._hash(
-                [
-                    {"type": type(t).__name__, **vars(t)}
-                    for t in self.tools.values()
-                    if isinstance(t, ToolBuiltIn)
-                ]
+                [{"type": type(t).__name__, **vars(t)} for t in self.tools.values()]
             ),
         }
 

@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 from chatlas import (
     AssistantTurn,
+    Chat,
     ChatAnthropic,
     ChatGoogle,
     ChatGroq,
@@ -163,8 +164,8 @@ def test_batch_normalizes_rich_tool_results_for_provider():
 
     def batch_submit_mock(
         conversations: list[list[Turn]],
-        _data_model: type[BaseModel] | None = None,
-        _tools: dict[str, Any] | None = None,
+        data_model: type[BaseModel] | None = None,
+        tools: dict[str, Any] | None = None,
         *,
         model: Model,
     ) -> dict[str, str]:
@@ -192,7 +193,7 @@ def test_builtin_tools_are_passed_to_batch_submit():
 
     def batch_submit_mock(
         conversations: list[list[Turn]],
-        _data_model: type[BaseModel] | None = None,
+        data_model: type[BaseModel] | None = None,
         tools: dict[str, Any] | None = None,
         *,
         model: Model,
@@ -230,7 +231,7 @@ def test_tools_hash_detects_changed_builtin_tool_options():
     configuration, not just its definition, or a changed option would go
     undetected and silently reuse a stale batch."""
 
-    def make_chat(**tool_kwargs: Any) -> ChatOpenAI:
+    def make_chat(**tool_kwargs: Any) -> Chat:
         chat = ChatOpenAI(model="gpt-4o-mini", api_key="dummy")
         chat.register_tool(tool_web_search(**tool_kwargs))
         chat.provider.batch_submit = lambda *args, **kwargs: {"id": "123"}
