@@ -257,8 +257,9 @@ class OpenAICompletionsProvider(
         )
         return await self._async_client.chat.completions.create(**kwargs)  # type: ignore
 
-    def _use_strict(self, model: Model) -> bool:
-        return self._strict
+    def _strict_flag(self, model: Model) -> bool | None:
+        """The structured-output `strict` flag to send, or None to omit it."""
+        return True if self._strict else None
 
     def _chat_perform_args(
         self,
@@ -306,8 +307,9 @@ class OpenAICompletionsProvider(
             # Strict mode (constrained decoding) is an OpenAI implementation
             # detail, not part of JSON Schema; only opt in for backends that
             # actually enforce it.
-            if self._use_strict(model):
-                json_schema["strict"] = True
+            strict = self._strict_flag(model)
+            if strict is not None:
+                json_schema["strict"] = strict
             kwargs_full["response_format"] = {
                 "type": "json_schema",
                 "json_schema": json_schema,
