@@ -73,7 +73,7 @@ class ModelInfo(TypedDict):
     "The size of the model in bytes"
 
     max_context_length: NotRequired[int | None]
-    "The maximum context length (input + output tokens) the provider reports for this model"
+    "The maximum context length (in tokens) the provider reports for this model"
 
     provider: NotRequired[str]
     "The provider of the model"

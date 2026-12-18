@@ -87,9 +87,13 @@ def test_ollama_model_none_can_list_models(monkeypatch):
 
 def test_ollama_model_none_errors_when_chatting(monkeypatch):
     monkeypatch.setattr("chatlas._provider_ollama.has_ollama", lambda base_url: True)
-    monkeypatch.setattr(
-        "chatlas._provider_ollama.ollama_model_ids", lambda base_url: _MODEL_IDS
-    )
+    requested: list[str] = []
+
+    def fake_model_ids(base_url: str) -> list[str]:
+        requested.append(base_url)
+        return _MODEL_IDS
+
+    monkeypatch.setattr("chatlas._provider_ollama.ollama_model_ids", fake_model_ids)
 
     chat = ChatOllama(model=None, base_url="http://localhost:11434")
 
@@ -97,6 +101,9 @@ def test_ollama_model_none_errors_when_chatting(monkeypatch):
         ValueError, match="Must specify model. Available models: qwen3:4b, llama3.2"
     ):
         chat.chat("Hello")
+
+    # Model discovery uses the server root, not the `/v1` chat endpoint.
+    assert requested == ["http://localhost:11434"] * 2
 
 
 def test_ollama_unavailable_model_local_guidance(monkeypatch):
@@ -205,6 +212,8 @@ def test_ollama_model_info_reports_max_context_length(monkeypatch):
             "max_context_length": 32768,
         }
     ]
+
+
 def test_ollama_no_model_still_errors_on_chat(monkeypatch):
     monkeypatch.setattr("chatlas._provider_ollama.has_ollama", lambda base_url: True)
     monkeypatch.setattr(
