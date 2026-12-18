@@ -383,6 +383,11 @@ CONVERSE_IMAGE_FORMATS: dict[str, ImageFormatType] = {
     "image/webp": "webp",
 }
 
+# httpx's own default (5s for every phase, including the read) is far too short
+# for a non-streamed response. This matches the Anthropic and OpenAI SDKs'
+# DEFAULT_TIMEOUT, which ChatBedrock()'s other two APIs already use.
+DEFAULT_CONVERSE_TIMEOUT = httpx.Timeout(600.0, connect=5.0)
+
 
 def converse_tool_spec(tool: Tool | ToolBuiltIn) -> ToolTypeDef:
     if isinstance(tool, ToolBuiltIn):
@@ -455,6 +460,8 @@ class BedrockConverseProvider(
         sync_client_kwargs, async_client_kwargs = split_httpx_client_kwargs(
             client_kwargs
         )
+        sync_client_kwargs.setdefault("timeout", DEFAULT_CONVERSE_TIMEOUT)
+        async_client_kwargs.setdefault("timeout", DEFAULT_CONVERSE_TIMEOUT)
         self._client = httpx.Client(
             auth=auth, base_url=resolved_base_url, **sync_client_kwargs
         )

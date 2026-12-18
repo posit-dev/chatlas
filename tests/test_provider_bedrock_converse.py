@@ -1510,6 +1510,38 @@ class TestConverseDispatch:
         assert provider._async_client._transport_for_url(url) is transport
 
 
+class TestClientTimeout:
+    def test_default_timeout_is_not_httpxs_5_second_default(self):
+        # httpx.Client()/AsyncClient() default to a 5s timeout for every
+        # phase (connect, read, write, pool), which is too short for a
+        # non-streamed Bedrock response -- the default here should instead
+        # match what the Anthropic/OpenAI SDKs use for this same endpoint.
+        provider = BedrockConverseProvider(
+            aws_profile=None,
+            aws_region="us-east-1",
+            base_url=None,
+        )
+
+        assert provider._client.timeout != httpx.Timeout(5.0)
+        assert provider._async_client.timeout != httpx.Timeout(5.0)
+        assert provider._client.timeout.read is None or provider._client.timeout.read > 5.0
+        assert (
+            provider._async_client.timeout.read is None
+            or provider._async_client.timeout.read > 5.0
+        )
+
+    def test_user_supplied_timeout_overrides_the_default(self):
+        provider = BedrockConverseProvider(
+            aws_profile=None,
+            aws_region="us-east-1",
+            base_url=None,
+            kwargs={"timeout": httpx.Timeout(2.0)},
+        )
+
+        assert provider._client.timeout == httpx.Timeout(2.0)
+        assert provider._async_client.timeout == httpx.Timeout(2.0)
+
+
 class TestStructuredOutputAndCaching:
     def provider(
         self,
