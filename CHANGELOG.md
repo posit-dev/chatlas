@@ -61,7 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * A cancelled (`StreamController.cancel()`) or interrupted (e.g. an abandoned stream, Ctrl-C) request or tool call no longer looks like a success in OpenTelemetry traces; it's now marked as an error with an `error.type`, as failed requests already were. (#470)
 * `batch_chat()` and friends no longer silently drop built-in tools such as `tool_web_search()` from batch requests, so batched responses actually reflect web search (and other built-in tools) as expected. Registering a regular (Python-executing) tool on the chat now raises a clear error before submission instead, since a batch request can't run tool code. (#511)
 * `batch_chat()` and friends now fail up front with `ChatPosit()` instead of partway through submission, since the Posit AI gateway doesn't support batch requests. (#511)
-* `ChatOpenRouter()` turns now report OpenRouter's actual per-request cost instead of always `None`, and `.list_models()` now returns OpenRouter's own per-model rates instead of unpriced, generic model info. (#514)
+* `ChatOpenRouter()` turns now report OpenRouter's actual per-request cost instead of always `None`, and `.list_models()` now returns OpenRouter's own per-model rates and context length instead of unpriced, generic model info. (#514)
 * `ChatBedrock()` now works with models that some AWS regions serve only through the Responses or Messages API (e.g. Gemma 4 in `eu-central-1`). (#512)
 * Generator tools ("progressive results") now work with `.chat_async()` and `.stream_async()`.
 * MCP tools registered with a `namespace` can now be called. (#458)
