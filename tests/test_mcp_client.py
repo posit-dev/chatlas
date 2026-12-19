@@ -49,8 +49,9 @@ def sync_http_mcp_server(server_file: str):
                     f"http://localhost:{ENV_VARS['MCP_PORT']}", timeout=1
                 )
                 break
-            except urllib.error.HTTPError:
+            except urllib.error.HTTPError as err:
                 # Any HTTP response (even 404) means the server is up
+                err.close()
                 break
             # OSError: vcrpy's patched http.client lets connection errors
             # escape urllib's URLError wrapping
@@ -773,6 +774,36 @@ class TestRegisterMCPToolsAsync:
             assert not chat._mcp_manager.has_registrations
 
     @pytest.mark.asyncio
+    async def test_headers(self):
+        chat = ChatOpenAI()
+        async with http_mcp_server("http_auth.py") as url:
+            await chat.register_mcp_tools_async(
+                url=url, headers={"Authorization": "Bearer secret"}
+            )
+            res = await chat._tools["add"].func(x=1, y=2)
+            assert res.value == {"result": 3}
+
+    @pytest.mark.asyncio
+    async def test_headers_persistent_session(self):
+        # The path that servers on older MCP revisions fall back to
+        from chatlas._mcp_manager import MCPSessionManager
+
+        manager = MCPSessionManager()
+        async with http_mcp_server("http_auth.py") as url:
+            info = await manager.register_http_stream_tools(
+                url=url,
+                name=None,
+                include_tools=(),
+                exclude_tools=(),
+                namespace=None,
+                transport_kwargs={},
+                headers={"Authorization": "Bearer secret"},
+            )
+            res = await info.tools["add"].func(x=1, y=2)
+            assert res.value == {"result": 3}
+            await manager.close_sessions()
+
+    @pytest.mark.asyncio
     async def test_close_async_keeps_stateless_registrations(self):
         # Nothing is held open for them, and their tools stay registered, so
         # cleanup_mcp_tools() must still be able to remove them afterwards
@@ -936,6 +967,30 @@ class TestRegisterMCPToolsSync:
         chat = ChatOpenAI()
         with pytest.raises(ValueError, match="Exactly one"):
             chat.register_mcp_tools()
+
+    def test_headers(self):
+        chat = ChatOpenAI()
+        with sync_http_mcp_server("http_auth.py") as url:
+            with pytest.raises(RuntimeError, match="Failed to register"):
+                chat.register_mcp_tools(url=url)
+
+            chat.register_mcp_tools(url=url, headers={"Authorization": "Bearer secret"})
+            res = chat._tools["add"].func(x=1, y=2)
+            assert res.value == {"result": 3}
+
+    def test_headers_conflicts(self):
+        chat = ChatOpenAI()
+        # The overloads already reject this; check the runtime error too
+        with pytest.raises(ValueError, match="`headers`"):
+            chat.register_mcp_tools(  # type: ignore[call-overload]
+                command=sys.executable, args=[], headers={"a": "b"}
+            )
+        with pytest.raises(ValueError, match="`headers`"):
+            chat.register_mcp_tools(
+                url="http://localhost:1/mcp",
+                headers={"a": "b"},
+                transport_kwargs={"http_client": object()},
+            )
 
     def test_sync_rejects_shared_http_client(self):
         # A shared httpx.AsyncClient is bound to the loop that created it,

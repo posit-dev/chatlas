@@ -3,9 +3,11 @@ from __future__ import annotations
 import asyncio
 import warnings
 from abc import ABC, abstractmethod
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Optional, Sequence
+from typing import TYPE_CHECKING, Any, AsyncIterator, Optional, Sequence
+
+import httpx2
 
 from ._tools import Tool, ToolBuiltIn
 from ._utils import lone_exception
@@ -187,12 +189,32 @@ class SessionInfo(ABC):
 class HTTPSessionInfo(SessionInfo):
     url: str = ""
     transport_kwargs: dict[str, Any] = field(default_factory=dict)
+    headers: dict[str, str] | None = None
 
     def make_transport(self):
         try_import_mcp()
         from mcp.client.streamable_http import streamable_http_client
 
-        return streamable_http_client(self.url, **self.transport_kwargs)
+        if self.headers is None:
+            return streamable_http_client(self.url, **self.transport_kwargs)
+        return self.transport_with_headers(self.headers)
+
+    @asynccontextmanager
+    async def transport_with_headers(
+        self, headers: dict[str, str]
+    ) -> AsyncIterator[Any]:
+        # A fresh HTTP client per connection, since one is bound to the event
+        # loop that created it. streamable_http_client() doesn't close a client
+        # it's given, so close it here. The timeouts match the client that
+        # streamable_http_client() would otherwise create.
+        from mcp.client.streamable_http import streamable_http_client
+
+        timeout = httpx2.Timeout(30.0, read=300.0)
+        async with httpx2.AsyncClient(headers=headers, timeout=timeout) as http_client:
+            async with streamable_http_client(
+                self.url, http_client=http_client, **self.transport_kwargs
+            ) as streams:
+                yield streams
 
     @property
     def location(self) -> str:
@@ -288,6 +310,7 @@ class MCPSessionManager:
         exclude_tools: Sequence[str],
         namespace: str | None,
         transport_kwargs: dict[str, Any],
+        headers: dict[str, str] | None = None,
     ):
         session_info = HTTPSessionInfo(
             name=name or "",
@@ -296,6 +319,7 @@ class MCPSessionManager:
             exclude_tools=exclude_tools,
             namespace=namespace,
             transport_kwargs=transport_kwargs or {},
+            headers=headers,
         )
 
         # Launch background task that runs until MCP session is *shutdown*

@@ -79,6 +79,17 @@ For example, if you have an MCP server already running at `http://localhost:8000
 chat.register_mcp_tools(url="http://localhost:8000/mcp")
 ```
 
+If the server requires authentication, pass the headers it expects (e.g., an API token) with `headers`:
+
+```python
+import os
+
+chat.register_mcp_tools(
+    url="https://example.com/mcp",
+    headers={"Authorization": f"Bearer {os.environ['MY_MCP_TOKEN']}"},
+)
+```
+
 Either way, chatlas asks the server for its tools once, when you register it.
 After that, each tool call is self-contained: chatlas connects to the server (or, with stdio, starts it) just for that call.
 So there's nothing left open, and nothing to clean up when you're done.
@@ -98,8 +109,8 @@ It's also what you'll need in these cases:
   `.register_mcp_tools_async()` works with them by keeping a connection to the server open.
 * **Stdio servers that are slow to start, or whose tools get called often.** With `.register_mcp_tools()`, each tool call starts a new server process, which adds the server's startup time to every call (about half a second for a Python server).
   By default, `.register_mcp_tools_async()` keeps one server process running instead.
-* **HTTP servers that need a custom HTTP client**, e.g. to send an authorization header.
-  Pass one with `transport_kwargs={"http_client": httpx2.AsyncClient(headers=...)}`.
+* **HTTP servers that need a custom HTTP client**, e.g. with a proxy or custom authentication flow.
+  Pass one with `transport_kwargs={"http_client": httpx2.AsyncClient(...)}`.
   `.register_mcp_tools()` doesn't support this, since each of its tool calls runs in its own event loop.
 
 The tools that `.register_mcp_tools_async()` registers can only be used in async chats (e.g., `.chat_async()` and `.stream_async()`).
