@@ -8,6 +8,11 @@ way to build services that LLMs can use to gain context.
 This includes a standard way to provide [tools](../get-started/tools.qmd) (i.e., functions) for an LLM to call from another program or machine.
 There are now [many useful MCP server implementations available](https://glama.ai/mcp/servers) to help extend the capabilities of your chat application with minimal effort.
 
+For example, [MCP Console](#mcp-console) gives an LLM a live R, Python, and SQL session to work in.
+Register it with a chatlas chat, drop that chat into a [Shiny](https://shiny.posit.co/py/) app, and you have a data analysis assistant that runs real code, shows its plots right in the conversation, and remembers its work from one question to the next:
+
+![A Shiny chatbot using MCP Console. Asked to add a third die to 10,000 dice rolls it simulated earlier, the LLM reuses those rolls and plots the two distributions side by side.](../images/mcp-console-shiny.png){class="shadow rounded" width="85%"}
+
 In this article, you'll learn how to both register existing MCP tools with chatlas as well as author your own custom MCP tools.
 
 ::: callout-note
@@ -97,7 +102,7 @@ The registered tools work in both synchronous (e.g., `.chat()`) and asynchronous
 
 ### Async code and older servers {#async}
 
-In async code, such as a [Shiny app](#advanced-example-code-execution), use [`.register_mcp_tools_async()`](../reference/Chat.qmd#register_mcp_tools_async), the async counterpart of `.register_mcp_tools()`:
+In async code, such as a [Shiny app](#mcp-console), use [`.register_mcp_tools_async()`](../reference/Chat.qmd#register_mcp_tools_async), the async counterpart of `.register_mcp_tools()`:
 
 ```python
 await chat.register_mcp_tools_async(command="uvx", args=["mcp-server-fetch"])
@@ -216,47 +221,61 @@ add(x=5, y=-3)
 :::
 
 
-## Advanced example: Code execution
+## Example: a data analysis assistant {#mcp-console}
 
-Let's look at a more compelling use case for MCP tools: code execution.
-A tool that can execute code and return the results is a powerful way to extend the capabilities of an LLM.
-This way, LLMs can generate code based on natural language prompts (which they are quite good at!) and then execute that code to get precise and reliable results from data (which LLMs are not so good at!).
-However, allowing an LLM to execute arbitrary code is risky, as the generated code could potentially be destructive, harmful, or even malicious.
+Code execution is one of the most compelling uses for MCP tools.
+LLMs are good at writing code, but not at computing precise results from data in their heads, so letting them run code gets you answers you can check.
 
-To mitigate these risks, it's important to implement safeguards around code execution.
-This can include running code in isolated environments, restricting access to sensitive resources, and carefully validating and sanitizing inputs to the code execution tool.
-One such implementation is Pydantic's [Run Python MCP server](https://github.com/pydantic/pydantic-ai/tree/main/mcp-run-python), which provides a sandboxed environment for executing Python code safely via [Pyodide](https://pyodide.org/en/stable/) and [Deno](https://deno.com/).
+[MCP Console](https://github.com/posit-dev/mcp-console) takes this further: it gives an LLM a persistent R, Python, and SQL session.
+The LLM can load data once and keep working with it: explore, plot, fit models, and follow up on what it finds, without starting over each time.
+The code runs in an operating-system sandbox that, by default, can read files but can't modify them or reach the network.
 
-
-Below is a Shiny [chatbot](../get-started/chatbots.qmd) example that uses the Pydantic Run Python MCP server to execute Python code safely.
-Notice how, when tool calls are made, both the tool request (i.e., the code to be executed) and result (i.e., the output of the code execution) are displayed in the chat, making it much easier to understand what the LLM is doing and how it arrived at its answer.
-This is a great way to build trust in the LLM's responses, as users can see exactly what code was executed and what the results were.
+Here's the complete Shiny app behind the screenshot at the top of this article.
+To run it, you'll need [uv](https://docs.astral.sh/uv/) (which provides `uvx`) and `pip install 'chatlas[anthropic,mcp]' shinychat`.
 
 ```python
-from chatlas import ChatOpenAI
+from chatlas import ChatAnthropic
 from shiny import reactive
-from shiny.express import ui
+from shiny.express import session, ui
+from shinychat.express import Chat
 
-chat_client = ChatOpenAI()
+client = ChatAnthropic()
+
 
 @reactive.effect
 async def _():
-    await chat_client.register_mcp_tools_async(
-        command="deno",
-        args=["run", "-N", "-R=node_modules", "-W=node_modules", "--node-modules-dir=auto", "jsr:@pydantic/mcp-run-python", "stdio"],
+    await client.register_mcp_tools_async(
+        command="uvx",
+        args=["mcp-console", "serve"],
     )
 
 
-chat = ui.Chat("chat")
-chat.ui(
-    messages=["Hi! Try asking me a question that can be answered by executing Python code."],
-)
-chat.update_user_input(value="What's the 47th number in the Fibonacci sequence?")
+@session.on_ended
+async def _():
+    await client.cleanup_mcp_tools()
 
-@chat.on_user_submit
-async def _(user_input: str):
-    stream = await chat_client.stream_async(user_input, content="all")
-    await chat.append_message_stream(stream)
+
+chat = Chat("chat", client=client)
+chat.ui()
+
+ui.page_opts(fillable=True)
 ```
 
-![Screenshot of a LLM executing Python code via a tool call in a Shiny chatbot](../images/shiny-mcp-run-python.png){class="shadow rounded"}
+Console's session lives in its server process, so the app registers it with [`.register_mcp_tools_async()`](../reference/Chat.qmd#register_mcp_tools_async), which keeps one process running for the whole conversation.
+(With `.register_mcp_tools()`, each tool call would start a fresh process, and the LLM would lose its work between calls.)
+Each visitor gets their own chat and their own Console process, which `.cleanup_mcp_tools()` shuts down when they leave.
+
+[shinychat](https://posit-dev.github.io/shinychat/) recognizes Console's results and goes out of its way to display them nicely:
+
+* Plots appear right in the conversation.
+* The code behind each result is a click away: syntax-highlighted, with a copy button.
+* Each card is titled with the LLM's note about what the step does (or the language it ran).
+* Any card can expand to full screen for a closer look.
+
+So you can follow along with the analysis as it happens, and check exactly how the LLM arrived at its answer.
+
+::: callout-tip
+### Using Console outside of Shiny
+
+If you'd rather manage the Console connection yourself, for example to use it from a synchronous `.chat()`, MCP Console's Python package includes a [chatlas adapter](https://posit-dev.github.io/mcp-console/python/reference/chatlas.tools/).
+:::
