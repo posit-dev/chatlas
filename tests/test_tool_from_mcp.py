@@ -1,10 +1,12 @@
 """Test Tool.from_mcp() class method."""
 
+import threading
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from chatlas._content import ContentImageInline, ContentPDF
+from chatlas import ChatOpenAI
+from chatlas._content import ContentImageInline, ContentPDF, ContentToolRequest
 from chatlas._tools import Tool
 from chatlas.types import ContentToolResult
 
@@ -659,7 +661,7 @@ class TestToolFromMCPResultMetadata:
 
 
 class TestToolFromMCPClientFactory:
-    """Test Tool.from_mcp() with client_factory (ephemeral per-call clients)."""
+    """Test Tool._from_mcp() with client_factory (ephemeral per-call clients)."""
 
     def create_mock_mcp_tool(self):
         tool = MagicMock()
@@ -683,26 +685,30 @@ class TestToolFromMCPClientFactory:
         return result
 
     def create_mock_factory(self, text: str = "3"):
-        """Factory returning an async-CM mock client, tracking creations."""
+        """Factory returning an async-CM mock client, tracking creations and
+        the thread each call ran on."""
         creations = []
+        call_threads = []
 
         def factory():
+            async def call_tool(name, args):
+                call_threads.append(threading.current_thread())
+                return self.create_mock_result(text)
+
             client = AsyncMock()
-            client.call_tool = AsyncMock(return_value=self.create_mock_result(text))
+            client.call_tool = AsyncMock(side_effect=call_tool)
             cm = AsyncMock()
             cm.__aenter__ = AsyncMock(return_value=client)
             cm.__aexit__ = AsyncMock(return_value=None)
             creations.append(cm)
             return cm
 
-        return factory, creations
+        return factory, creations, call_threads
 
     @pytest.mark.asyncio
     async def test_client_factory_used_per_call(self):
-        factory, creations = self.create_mock_factory()
-        tool = Tool.from_mcp(
-            mcp_tool=self.create_mock_mcp_tool(), client_factory=factory
-        )
+        factory, creations, _ = self.create_mock_factory()
+        tool = Tool._from_mcp(self.create_mock_mcp_tool(), client_factory=factory)
 
         res1 = await tool.func(x=1, y=2)
         res2 = await tool.func(x=3, y=4)
@@ -716,35 +722,51 @@ class TestToolFromMCPClientFactory:
         client.call_tool.assert_awaited_with("add", {"x": 1, "y": 2})
 
     def test_sync_tool(self):
-        factory, _ = self.create_mock_factory()
-        tool = Tool.from_mcp(
-            mcp_tool=self.create_mock_mcp_tool(), client_factory=factory, sync=True
+        factory, _, _ = self.create_mock_factory()
+        tool = Tool._from_mcp(
+            self.create_mock_mcp_tool(), client_factory=factory, sync=True
         )
         assert not tool._is_async
         res = tool.func(x=1, y=2)
         assert res.value == "3"
 
     @pytest.mark.asyncio
-    async def test_sync_tool_errors_in_running_loop(self):
-        factory, _ = self.create_mock_factory()
-        tool = Tool.from_mcp(
-            mcp_tool=self.create_mock_mcp_tool(), client_factory=factory, sync=True
+    async def test_sync_tool_in_running_loop(self):
+        # e.g. `chat.chat()` from a Jupyter notebook cell
+        factory, _, _ = self.create_mock_factory()
+        tool = Tool._from_mcp(
+            self.create_mock_mcp_tool(), client_factory=factory, sync=True
         )
-        with pytest.raises(RuntimeError, match="running event loop"):
-            tool.func(x=1, y=2)
+        res = tool.func(x=1, y=2)
+        assert res.value == "3"
+
+    @pytest.mark.asyncio
+    async def test_sync_tool_in_async_chat_runs_on_the_loop(self):
+        factory, _, call_threads = self.create_mock_factory()
+        tool = Tool._from_mcp(
+            self.create_mock_mcp_tool(), client_factory=factory, sync=True
+        )
+        chat = ChatOpenAI(api_key="x")
+        chat.register_tool(tool)
+
+        request = ContentToolRequest(id="1", name="add", arguments={"x": 1, "y": 2})
+        results = [r async for r in chat._invoke_tool_async(request)]
+
+        assert [r.value for r in results] == ["3"]
+        assert results[0].error is None
+        # Awaited directly, rather than blocking the loop on a worker thread
+        assert call_threads == [threading.current_thread()]
 
     def test_requires_session_or_client_factory(self):
         with pytest.raises(ValueError, match="Exactly one"):
-            Tool.from_mcp(mcp_tool=self.create_mock_mcp_tool())
+            Tool._from_mcp(self.create_mock_mcp_tool())
         with pytest.raises(ValueError, match="Exactly one"):
-            Tool.from_mcp(
+            Tool._from_mcp(
+                self.create_mock_mcp_tool(),
                 session=AsyncMock(),
-                mcp_tool=self.create_mock_mcp_tool(),
                 client_factory=self.create_mock_factory()[0],
             )
 
     def test_sync_requires_client_factory(self):
         with pytest.raises(ValueError, match="`sync=True` requires `client_factory`"):
-            Tool.from_mcp(
-                session=AsyncMock(), mcp_tool=self.create_mock_mcp_tool(), sync=True
-            )
+            Tool._from_mcp(self.create_mock_mcp_tool(), session=AsyncMock(), sync=True)

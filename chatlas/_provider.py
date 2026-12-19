@@ -179,7 +179,7 @@ class Provider(
             f"The `{tool.name}` built-in tool is not supported by {self.name}."
             + (f" {hint}" if hint else "")
             + " Consider registering a custom tool, or an MCP server (see"
-            " `Chat.register_mcp_tools_stdio_async()`), with equivalent"
+            " `Chat.register_mcp_tools()`), with equivalent"
             " functionality instead."
         )
 

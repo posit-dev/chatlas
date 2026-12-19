@@ -14,6 +14,7 @@ from pathlib import Path
 import httpx
 import pytest
 from chatlas import ChatOpenAI
+from chatlas._content import ContentToolRequest
 from chatlas._tools import Tool
 
 try:
@@ -884,10 +885,28 @@ class TestRegisterMCPToolsSync:
         assert not chat._mcp_manager.has_registrations
 
     @pytest.mark.asyncio
-    async def test_registration_in_running_loop_errors(self):
+    async def test_registration_in_running_loop(self):
+        # e.g. from a Jupyter notebook cell, which runs inside an event loop
         chat = ChatOpenAI()
-        with pytest.raises(RuntimeError, match="running event loop"):
-            chat.register_mcp_tools(url="http://localhost:1/mcp")
+        chat.register_mcp_tools(
+            command=sys.executable,
+            args=[str(MCP_SERVER_DIR / "stdio_subtract_multiply.py")],
+        )
+        res = chat._tools["multiply"].func(a=2, b=3)
+        assert res.value == {"result": 6}
+
+    @pytest.mark.asyncio
+    async def test_tools_work_in_async_chat(self):
+        chat = ChatOpenAI()
+        chat.register_mcp_tools(
+            command=sys.executable,
+            args=[str(MCP_SERVER_DIR / "stdio_subtract_multiply.py")],
+        )
+        request = ContentToolRequest(
+            id="1", name="multiply", arguments={"a": 2, "b": 3}
+        )
+        results = [r async for r in chat._invoke_tool_async(request)]
+        assert [(r.value, r.error) for r in results] == [({"result": 6}, None)]
 
     def test_url_and_command_mutually_exclusive(self):
         chat = ChatOpenAI()

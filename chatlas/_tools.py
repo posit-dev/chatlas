@@ -157,12 +157,10 @@ class Tool:
     @classmethod
     def from_mcp(
         cls: type["Tool"],
-        session: "MCPClient | MCPClientSession | None" = None,
-        mcp_tool: "MCPTool | None" = None,
+        session: "MCPClient | MCPClientSession",
+        mcp_tool: "MCPTool",
         *,
         name: Optional[str] = None,
-        client_factory: "MCPClientFactory | None" = None,
-        sync: bool = False,
     ) -> "Tool":
         """
         Create a Tool from an MCP tool
@@ -171,21 +169,12 @@ class Tool:
         ----------
         session
             The MCP client (or client session) to use for calling the tool.
-            Mutually exclusive with `client_factory`.
         mcp_tool
             The MCP tool to wrap.
         name
             The name of the tool as advertised to the LLM. Defaults to the MCP
             tool's name. The MCP server is always called with the MCP tool's
             own name, regardless of this value.
-        client_factory
-            A zero-argument callable returning a fresh async-context-managed
-            MCP client per call (for stateless, per-request servers).
-            Mutually exclusive with `session`.
-        sync
-            If True, the tool's func is synchronous (each call runs the async
-            call in a fresh event loop via `asyncio.run()`). If False, the
-            func is async.
 
         Returns
         -------
@@ -203,8 +192,24 @@ class Tool:
         `extra["content"]`. Errored results raise instead and never surface
         `_meta` or `structuredContent`.
         """
-        if mcp_tool is None:
-            raise ValueError("`mcp_tool` is required.")
+        return cls._from_mcp(mcp_tool, session=session, name=name)
+
+    @classmethod
+    def _from_mcp(
+        cls: type["Tool"],
+        mcp_tool: "MCPTool",
+        *,
+        session: "MCPClient | MCPClientSession | None" = None,
+        client_factory: "MCPClientFactory | None" = None,
+        name: Optional[str] = None,
+        sync: bool = False,
+    ) -> "Tool":
+        """
+        Like `from_mcp()`, but can also call the tool through a fresh client
+        per call (`client_factory`, for stateless servers), and can give the
+        tool a synchronous func (`sync=True`, which requires `client_factory`
+        since a `session` is bound to the event loop that created it).
+        """
         if (session is None) == (client_factory is None):
             raise ValueError(
                 "Exactly one of `session` or `client_factory` must be provided."
@@ -293,24 +298,11 @@ class Tool:
                 mcp_tool.annotations.model_dump(by_alias=True, exclude_none=True),
             )
 
-        tool_name = name or mcp_tool.name
-        async_func = _utils.wrap_async(_call)
-        func: Callable[..., Any]
-        if sync:
-
-            def sync_func(**args: Any) -> ContentToolResult:
-                return _utils.run_coro_sync(
-                    lambda: async_func(**args),
-                    what=f"call MCP tool '{tool_name}'",
-                )
-
-            func = sync_func
-        else:
-            func = async_func
+        func: Callable[..., Any] = _utils.BlockingCall(_call) if sync else _call
 
         return cls(
             func=func,
-            name=tool_name,
+            name=name or mcp_tool.name,
             description=mcp_tool.description or "",
             parameters=params,
             annotations=annotations,

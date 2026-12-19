@@ -163,11 +163,11 @@ class SessionInfo(ABC):
             # Only the chatlas-side name is namespaced: the server must still be
             # called with its own tool name, so don't mutate the MCP tool object
             name = f"{self.namespace}.{tool.name}" if self.namespace else tool.name
-            self_tools[name] = Tool.from_mcp(
+            self_tools[name] = Tool._from_mcp(
+                tool,
                 session=client if client_factory is None else None,
-                mcp_tool=tool,
-                name=name,
                 client_factory=client_factory,
+                name=name,
                 sync=sync,
             )
 
