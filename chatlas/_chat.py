@@ -2384,11 +2384,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
         Note
         ----
-        With `command`, each tool call launches a new server process, which
-        adds the server's startup time to every call (about half a second for
-        a Python server). If a server is slow to start, or its tools get called
-        often, `.register_mcp_tools_async()` can keep one process running
-        instead.
+        With `command`, each tool call launches a new server process. Anything
+        the server keeps in memory (e.g., a browser session or a database
+        connection) is lost between calls, and the server's startup time is
+        added to every call (about half a second for a Python server). For a
+        server that keeps state, is slow to start, or gets called often,
+        `.register_mcp_tools_async()` can keep one process running instead.
 
         Examples
         --------

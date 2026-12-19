@@ -107,8 +107,10 @@ It's also what you'll need in these cases:
 
 * **Servers on older MCP protocol revisions.** Self-contained tool calls require a server on MCP revision 2026-07-28 or later; `.register_mcp_tools()` raises an error for older servers.
   `.register_mcp_tools_async()` works with them by keeping a connection to the server open.
-* **Stdio servers that are slow to start, or whose tools get called often.** With `.register_mcp_tools()`, each tool call starts a new server process, which adds the server's startup time to every call (about half a second for a Python server).
+* **Stdio servers that keep state between tool calls**, e.g. a browser session, an open database connection, or anything else held in the server's memory.
+  With `.register_mcp_tools()`, each tool call starts a new server process, so that state is lost from one call to the next.
   By default, `.register_mcp_tools_async()` keeps one server process running instead.
+* **Stdio servers that are slow to start, or whose tools get called often.** A new process per call also adds the server's startup time to every call (about half a second for a Python server).
 * **HTTP servers that need a custom HTTP client**, e.g. with a proxy or custom authentication flow.
   Pass one with `transport_kwargs={"http_client": httpx2.AsyncClient(...)}`.
   `.register_mcp_tools()` doesn't support this, since each of its tool calls runs in its own event loop.
