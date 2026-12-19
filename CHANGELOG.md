@@ -92,6 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `Chat.export()` and `interpolate_file()` now always use UTF-8, so they no longer fail or garble text on non-UTF-8 systems. (#437)
 * The Inspect integration (e.g. `chat.to_solver()`) no longer crashes on conversations that include thinking content. (#493)
 * `ChatBedrock()` no longer drops redacted reasoning when streaming. (#468)
+* `ChatSnowflake()` no longer errors with `ValueError: Unexpected streaming delta type: anthropic` when `claude-sonnet-5` streams extended thinking; thinking content is now surfaced as `ContentThinking` and replayed on later turns, in both streaming and non-streaming responses. (#431)
 * `ChatAnthropic()` no longer drops redacted thinking blocks, which could cause errors in multi-turn conversations that use extended thinking with tool calls. (#508)
 * `ChatGoogle()` now reports the same `finish_reason` values as other providers (e.g. `"content_filter"` and `"tool_use"`) instead of raw Gemini values. (#473)
 * `content_image_url()` no longer ignores `detail` for `data:` URLs. (#467)

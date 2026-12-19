@@ -19,6 +19,8 @@ from ._content import (
     Content,
     ContentJson,
     ContentText,
+    ContentThinking,
+    ContentThinkingDelta,
     ContentToolRequest,
     ContentToolResult,
 )
@@ -412,7 +414,14 @@ class SnowflakeProvider(
         if not chunk.choices:
             return []
         delta = chunk.choices[0].delta
-        if delta is None or "content" not in delta:
+        if delta is None:
+            return []
+        if delta.get("type") == "anthropic":
+            thinking = delta["content_list"][-1]["anthropic"]["thinking"].get(
+                "thinking"
+            )
+            return [ContentThinkingDelta(thinking=thinking)] if thinking else []
+        if "content" not in delta:
             return []
         return [ContentText.model_construct(text=delta["content"])]
 
@@ -469,17 +478,34 @@ class SnowflakeProvider(
                 raise ValueError(
                     f"Unexpected tool_use delta: {new_delta}. Please report this issue."
                 )
+        # Text and thinking deltas carry no block-boundary marker, so only the
+        # item at the tail of content_list can still be open: a delta of the same
+        # type extends it, anything else starts a new block.
         elif new_delta["type"] == "text":
             text = new_delta["text"]
-            # find most recent content with type: "text" and append to that
-            for i in range(len(content_list) - 1, -1, -1):
-                if content_list[i].get("type") == "text":
-                    content_list[i]["text"] += text
-                    break
-            else:
-                # if we don't find it, just append to the end
-                # this shouldn't happen, but just in case
+            last = content_list[-1] if content_list else None
+            if last is not None and last.get("type") == "text":
+                last["text"] += text
+            # Snowflake ends every stream with an empty text delta.
+            elif text:
                 content_list.append({"type": "text", "text": text})
+        elif new_delta["type"] == "anthropic":
+            # A thinking block streams as "thinking" fragments, then "signature"
+            # fragments.
+            new_thinking = new_content_list[-1]["anthropic"]["thinking"]
+            last = content_list[-1] if content_list else None
+            if last is not None and last.get("type") == "anthropic":
+                thinking = last["anthropic"]["thinking"]
+                if "thinking" in new_thinking:
+                    thinking["thinking"] = (
+                        thinking.get("thinking", "") + new_thinking["thinking"]
+                    )
+                if "signature" in new_thinking:
+                    thinking["signature"] = (
+                        thinking.get("signature", "") + new_thinking["signature"]
+                    )
+            else:
+                content_list.append(new_content_list[-1])
         else:
             raise ValueError(
                 f"Unexpected streaming delta type: {new_delta['type']}. Please report this issue."
@@ -577,6 +603,24 @@ class SnowflakeProvider(
                             },
                         }
                     )
+                elif isinstance(x, ContentThinking):
+                    # Snowflake rejects a replayed thinking block unless both
+                    # "thinking" and "signature" are non-empty.
+                    extra = x.extra or {}
+                    signature = extra.get("signature")
+                    if x.thinking and signature:
+                        req.content_list = req.content_list or []
+                        req.content_list.append(
+                            {
+                                "type": "anthropic",
+                                "anthropic": {
+                                    "thinking": {
+                                        "thinking": x.thinking,
+                                        "signature": signature,
+                                    }
+                                },
+                            }
+                        )
                 elif isinstance(x, ContentJson):
                     text = orjson.dumps(x.value).decode("utf-8")
                     req.content = req.content or text
@@ -610,6 +654,16 @@ class SnowflakeProvider(
                     contents.append(parse_structured_json(content["text"]))
                 else:
                     contents.append(ContentText(text=content["text"]))
+            elif "anthropic" in content:
+                thinking = content["anthropic"].get("thinking", {})
+                contents.append(
+                    ContentThinking(
+                        thinking=thinking.get("thinking", ""),
+                        extra={"signature": thinking["signature"]}
+                        if "signature" in thinking
+                        else None,
+                    )
+                )
             elif "tool_use_id" in content:
                 params = content.get("input", "{}")
                 try:
