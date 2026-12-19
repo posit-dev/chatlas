@@ -2080,7 +2080,8 @@ def test_anthropic_non_claude_name_starts_at_tool_call():
 def test_bad_request_without_api_message_still_falls_back():
     # anthropic SDK 1.x errors have no `api_message`.
     err = bad_request(CIRCULAR_SCHEMA_ERROR)
-    del err.api_message
+    if hasattr(err, "api_message"):
+        del err.api_message
     chat = ChatAnthropic(model="claude-sonnet-4-6")
     create, calls = scripted_create(err, extraction_message({"title": "Intro"}))
     with patch.object(chat.provider._client.messages, "create", side_effect=create):  # type: ignore[attr-defined]
