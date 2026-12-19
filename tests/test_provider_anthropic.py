@@ -54,11 +54,11 @@ from chatlas._provider_anthropic import (
     anthropic_document_sources,
     anthropic_fetch_result,
     serving_model,
-    supports_structured_outputs,
 )
 from chatlas._provider_anthropic import (
     normalize_finish_reason as anthropic_normalize_finish_reason,
 )
+from chatlas._structured_output import fallback_instruction, supports_structured_outputs
 from chatlas._tokens import get_token_cost, token_usage, tokens_reset
 from chatlas.types import (
     ContentCitation,
@@ -1848,3 +1848,242 @@ def test_structured_json_beside_web_search_is_still_json():
         isinstance(c, ContentJson) and c.value == {"city": "Paris", "temp": 21}
         for c in turn.contents
     )
+
+
+class Section(BaseModel):
+    title: str
+    subsections: list["Section"] = []
+
+
+CIRCULAR_SCHEMA_ERROR = (
+    "output_config.format.schema: Invalid schema: Circular reference detected "
+    "in schema definitions: Section -> Section."
+)
+FORCED_TOOL_ERROR = 'tool_choice: type "tool" and "any" are not supported for this model.'
+
+
+def bad_request(message: str):
+    import anthropic
+
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+    body = {"type": "error", "error": {"type": "invalid_request_error", "message": message}}
+    return anthropic.BadRequestError(
+        f"Error code: 400 - {body}",
+        response=httpx2.Response(400, request=request),
+        body=body,
+    )
+
+
+def extraction_message(data: dict) -> "Message":
+    msg = structured_message(
+        [
+            ToolUseBlock(
+                type="tool_use",
+                id="toolu_1",
+                name="_structured_tool_call",
+                input={"data": data},
+            )
+        ],
+        stop_reason="tool_use",
+    )
+    msg.usage = Usage(input_tokens=1, output_tokens=1)
+    return msg
+
+
+def scripted_create(*outcomes):
+    """A `messages.create` replacement that raises or returns `outcomes` in order."""
+    calls: list[dict] = []
+
+    def create(**kwargs):
+        calls.append(kwargs)
+        outcome = outcomes[min(len(calls), len(outcomes)) - 1]
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    return create, calls
+
+
+def test_native_schema_rejection_falls_back_to_forced_tool():
+    chat = ChatAnthropic(model="claude-sonnet-4-6")
+    create, calls = scripted_create(
+        bad_request(CIRCULAR_SCHEMA_ERROR),
+        extraction_message({"title": "Intro"}),
+    )
+    with patch.object(chat.provider._client.messages, "create", side_effect=create):  # type: ignore[attr-defined]
+        assert chat.chat_structured("Intro", data_model=Section) == Section(title="Intro")
+        assert "output_config" in calls[0]
+        assert calls[1]["tool_choice"] == {"type": "tool", "name": "_structured_tool_call"}
+        assert "output_config" not in calls[1]
+
+        chat.chat_structured("Intro", data_model=Section)
+    assert len(calls) == 3
+    assert calls[2]["tool_choice"]["type"] == "tool"
+
+
+def test_forced_rejection_falls_back_to_unforced_with_instruction():
+    from chatlas._structured_output import fallback_instruction
+
+    instruction = fallback_instruction("_structured_tool_call")
+
+    chat = ChatAnthropic(model="claude-sonnet-5-5", system_prompt="Be terse.")
+    create, calls = scripted_create(
+        bad_request(CIRCULAR_SCHEMA_ERROR),
+        bad_request(FORCED_TOOL_ERROR),
+        extraction_message({"title": "Intro"}),
+    )
+    with patch.object(chat.provider._client.messages, "create", side_effect=create):  # type: ignore[attr-defined]
+        assert chat.chat_structured("Intro", data_model=Section) == Section(title="Intro")
+    assert len(calls) == 3
+    unforced = calls[2]
+    assert "tool_choice" not in unforced
+    assert "output_config" not in unforced
+    assert [t["name"] for t in unforced["tools"]] == ["_structured_tool_call"]
+    assert unforced["system"][0]["text"] == "Be terse."
+    assert unforced["system"][-1] == {"type": "text", "text": instruction}
+    # The instruction is only part of the request, never the conversation.
+    assert all(instruction not in str(t) for t in chat.get_turns(include_system_prompt=True))
+
+
+def test_unforced_instruction_with_string_system_kwarg():
+    from chatlas._structured_output import fallback_instruction
+
+    instruction = fallback_instruction("_structured_tool_call")
+
+    provider = cast(AnthropicProvider, ChatAnthropic(model="claude-sonnet-5-5").provider)
+    model = Model(name="claude-sonnet-5-5", structured_output_mode="tool")
+    provider._structured_output.fall_back(
+        "forced_tool", model, Person, FORCED_TOOL_ERROR
+    )
+    args = provider._chat_perform_args(
+        stream=False,
+        turns=[UserTurn(["John, 42"])],
+        tools={},
+        data_model=Person,
+        kwargs={"system": "Be terse."},
+        model=model,
+    )
+    assert args["system"] == [
+        {"type": "text", "text": "Be terse."},
+        {"type": "text", "text": instruction},
+    ]
+
+
+def test_unforced_rung_drops_a_tool_choice_kwarg():
+    provider = cast(AnthropicProvider, ChatAnthropic(model="claude-sonnet-5-5").provider)
+    model = Model(name="claude-sonnet-5-5", structured_output_mode="tool")
+    provider._structured_output.fall_back(
+        "forced_tool", model, Person, FORCED_TOOL_ERROR
+    )
+    args = provider._chat_perform_args(
+        stream=False,
+        turns=[UserTurn(["John, 42"])],
+        tools={},
+        data_model=Person,
+        kwargs={"tool_choice": {"type": "any"}},
+        model=model,
+    )
+    assert "tool_choice" not in args
+
+
+def test_batch_requests_carry_the_system_prompt():
+    chat = ChatAnthropic(model="claude-sonnet-5-5", system_prompt="Be terse.")
+    provider = cast(AnthropicProvider, chat.provider)
+    model = Model(name="claude-sonnet-5-5", structured_output_mode="tool")
+    provider._structured_output.fall_back(
+        "forced_tool", model, Person, FORCED_TOOL_ERROR
+    )
+    turns = [*chat.get_turns(include_system_prompt=True), UserTurn(["John, 42"])]
+    with patch.object(provider._client.messages.batches, "create") as create:
+        provider.batch_submit([turns], data_model=Person, model=model)
+    (request,) = create.call_args.kwargs["requests"]
+    system = request["params"]["system"]
+    assert [block["text"] for block in system] == [
+        "Be terse.",
+        fallback_instruction("_structured_tool_call"),
+    ]
+
+
+def test_unrelated_bad_request_is_not_retried():
+    import anthropic
+
+    chat = ChatAnthropic(model="claude-sonnet-5-5")
+    create, calls = scripted_create(bad_request("max_tokens: must be greater than 0"))
+    with patch.object(chat.provider._client.messages, "create", side_effect=create):  # type: ignore[attr-defined]
+        with pytest.raises(anthropic.BadRequestError, match="max_tokens"):
+            chat.chat_structured("Intro", data_model=Section)
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_async_native_schema_rejection_falls_back():
+    chat = ChatAnthropic(model="claude-sonnet-4-6")
+    create, calls = scripted_create(
+        bad_request(CIRCULAR_SCHEMA_ERROR),
+        extraction_message({"title": "Intro"}),
+    )
+
+    async def acreate(**kwargs):
+        return create(**kwargs)
+
+    with patch.object(chat.provider._async_client.messages, "create", side_effect=acreate):  # type: ignore[attr-defined]
+        result = await chat.chat_structured_async("Intro", data_model=Section)
+    assert result == Section(title="Intro")
+    assert len(calls) == 2
+    assert calls[1]["tool_choice"]["type"] == "tool"
+
+
+def test_prose_reply_raises_clear_error():
+    provider = cast(AnthropicProvider, chat_func().provider)
+    msg = structured_message([TextBlock(type="text", text="Glad it's sunny!")])
+    with pytest.raises(ValueError, match="didn't return structured data"):
+        provider._as_turn(msg, has_data_model=True)
+
+
+@pytest.mark.vcr
+def test_recursive_schema_falls_back_to_tool_call():
+    chat = ChatAnthropic(model="claude-sonnet-5-5")
+    result = chat.chat_structured(
+        "Outline: 1. Intro (1.1 Motivation, 1.2 Scope), 2. Methods.",
+        data_model=Section,
+    )
+    assert result.subsections
+
+
+@pytest.mark.vcr
+def test_stream_recursive_schema_falls_back_to_tool_call():
+    chat = ChatAnthropic(model="claude-sonnet-5-5")
+    with pytest.warns(UserWarning, match="can.t stream"):
+        chunks = list(
+            chat.stream(
+                "Outline: 1. Intro (1.1 Motivation, 1.2 Scope), 2. Methods.",
+                data_model=Section,
+            )
+        )
+    section = Section.model_validate_json("".join(chunks))
+    assert section.subsections
+
+
+def test_anthropic_non_claude_name_starts_at_tool_call():
+    provider = cast(AnthropicProvider, ChatAnthropic(model="deepseek-chat").provider)
+    args = provider._chat_perform_args(
+        stream=False,
+        turns=[UserTurn(["John, 42"])],
+        tools={},
+        data_model=Person,
+        model=Model(name="deepseek-chat"),
+    )
+    assert "output_config" not in args
+    assert args["tool_choice"] == {"type": "tool", "name": "_structured_tool_call"}
+
+
+def test_bad_request_without_api_message_still_falls_back():
+    # anthropic SDK 1.x errors have no `api_message`.
+    err = bad_request(CIRCULAR_SCHEMA_ERROR)
+    if hasattr(err, "api_message"):
+        del err.api_message
+    chat = ChatAnthropic(model="claude-sonnet-4-6")
+    create, calls = scripted_create(err, extraction_message({"title": "Intro"}))
+    with patch.object(chat.provider._client.messages, "create", side_effect=create):  # type: ignore[attr-defined]
+        assert chat.chat_structured("Intro", data_model=Section) == Section(title="Intro")
+    assert len(calls) == 2

@@ -70,9 +70,11 @@ class Model:
     structured_output_mode
         How to extract structured data (`data_model=`) from a model that
         offers more than one way, which currently means Claude. `"auto"` (the
-        default) uses the model's native structured output when it has one,
-        and a tool call otherwise. `"native"` and `"tool"` force one or the
-        other. Models with a single way ignore this.
+        default) uses the model's native structured output, which streams, and
+        falls back to a tool call when the model or the schema isn't supported
+        (e.g., a recursive model). `"native"` uses only native structured
+        output; `"tool"` uses only the tool call, which doesn't stream. Models
+        with a single way ignore this.
 
     Examples
     --------

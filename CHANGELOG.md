@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `ChatBedrockAnthropic()` structured output (`data_model=`) no longer fails with a 400 on Claude Opus 5.5 and Sonnet 5.5.
 * A tool that returns `Content` objects (as MCP adapters do) no longer makes the next request fail with a 400. (#494)
 * `.stream(data_model=)` and `.stream_async(data_model=)` no longer crash or yield nothing when the data is extracted with a tool call, as with `ChatAnthropic(structured_output_mode="tool")`, older Claude models, and `ChatBedrock()`. They now warn and yield the complete JSON as a single chunk. (#317)
+* Structured output (`data_model=`) with Claude no longer fails with a 400 for schemas that Claude's native structured output rejects, such as a recursive model (`subsections: list["Section"]`) or one with many optional fields. chatlas now retries with a tool call. (#535)
+* `batch_chat()` and `batch_chat_structured()` with `ChatAnthropic()` no longer ignore the system prompt. (#535)
 * `chat.app()` no longer fails on startup with shinychat 0.8.0 or later when the chat already has turns, and those earlier turns now appear in the app. To show them, `.app()` turns off shinychat's own conversation history; pass `history=True` to keep it instead. (#512)
 * `ChatBedrock()` no longer fails with a 400 when earlier turns contain tool calls but no tools are registered, such as in a restored chat. (#536)
 * Resuming a chat that ended with an unanswered tool request no longer fails on providers built on Chat Completions (`ChatOpenAICompletions()`, `ChatOpenRouter()`, `ChatGroq()`, etc.). (#476)
