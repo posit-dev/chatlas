@@ -84,6 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `ChatPosit()` now sends requests to the right endpoint after `chat.model` is switched between Claude and non-Claude models. (#430)
 * Anthropic-backed providers (`ChatAnthropic()`, `ChatPosit()`, `ChatBedrock()`, etc.) no longer fail with `Invalid signature in thinking block` when the conversation history contains reasoning from a non-Claude model. (#430)
 * Streaming from Chat Completions-based providers no longer drops text from servers that send an empty `reasoning` field.
+* Streaming responses from `ChatOllama()`, `ChatGroq()`, `ChatDeepSeek()`, `ChatOpenRouter()`, `ChatDatabricks()`, `ChatGoogle()`, and `ChatOpenAICompletions()` no longer silently drop text when a chunk exactly repeats everything streamed so far (e.g. a response that starts with two `"\n"` chunks). (#436)
 * `ChatOpenAI()` now supports multi-turn conversations with OpenAI-compatible servers such as llama.cpp.
 * Bedrock-backed providers now work with `content_pdf_url()` and `content_document_url()`: chatlas downloads the file, since Bedrock can't fetch URLs itself. (#410)
 * `ChatBedrock()` no longer fails after a guardrail returns an empty response. (#426)
