@@ -25,7 +25,7 @@ from ._content import (
 from ._model import Model, as_model
 from ._provider import Provider, StandardModelParamNames, StandardModelParams
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
-from ._turn import AssistantTurn, Turn
+from ._turn import AssistantTurn, Turn, parse_structured_json
 from ._utils import drop_none
 
 if TYPE_CHECKING:
@@ -607,8 +607,7 @@ class SnowflakeProvider(
         for content in content_list:
             if "text" in content:
                 if parse_json:
-                    data = orjson.loads(content["text"])
-                    contents.append(ContentJson(value=data))
+                    contents.append(parse_structured_json(content["text"]))
                 else:
                     contents.append(ContentText(text=content["text"]))
             elif "tool_use_id" in content:

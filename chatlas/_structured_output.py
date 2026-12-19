@@ -7,9 +7,8 @@ native output can't handle the model or the schema.
 from __future__ import annotations
 
 import re
-from typing import Any, Callable, Literal, Optional
+from typing import Callable, Literal, Optional
 
-import orjson
 from pydantic import BaseModel
 
 from ._model import Model
@@ -123,15 +122,6 @@ def fallback_instruction(tool_name: str) -> str:
     # Without this, Claude 5.5 often answers a conversational prompt in prose
     # instead of calling an unforced extraction tool.
     return f"Respond by calling the `{tool_name}` tool."
-
-
-def parse_structured_text(text: str) -> Any:
-    try:
-        return orjson.loads(text)
-    except orjson.JSONDecodeError:
-        raise ValueError(
-            f"The model didn't return structured data. It replied: {text[:200]!r}"
-        ) from None
 
 
 def starts_native_by_default(model_name: str) -> bool:

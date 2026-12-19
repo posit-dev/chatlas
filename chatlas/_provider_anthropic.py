@@ -58,7 +58,6 @@ from ._provider import (
 from ._structured_output import (
     StructuredOutputLadder,
     fallback_instruction,
-    parse_structured_text,
     supports_structured_outputs,
 )
 from ._tokens import get_price_info
@@ -67,10 +66,12 @@ from ._tools_builtin import ToolWebFetch, ToolWebSearch
 from ._turn import (
     AssistantTurn,
     FinishReason,
+    StructuredOutputError,
     SystemTurn,
     Turn,
     UserTurn,
     check_finish_reason,
+    parse_structured_json,
 )
 from ._utils import split_http_client_kwargs
 
@@ -1226,28 +1227,42 @@ class AnthropicProvider(
         for content in completion.content:
             if content.type == "text":
                 if uses_new_output_format:
-                    value = parse_structured_text(content.text)
-                    contents.append(ContentJson(value=value))
+                    contents.append(parse_structured_json(content.text))
                 else:
                     contents.append(ContentText(text=content.text))
                     contents.extend(anthropic_citations(content, fetch_sources))
             elif content.type == "tool_use":
                 # Typed as a dict, but `stream_merge_chunks()` can leave a string.
                 raw_input = cast(object, content.input)
+                is_extraction = (
+                    uses_old_tool_approach and content.name == "_structured_tool_call"
+                )
                 if isinstance(raw_input, str):
+                    if is_extraction:
+                        raise StructuredOutputError(
+                            "The model didn't return data in the expected shape.",
+                            reply=raw_input[:200],
+                        )
                     raise ValueError(f"Invalid JSON input: {raw_input[:200]!r}")
-                if uses_old_tool_approach and content.name == "_structured_tool_call":
+                if is_extraction:
                     if not isinstance(content.input, dict):
-                        raise ValueError(
+                        raise StructuredOutputError(
                             "Expected data extraction tool to return a dictionary."
                         )
                     if "data" not in content.input:
-                        raise ValueError(
+                        raise StructuredOutputError(
                             "Expected data extraction tool to return a 'data' field."
                         )
                     else:
-                        d = cast(dict, content.input["data"])
-                        contents.append(ContentJson(value=d))
+                        d = content.input["data"]
+                        if not isinstance(d, dict):
+                            # Checked here because parse_structured_json()
+                            # would decode a JSON-encoded string.
+                            raise StructuredOutputError(
+                                "Expected data extraction tool to return a "
+                                "dictionary for 'data'."
+                            )
+                        contents.append(parse_structured_json(d))
                 else:
                     contents.append(
                         ContentToolRequest(

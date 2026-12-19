@@ -65,6 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `ChatBedrock()` no longer fails with a 400 when earlier turns contain tool calls but no tools are registered, such as in a restored chat. (#536)
 * Resuming a chat that ended with an unanswered tool request no longer fails on providers built on Chat Completions (`ChatOpenAICompletions()`, `ChatOpenRouter()`, `ChatGroq()`, etc.). (#476)
 * Token usage and cost are no longer under-reported for `ChatGoogle()`/`ChatVertex()` with built-in tools such as URL context and search, or for streamed `ChatAnthropic()`/`ChatBedrockAnthropic()` turns that use server tools such as web search. (#485, #466)
+* `parallel_chat_structured()` and `batch_chat_structured()` no longer crash when one prompt's response is truncated, isn't JSON, or doesn't match `data_model`. That prompt's result is an exception (parallel) or `None` (batch), and a warning lists which prompts failed. (#509)
+* `ChatGoogle()` and `ChatVertex()` no longer fail to extract structured data when `reasoning` is set; the model's reasoning text was being parsed as the JSON answer. (#509)
 * `.get_tokens()` now includes cache reads in totals and counts cache writes correctly for Claude and Bedrock. `ChatOpenAI()`, `ChatAzureOpenAI()`, and `ChatBedrock()` now include GPT-5.6+ cache-write premiums in cost estimates. (#517, #520, #521)
 * `token_usage()` costs now match `.get_cost()` for OpenAI's `flex` and `priority` service tiers. (#517)
 * `.get_cost(token_price=...)` now charges Claude cache writes at your input rate without a premium. (#517)

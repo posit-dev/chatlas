@@ -2,7 +2,6 @@ import pytest
 from chatlas._structured_output import (
     StructuredOutputLadder,
     fallback_instruction,
-    parse_structured_text,
     supports_structured_outputs,
 )
 from chatlas.types import Model, StructuredOutputMode
@@ -133,13 +132,6 @@ def test_message_for_other_rung_is_ignored():
     assert not ladder.fall_back("native", SONNET, Person, NO_FORCED_TOOL)
     assert not ladder.fall_back("unforced_tool", SONNET, Person, CIRCULAR)
     assert ladder.rung(SONNET, Person) == "native"
-
-
-def test_parse_structured_text():
-    assert parse_structured_text('{"a": 1}') == {"a": 1}
-    with pytest.raises(ValueError, match="didn't return structured data") as e:
-        parse_structured_text("Glad to hear it's nice out!")
-    assert "Glad to hear" in str(e.value)
 
 
 def test_fallback_instruction_names_the_tool():

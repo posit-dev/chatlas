@@ -53,6 +53,7 @@ from ._turn import (
     Turn,
     UserTurn,
     check_finish_reason,
+    parse_structured_json,
 )
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
@@ -569,11 +570,8 @@ class OpenAICompletionsProvider(
 
         if message.content:
             if parse_json:
-                data = message.content
                 # Some providers (e.g., Cloudflare) may already provide a dict
-                if not isinstance(data, dict):
-                    data = orjson.loads(data)
-                contents.append(ContentJson(value=data))
+                contents.append(parse_structured_json(message.content))
             else:
                 contents.append(ContentText(text=message.content))
 

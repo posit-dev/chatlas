@@ -106,7 +106,7 @@ name='Fatima' age=35
 
 :::
 
-Each result holds both the extracted data (`.data`) and the full `Chat` object (`.chat`), in case you also want to inspect the conversation that produced it.
+Each successful result holds both the extracted data (`.data`) and the full `Chat` object (`.chat`), in case you also want to inspect the conversation that produced it.
 
 ### Tool calling
 
@@ -137,6 +137,15 @@ The `on_error` parameter controls what happens when a request fails:
 - `"stop"`: stop processing and raise an error.
 
 With `"return"` and `"continue"`, the returned list has one element per prompt: a successful result, an `Exception` (if the request failed), or `None` (if the request was never submitted).
+
+With `parallel_chat_structured()`, a response that can't be converted to the data model (for example, because it was truncated) is returned as an `Exception` in that prompt's slot, whatever `on_error` is set to, and a warning lists which prompts failed.
+So, before reading `.data`, skip any results that aren't successful:
+
+```python
+for res in results:
+    if isinstance(res, ctl.types.StructuredChatResult):
+        print(res.data)
+```
 
 ## Batch requests
 

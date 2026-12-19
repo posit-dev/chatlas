@@ -36,7 +36,7 @@ from chatlas._provider_bedrock_converse import (
     decode_eventstream_async,
 )
 from chatlas._tokens import get_token_cost
-from chatlas._turn import AssistantTurn, UserTurn
+from chatlas._turn import AssistantTurn, StructuredOutputError, UserTurn
 from pydantic import BaseModel
 
 from .conftest import (
@@ -2941,7 +2941,7 @@ class TestStructuredOutputFallback:
                 "usage": {"inputTokens": 1, "outputTokens": 1, "totalTokens": 2},
             },
         )
-        with pytest.raises(ValueError, match="didn't return structured data"):
+        with pytest.raises(StructuredOutputError, match="Glad it's sunny"):
             self.provider()._as_turn(response, has_data_model=True)
 
     def test_native_stream_with_empty_text_block_and_reasoning(self):

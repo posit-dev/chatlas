@@ -58,7 +58,13 @@ from ._provider_openai_generic import (
 )
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
 from ._tools_builtin import ToolWebSearch
-from ._turn import AssistantTurn, FinishReason, Turn, check_finish_reason
+from ._turn import (
+    AssistantTurn,
+    FinishReason,
+    Turn,
+    check_finish_reason,
+    parse_structured_json,
+)
 from ._typing_extensions import TypedDict
 
 if TYPE_CHECKING:
@@ -574,8 +580,7 @@ class OpenAIProvider(
                     if x.type != "output_text":
                         continue
                     if parse_json:
-                        data = orjson.loads(x.text)
-                        contents.append(ContentJson(value=data))
+                        contents.append(parse_structured_json(x.text))
                     else:
                         contents.append(ContentText(text=x.text))
                         for a in x.annotations or []:

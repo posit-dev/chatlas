@@ -2,12 +2,20 @@
 
 import pytest
 from chatlas import (
+    AssistantTurn,
     ChatOpenAI,
     parallel_chat,
     parallel_chat_structured,
     parallel_chat_text,
 )
+from chatlas._parallel import StructuredChatResult, structured_chat_result
+from chatlas.types import ContentJson, ContentText
 from pydantic import BaseModel
+
+
+class Person(BaseModel):
+    name: str
+    age: int
 
 
 @pytest.mark.vcr
@@ -143,3 +151,237 @@ async def test_parallel_chat_empty_prompts_with_error_handling():
 
     results = await parallel_chat(chat, [], on_error="stop")
     assert results == []
+
+
+def _chat_with_last_turn(*contents, finish_reason=None) -> ChatOpenAI:
+    """A ChatOpenAI with a fake final assistant turn, no network calls involved."""
+    chat = ChatOpenAI(api_key="fake-key")
+    chat.set_turns(
+        [AssistantTurn(list(contents), finish_reason=finish_reason)],
+    )
+    return chat
+
+
+def test_structured_chat_result_passes_through_non_chat_values():
+    """Request failures (Exception) and unsubmitted requests (None) are
+    untouched, since there's no turn to extract data from."""
+    error = ValueError("boom")
+    assert structured_chat_result(error, Person) is error
+    assert structured_chat_result(None, Person) is None
+
+
+def test_structured_chat_result_extracts_valid_data():
+    chat = _chat_with_last_turn(
+        ContentJson(value={"name": "Alex", "age": 42}),
+        finish_reason="success",
+    )
+
+    result = structured_chat_result(chat, Person)
+
+    assert isinstance(result, StructuredChatResult)
+    assert result.data == Person(name="Alex", age=42)
+    assert result.chat is chat
+
+
+def test_structured_chat_result_records_missing_json_as_error():
+    """A response with no JSON content (e.g. a prose refusal) doesn't crash
+    the whole call; it comes back as an exception for that one prompt."""
+    chat = _chat_with_last_turn(
+        ContentText(text="I'm sorry, I can't do that."),
+        finish_reason="success",
+    )
+
+    result = structured_chat_result(chat, Person)
+
+    assert isinstance(result, Exception)
+    assert "Data extraction failed" in str(result)
+
+
+def test_structured_chat_result_records_schema_mismatch_as_error():
+    """Valid JSON that doesn't match `data_model` is an error for that one
+    prompt, not a crash for the whole call."""
+    chat = _chat_with_last_turn(
+        ContentJson(value={"name": "Alex"}),  # missing required `age`
+        finish_reason="success",
+    )
+
+    result = structured_chat_result(chat, Person)
+
+    assert isinstance(result, Exception)
+
+
+def _patch_submit_turns_async(monkeypatch, responses):
+    """Replace Chat._submit_turns_async() with a fake that, per call (in
+    order), either raises the given exception or appends a valid assistant
+    turn -- so parallel_chat_structured() can be exercised without a live
+    API call."""
+    from chatlas._chat import Chat
+
+    calls = iter(responses)
+
+    async def fake_submit_turns_async(self, user_turn, *args, **kwargs):
+        response = next(calls)
+        if isinstance(response, Exception):
+            raise response
+        self._turns.extend([user_turn, response])
+        return
+        yield  # pragma: no cover - makes this an async generator
+
+    monkeypatch.setattr(Chat, "_submit_turns_async", fake_submit_turns_async)
+
+
+def _ok_turn(name: str = "Alex", age: int = 42) -> AssistantTurn:
+    return AssistantTurn(
+        [ContentJson(value={"name": name, "age": age})],
+        finish_reason="success",
+    )
+
+
+@pytest.mark.asyncio
+async def test_parallel_chat_structured_incomplete_response_does_not_block_others(
+    monkeypatch,
+):
+    """A truncated response is a per-prompt data problem, not a request
+    failure, so it shouldn't stop later prompts from being submitted under
+    the default on_error="return" (which otherwise does exactly that after
+    a genuine request failure)."""
+    from chatlas._turn import StructuredOutputError
+
+    _patch_submit_turns_async(
+        monkeypatch,
+        [StructuredOutputError("Response was truncated."), _ok_turn(), _ok_turn()],
+    )
+
+    chat = ChatOpenAI(api_key="fake-key")
+    results = await parallel_chat_structured(
+        chat,
+        ["p1", "p2", "p3"],
+        Person,
+        max_active=1,
+        on_error="return",
+    )
+
+    assert len(results) == 3
+    assert isinstance(results[0], Exception)
+    assert isinstance(results[1], StructuredChatResult)
+    assert isinstance(results[2], StructuredChatResult)
+
+
+@pytest.mark.asyncio
+async def test_parallel_chat_structured_stop_mode_records_unusable_responses(
+    monkeypatch,
+):
+    """As in ellmer, on_error only governs failed requests: under "stop", an
+    unusable response still lands in its own slot and later prompts run."""
+    from chatlas._turn import StructuredOutputError
+
+    mismatched_turn = AssistantTurn(
+        [ContentJson(value={"name": "Alex"})],  # missing required `age`
+        finish_reason="success",
+    )
+    _patch_submit_turns_async(
+        monkeypatch,
+        [StructuredOutputError("Response was truncated."), mismatched_turn, _ok_turn()],
+    )
+
+    chat = ChatOpenAI(api_key="fake-key")
+    results = await parallel_chat_structured(
+        chat, ["p1", "p2", "p3"], Person, max_active=1, on_error="stop"
+    )
+
+    assert isinstance(results[0], StructuredOutputError)
+    assert isinstance(results[1], Exception)
+    assert isinstance(results[2], StructuredChatResult)
+
+
+@pytest.mark.asyncio
+async def test_parallel_chat_structured_malformed_json_does_not_block_others(
+    monkeypatch,
+):
+    """Malformed or wrong-shaped JSON is a per-prompt data problem, not a
+    request failure, so it shouldn't stop later prompts."""
+    from chatlas._turn import StructuredOutputError
+
+    _patch_submit_turns_async(
+        monkeypatch,
+        [StructuredOutputError("bad json"), _ok_turn(), _ok_turn()],
+    )
+
+    chat = ChatOpenAI(api_key="fake-key")
+    results = await parallel_chat_structured(
+        chat,
+        ["p1", "p2", "p3"],
+        Person,
+        max_active=1,
+        on_error="return",
+    )
+
+    assert len(results) == 3
+    assert isinstance(results[0], Exception)
+    assert isinstance(results[1], StructuredChatResult)
+    assert isinstance(results[2], StructuredChatResult)
+
+
+@pytest.mark.asyncio
+async def test_parallel_chat_structured_unrelated_json_decode_error_still_blocks(
+    monkeypatch,
+):
+    """A decode error unrelated to structured output (e.g. a tool call's
+    malformed arguments) is still a request failure, so it blocks later
+    submissions under on_error="return"."""
+    import json
+
+    _patch_submit_turns_async(
+        monkeypatch,
+        [json.JSONDecodeError("bad json", "{", 0), _ok_turn(), _ok_turn()],
+    )
+
+    chat = ChatOpenAI(api_key="fake-key")
+    results = await parallel_chat_structured(
+        chat,
+        ["p1", "p2", "p3"],
+        Person,
+        max_active=1,
+        on_error="return",
+    )
+
+    assert len(results) == 3
+    assert isinstance(results[0], Exception)
+    assert results[1] is None
+    assert results[2] is None
+
+
+@pytest.mark.asyncio
+async def test_parallel_chat_structured_warns_once_for_unusable_responses(
+    monkeypatch,
+):
+    """As in ellmer, one warning names each prompt whose response was
+    unusable. A failed request isn't included."""
+    from chatlas._turn import StructuredOutputError
+
+    mismatched_turn = AssistantTurn(
+        [ContentJson(value={"name": "Alex"})],  # missing required `age`
+        finish_reason="success",
+    )
+    _patch_submit_turns_async(
+        monkeypatch,
+        [
+            StructuredOutputError("Response was truncated."),
+            _ok_turn(),
+            mismatched_turn,
+            RuntimeError("request failed"),
+        ],
+    )
+
+    chat = ChatOpenAI(api_key="fake-key")
+    with pytest.warns(UserWarning) as record:
+        await parallel_chat_structured(
+            chat, ["p1", "p2", "p3", "p4"], Person, max_active=1, on_error="continue"
+        )
+
+    assert len(record) == 1
+    msg = str(record[0].message)
+    assert "Failed to extract data from 2/4 prompts" in msg
+    assert "* 0: Response was truncated." in msg
+    assert "* 2: " in msg
+    assert "request failed" not in msg

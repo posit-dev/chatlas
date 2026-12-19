@@ -54,6 +54,7 @@ from ._turn import (
     Turn,
     UserTurn,
     check_finish_reason,
+    parse_structured_json,
 )
 
 if TYPE_CHECKING:
@@ -545,9 +546,7 @@ class GoogleProvider(
         for merged_candidate in completion.get("candidates") or []:
             grounding_metadata = merged_candidate.get("grounding_metadata")
             if grounding_metadata:
-                citation_contents.extend(
-                    google_grounding_citations(grounding_metadata)
-                )
+                citation_contents.extend(google_grounding_citations(grounding_metadata))
                 activity_contents.extend(google_search_contents(grounding_metadata))
             url_context_metadata = merged_candidate.get("url_context_metadata")
             if url_context_metadata:
@@ -825,9 +824,7 @@ class GoogleProvider(
         for part in parts:
             text = part.get("text")
             if text:
-                if parse_json:
-                    contents.append(ContentJson(value=orjson.loads(text)))
-                elif part.get("thought"):
+                if part.get("thought"):
                     thinking_extra: dict[str, object] = {}
                     thought_signature = part.get("thought_signature")
                     if thought_signature is not None:
@@ -835,6 +832,8 @@ class GoogleProvider(
                     contents.append(
                         ContentThinking(thinking=text, extra=thinking_extra)
                     )
+                elif parse_json:
+                    contents.append(parse_structured_json(text))
                 else:
                     contents.append(ContentText(text=text))
             function_call = part.get("function_call")

@@ -60,6 +60,7 @@ from chatlas._provider_anthropic import (
 )
 from chatlas._structured_output import fallback_instruction, supports_structured_outputs
 from chatlas._tokens import get_token_cost, token_usage, tokens_reset
+from chatlas._turn import StructuredOutputError
 from chatlas.types import (
     ContentCitation,
     ContentText,
@@ -1850,6 +1851,47 @@ def test_structured_json_beside_web_search_is_still_json():
     )
 
 
+def test_anthropic_legacy_structured_tool_rejects_string_encoded_data():
+    """The legacy `_structured_tool_call` path already receives decoded tool
+    arguments, so a `data` field holding a JSON-encoded *string* (instead of
+    an object) means the model nested JSON-as-text -- it shouldn't be
+    silently re-parsed and accepted."""
+    provider = AnthropicProvider(api_key="dummy")
+    msg = structured_message(
+        [
+            ToolUseBlock(
+                type="tool_use",
+                id="tool_1",
+                name="_structured_tool_call",
+                input={"data": '{"name": "Alex"}'},
+            )
+        ],
+        stop_reason="tool_use",
+    )
+
+    with pytest.raises(StructuredOutputError):
+        provider._as_turn(msg, has_data_model=True)
+
+
+def test_anthropic_structured_tool_with_unparsed_input_is_structured_error():
+    provider = AnthropicProvider(api_key="dummy")
+    msg = structured_message(
+        [
+            ToolUseBlock.model_construct(
+                type="tool_use",
+                id="tool_1",
+                name="_structured_tool_call",
+                input='{"data": {"name": "Al',
+            )
+        ],
+        stop_reason="tool_use",
+    )
+
+    with pytest.raises(StructuredOutputError) as exc_info:
+        provider._as_turn(msg, has_data_model=True)
+    assert exc_info.value.reply == '{"data": {"name": "Al'
+
+
 class Section(BaseModel):
     title: str
     subsections: list["Section"] = []
@@ -2036,7 +2078,7 @@ async def test_async_native_schema_rejection_falls_back():
 def test_prose_reply_raises_clear_error():
     provider = cast(AnthropicProvider, chat_func().provider)
     msg = structured_message([TextBlock(type="text", text="Glad it's sunny!")])
-    with pytest.raises(ValueError, match="didn't return structured data"):
+    with pytest.raises(StructuredOutputError, match="Glad it's sunny"):
         provider._as_turn(msg, has_data_model=True)
 
 

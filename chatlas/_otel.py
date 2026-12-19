@@ -13,7 +13,7 @@ from opentelemetry.trace import SpanKind, StatusCode
 
 from ._content import Content, ContentText, ContentToolRequest, ContentToolResult
 from ._tools import Tool
-from ._turn import AssistantTurn, SystemTurn, UserTurn
+from ._turn import AssistantTurn, StructuredOutputError, SystemTurn, UserTurn
 
 if TYPE_CHECKING:
     from opentelemetry.trace import Span
@@ -901,6 +901,8 @@ def record_error(span: Span, error: Exception) -> None:
     if not span.is_recording():
         return
 
+    if isinstance(error, StructuredOutputError) and not capture_content():
+        error = error.without_reply()
     span.record_exception(error)
     span.set_attribute("error.type", type(error).__name__)
     span.set_status(StatusCode.ERROR, str(error))
