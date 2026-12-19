@@ -19,7 +19,12 @@ from botocore.exceptions import (
     UnauthorizedSSOTokenError,
 )
 from chatlas import ChatBedrock
-from chatlas._content import ContentJson, ContentThinking
+from chatlas._content import (
+    ContentJson,
+    ContentThinking,
+    ContentToolRequest,
+    ContentToolResult,
+)
 from chatlas._model import Model
 from chatlas._provider_bedrock_converse import (
     BedrockConverseProvider,
@@ -30,7 +35,7 @@ from chatlas._provider_bedrock_converse import (
     decode_eventstream_async,
 )
 from chatlas._tokens import get_token_cost
-from chatlas._turn import UserTurn
+from chatlas._turn import AssistantTurn, UserTurn
 from pydantic import BaseModel
 
 from .conftest import (
@@ -707,6 +712,27 @@ class TestRequestArguments:
             "maxTokens": 4096,
             "temperature": 0.25,
         }
+
+    def test_tool_history_without_registered_tools(self):
+        tool_request = ContentToolRequest(
+            id="toolu_x", name="get_weather", arguments={"city": "Paris"}
+        )
+        turns = [
+            UserTurn("What's the weather in Paris?"),
+            AssistantTurn([tool_request]),
+            UserTurn([ContentToolResult(value="72F and sunny", request=tool_request)]),
+            UserTurn("Thanks!"),
+        ]
+        provider = BedrockConverseProvider(
+            aws_profile=None,
+            aws_region="us-east-1",
+            base_url=None,
+        )
+        args = provider._chat_perform_args(
+            False, turns, {}, model=Model(name="us.anthropic.claude-sonnet-4-6")
+        )
+        tool_names = [t["toolSpec"]["name"] for t in args["toolConfig"]["tools"]]
+        assert tool_names == ["get_weather"]
 
 
 class TestProviderCapabilities:

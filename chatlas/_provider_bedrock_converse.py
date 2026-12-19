@@ -888,6 +888,13 @@ class BedrockConverseProvider(
             inference_config.update(extra_inference_config)
         args.update(extra)
 
+        # Converse rejects tool blocks in the history unless the request has a
+        # toolConfig (e.g. a restored chat, or `include_tools=False`). Listing
+        # the history's own tools keeps the model from disowning those calls.
+        if "toolConfig" not in args:
+            if names := history_tool_names(args["messages"]):
+                args["toolConfig"] = {"tools": [unavailable_tool(n) for n in names]}
+
         extra_system = extra.get("system")
         system = (
             list(cast("list[SystemContentBlockTypeDef]", extra_system))
@@ -1247,3 +1254,23 @@ class ConverseSubmitArgs(TypedDict, total=False):
     inferenceConfig: InferenceConfigurationTypeDef
     toolConfig: ToolConfigurationTypeDef
     additionalModelRequestFields: Mapping[str, Any]
+
+
+def history_tool_names(messages: Sequence[MessageUnionTypeDef]) -> list[str]:
+    names = [
+        block["toolUse"]["name"]
+        for message in messages
+        for block in message["content"]
+        if "toolUse" in block
+    ]
+    return list(dict.fromkeys(names))
+
+
+def unavailable_tool(name: str) -> ToolTypeDef:
+    return {
+        "toolSpec": {
+            "name": name,
+            "description": "This tool is no longer available.",
+            "inputSchema": {"json": {"type": "object", "properties": {}}},
+        }
+    }
