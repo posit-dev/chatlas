@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
+import contextvars
 import functools
 import inspect
 import os
@@ -11,6 +13,7 @@ from typing import (
     Awaitable,
     Callable,
     Coroutine,
+    Generic,
     Iterable,
     TypeVar,
     cast,
@@ -237,19 +240,38 @@ def html_escape(text: str, attr: bool = True) -> str:
     return text
 
 
-def run_coro_sync(coro_fn: Callable[[], "Awaitable[T]"], *, what: str) -> T:
-    """Run an async operation from synchronous code.
+def run_coro_sync(coro: Coroutine[Any, Any, T]) -> T:
+    """Run a coroutine to completion from synchronous code.
 
-    Takes a zero-argument callable returning an awaitable (rather than a
-    coroutine) so that no coroutine is created -- and left un-awaited -- when
-    the running-loop error is raised.
+    Inside an already-running event loop (e.g. a Jupyter notebook cell), the
+    coroutine runs on a worker thread's own loop, and the caller blocks until
+    it's done.
     """
     try:
         asyncio.get_running_loop()
     except RuntimeError:
-        return asyncio.run(cast("Coroutine[Any, Any, T]", coro_fn()))
-    raise RuntimeError(
-        f"Cannot {what} from within a running event loop. Use the async "
-        "equivalents instead (e.g. `register_mcp_tools_async()`, "
-        "`chat_async()`), or call from synchronous code."
-    )
+        return asyncio.run(coro)
+
+    # copy_context() so contextvars (e.g. the active OTel span) carry over
+    ctx = contextvars.copy_context()
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    try:
+        return pool.submit(ctx.run, asyncio.run, coro).result()
+    finally:
+        # Don't wait on the worker if the caller was interrupted (e.g. Ctrl+C)
+        pool.shutdown(wait=False)
+
+
+class BlockingCall(Generic[T]):
+    """
+    A synchronous callable that blocks on an async function.
+
+    Async callers can await `.async_fn` directly instead, so they don't block
+    their event loop.
+    """
+
+    def __init__(self, async_fn: Callable[..., Coroutine[Any, Any, T]]):
+        self.async_fn = async_fn
+
+    def __call__(self, *args: Any, **kwargs: Any) -> T:
+        return run_coro_sync(self.async_fn(*args, **kwargs))

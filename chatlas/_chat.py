@@ -102,6 +102,7 @@ from ._typing_extensions import TypedDict, TypeGuard
 from ._utils import (
     MISSING,
     MISSING_TYPE,
+    BlockingCall,
     default_if_missing,
     html_escape,
     run_coro_sync,
@@ -282,9 +283,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         Asynchronous variant of `close()`.
 
         In addition to releasing the provider's resources, this also closes
-        any MCP server sessions registered via
-        `register_mcp_tools_stdio_async()` or
-        `register_mcp_tools_http_stream_async()`.
+        any MCP server connections that `register_mcp_tools_async()` keeps
+        open.
         """
         await self._mcp_manager.close_sessions()
         await self.provider.close_async()
@@ -2132,43 +2132,111 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         """
         Register tools from an MCP server (async).
 
+        The async counterpart of `.register_mcp_tools()`, for async code (e.g.,
+        a Shiny app). It also works with servers on MCP protocol revisions
+        older than 2026-07-28 (which includes many existing servers), by
+        keeping a connection to them open. Close it with
+        `.cleanup_mcp_tools()` when you're done.
+
+        Pre-requisites
+        --------------
+
+        ::: {.callout-note}
+        Requires the `mcp` package to be installed. Install it with:
+
+        ```bash
+        pip install mcp
+        ```
+        :::
+
         Parameters
         ----------
         url
-            URL of an MCP streamable HTTP server (e.g.
-            `http://localhost:8000/mcp`). Mutually exclusive with `command`.
+            URL where an MCP server is serving tools over streamable HTTP
+            (e.g., `http://localhost:8000/mcp`). Provide either `url` or
+            `command`.
         command
-            System command to start a stdio MCP server (e.g. `python`).
-            Mutually exclusive with `url`.
+            System command that starts an MCP server that communicates over
+            stdio (e.g., `python`). Provide either `url` or `command`.
         args
-            Arguments to pass to `command` (e.g. `["-m", "my_mcp_server"]`).
-            Required when `command` is provided.
+            Arguments to pass to `command` (e.g., `["my_mcp_server.py"]`).
+            Required with `command`.
         name
-            A unique name for this MCP server registration (used for cleanup).
-            Defaults to the server's reported name, or "mcp".
+            A unique name for this MCP server, for removing its tools with
+            `.cleanup_mcp_tools()`. Defaults to the name the server reports,
+            or `"mcp"`.
         include_tools
-            Only register these tools from the server.
+            Names of the server's tools to register. By default, all of them
+            are registered.
         exclude_tools
-            Register all tools except these.
+            Names of the server's tools not to register. This parameter and
+            `include_tools` are mutually exclusive.
         namespace
-            Prefix tool names with `{namespace}.` to avoid collisions.
+            A namespace to prepend to tool names (i.e., `namespace.tool_name`)
+            from this MCP server. This is primarily useful to avoid name
+            collisions with other tools already registered with the chat. This
+            namespace applies when tools are advertised to the LLM, so try
+            to use a meaningful name that describes the server and/or the tools
+            it provides. For example, if you have a server that provides tools
+            for mathematical operations, you might use `math` as the namespace.
         transport_kwargs
-            Extra keyword arguments for the transport constructor.
+            Additional keyword arguments for the transport (i.e.,
+            `mcp.client.streamable_http.streamable_http_client` for `url`, or
+            `mcp.client.stdio.stdio_client` for `command`).
         persistent
-            (stdio only.) If True (default), hold the server subprocess and
-            session open for the lifetime of the registration; close them
-            with `.cleanup_mcp_tools()`. If False, spawn a fresh subprocess
-            per tool call (only for servers speaking MCP revision
-            2026-07-28+). HTTP servers never hold a connection open on
-            2026-07-28+, regardless of this parameter.
+            Only for `command`. Whether to keep the server process running
+            between tool calls, until `.cleanup_mcp_tools()` closes it (the
+            default). With `persistent=False`, each tool call launches a new
+            server process, which only works with servers on MCP revision
+            2026-07-28 or later.
 
-        Notes
-        -----
-        With servers that speak MCP protocol revision 2026-07-28, HTTP
-        registrations are fully stateless: no connection is held open and no
-        cleanup is required (each tool call uses a short-lived client).
-        Servers on older protocol revisions fall back to a persistent
-        session automatically.
+        Returns
+        -------
+        None
+
+        See Also
+        --------
+        * `.register_mcp_tools()` : Register tools from an MCP server from
+          synchronous code.
+        * `.cleanup_mcp_tools()` : Remove registered MCP tools, and close any
+          connections to their servers.
+
+        Note
+        ----
+        With an HTTP server on MCP revision 2026-07-28 or later, each tool call
+        makes its own connection, so nothing is held open. With an older HTTP
+        server, one connection is held open until `.cleanup_mcp_tools()`.
+
+        Examples
+        --------
+
+        Launch a stdio MCP server (here, the
+        [MCP Fetch server](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch))
+        and use its tools:
+
+        ```python
+        import asyncio
+        from chatlas import ChatOpenAI
+
+
+        async def main():
+            chat = ChatOpenAI()
+            await chat.register_mcp_tools_async(
+                command="uvx",
+                args=["mcp-server-fetch"],
+            )
+            await chat.chat_async("Summarize the content at https://www.python.org")
+            await chat.cleanup_mcp_tools()
+
+
+        asyncio.run(main())
+        ```
+
+        Or connect to an MCP server that's already running over HTTP:
+
+        ```python
+        await chat.register_mcp_tools_async(url="http://localhost:8000/mcp")
+        ```
         """
         if (url is None) == (command is None):
             raise ValueError(
@@ -2226,21 +2294,125 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         transport_kwargs: Optional[dict[str, Any]] = None,
     ):
         """
-        Register tools from an MCP server (synchronous).
+        Register tools from an MCP server.
 
-        Accepts the same parameters as `.register_mcp_tools_async()`, minus
-        `persistent`. Every tool call is self-contained: HTTP servers use a
-        short-lived connection per call, and stdio servers spawn a fresh
-        subprocess per call. Nothing is held open, so no cleanup is required.
+        Registers the tools of an MCP server: one already running at a `url`
+        (streamable HTTP), or one that chatlas launches with `command` and
+        `args` (stdio). The tools work in both synchronous (e.g., `.chat()`)
+        and asynchronous (e.g., `.chat_async()`) chats.
+
+        Each tool call is self-contained, so nothing is held open, and there's
+        nothing to clean up afterwards. This requires a server on MCP protocol
+        revision 2026-07-28 or later; for older servers, use
+        `.register_mcp_tools_async()`.
+
+        Pre-requisites
+        --------------
+
+        ::: {.callout-note}
+        Requires the `mcp` package to be installed. Install it with:
+
+        ```bash
+        pip install mcp
+        ```
+        :::
+
+        Parameters
+        ----------
+        url
+            URL where an MCP server is serving tools over streamable HTTP
+            (e.g., `http://localhost:8000/mcp`). Provide either `url` or
+            `command`.
+        command
+            System command that starts an MCP server that communicates over
+            stdio (e.g., `python`). Provide either `url` or `command`.
+        args
+            Arguments to pass to `command` (e.g., `["my_mcp_server.py"]`).
+            Required with `command`.
+        name
+            A unique name for this MCP server, for removing its tools with
+            `.cleanup_mcp_tools()`. Defaults to the name the server reports,
+            or `"mcp"`.
+        include_tools
+            Names of the server's tools to register. By default, all of them
+            are registered.
+        exclude_tools
+            Names of the server's tools not to register. This parameter and
+            `include_tools` are mutually exclusive.
+        namespace
+            A namespace to prepend to tool names (i.e., `namespace.tool_name`)
+            from this MCP server. This is primarily useful to avoid name
+            collisions with other tools already registered with the chat. This
+            namespace applies when tools are advertised to the LLM, so try
+            to use a meaningful name that describes the server and/or the tools
+            it provides. For example, if you have a server that provides tools
+            for mathematical operations, you might use `math` as the namespace.
+        transport_kwargs
+            Additional keyword arguments for the transport (i.e.,
+            `mcp.client.streamable_http.streamable_http_client` for `url`, or
+            `mcp.client.stdio.stdio_client` for `command`). An `http_client`
+            isn't supported here, since each call runs in its own event loop;
+            use `.register_mcp_tools_async()` to provide one.
+
+        Returns
+        -------
+        None
 
         Raises
         ------
         RuntimeError
-            If called from within a running event loop (use
-            `.register_mcp_tools_async()` instead), or if the server only
-            speaks a legacy (pre-2026-07-28) MCP protocol revision, which
-            requires a persistent session (use
-            `.register_mcp_tools_async()` instead).
+            If the server is on an MCP protocol revision older than 2026-07-28.
+
+        See Also
+        --------
+        * `.register_mcp_tools_async()` : Register tools from an MCP server
+          from async code, or from a server on an older MCP protocol revision.
+        * `.cleanup_mcp_tools()` : Remove registered MCP tools.
+
+        Note
+        ----
+        With `command`, each tool call launches a new server process, which
+        adds the server's startup time to every call (about half a second for
+        a Python server). If a server is slow to start, or its tools get called
+        often, `.register_mcp_tools_async()` can keep one process running
+        instead.
+
+        Examples
+        --------
+
+        Assuming you have a Python script `my_mcp_server.py` that implements an
+        MCP server like so:
+
+        ```python
+        from mcp.server.mcpserver import MCPServer
+
+        app = MCPServer("my_server")
+
+
+        @app.tool(description="Add two numbers.")
+        def add(x: int, y: int) -> int:
+            return x + y
+
+
+        app.run(transport="stdio")
+        ```
+
+        You can register its tools with the chat as follows:
+
+        ```python
+        from chatlas import ChatOpenAI
+
+        chat = ChatOpenAI()
+        chat.register_mcp_tools(command="python", args=["my_mcp_server.py"])
+        chat.chat("What is 2 + 3?")
+        ```
+
+        Or, if the server is already running over HTTP (e.g., with
+        `app.run(transport="streamable-http")`):
+
+        ```python
+        chat.register_mcp_tools(url="http://localhost:8000/mcp")
+        ```
         """
         if (url is None) == (command is None):
             raise ValueError(
@@ -2249,7 +2421,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         if command is not None and args is None:
             raise ValueError("`args` is required when `command` is provided.")
         run_coro_sync(
-            lambda: self._register_mcp_tools_sync_impl(
+            self._register_mcp_tools_sync_impl(
                 url=url,
                 command=command,
                 args=args,
@@ -2258,8 +2430,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 exclude_tools=exclude_tools,
                 namespace=namespace,
                 transport_kwargs=transport_kwargs,
-            ),
-            what="register MCP tools",
+            )
         )
 
     async def _register_mcp_tools_sync_impl(
@@ -2415,6 +2586,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         """
         Register tools from an MCP server using streamable HTTP transport.
 
+        ::: {.callout-warning}
+        Deprecated: use `.register_mcp_tools_async()` (or, from synchronous
+        code, `.register_mcp_tools()`) instead.
+        :::
+
         Connects to an MCP server (that communicates over a streamable HTTP
         transport) and registers the available tools. This is useful for
         utilizing tools provided by an MCP server running on a remote server (or
@@ -2552,6 +2728,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
     ):
         """
         Register tools from a MCP server using stdio (standard input/output) transport.
+
+        ::: {.callout-warning}
+        Deprecated: use `.register_mcp_tools_async()` (or, from synchronous
+        code, `.register_mcp_tools()`) instead.
+        :::
 
         Useful for launching an MCP server and registering its tools with the chat -- all
         from the same Python process.
@@ -4635,8 +4816,10 @@ def tool_outputs(tool: Tool, request: ContentToolRequest) -> Generator[Any, None
 async def tool_outputs_async(
     tool: Tool, request: ContentToolRequest
 ) -> AsyncGenerator[Any, None]:
+    if isinstance(tool.func, BlockingCall):
+        func = tool.func.async_fn
     # Awaiting an async generator function's call fails, so it goes through wrap_async()
-    if tool._is_async and not inspect.isasyncgenfunction(tool.func):
+    elif tool._is_async and not inspect.isasyncgenfunction(tool.func):
         func = tool.func
     else:
         func = wrap_async(tool.func)
