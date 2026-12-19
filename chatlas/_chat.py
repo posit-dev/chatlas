@@ -2094,6 +2094,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         self,
         *,
         url: str,
+        headers: Optional[dict[str, str]] = None,
         name: Optional[str] = None,
         include_tools: Sequence[str] = (),
         exclude_tools: Sequence[str] = (),
@@ -2121,6 +2122,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         url: Optional[str] = None,
         command: Optional[str] = None,
         args: Optional[list[str]] = None,
+        headers: Optional[dict[str, str]] = None,
         name: Optional[str] = None,
         include_tools: Sequence[str] = (),
         exclude_tools: Sequence[str] = (),
@@ -2161,6 +2163,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         args
             Arguments to pass to `command` (e.g., `["my_mcp_server.py"]`).
             Required with `command`.
+        headers
+            HTTP headers to send with every request to a `url` server (e.g.,
+            `{"Authorization": f"Bearer {token}"}`).
         name
             A unique name for this MCP server, for removing its tools with
             `.cleanup_mcp_tools()`. Defaults to the name the server reports,
@@ -2244,10 +2249,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             )
         if command is not None and args is None:
             raise ValueError("`args` is required when `command` is provided.")
+        check_mcp_headers(headers, command=command, transport_kwargs=transport_kwargs)
         await self._register_mcp_tools_async_impl(
             url=url,
             command=command,
             args=args,
+            headers=headers,
             name=name,
             include_tools=include_tools,
             exclude_tools=exclude_tools,
@@ -2261,6 +2268,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         self,
         *,
         url: str,
+        headers: Optional[dict[str, str]] = None,
         name: Optional[str] = None,
         include_tools: Sequence[str] = (),
         exclude_tools: Sequence[str] = (),
@@ -2287,6 +2295,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         url: Optional[str] = None,
         command: Optional[str] = None,
         args: Optional[list[str]] = None,
+        headers: Optional[dict[str, str]] = None,
         name: Optional[str] = None,
         include_tools: Sequence[str] = (),
         exclude_tools: Sequence[str] = (),
@@ -2329,6 +2338,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         args
             Arguments to pass to `command` (e.g., `["my_mcp_server.py"]`).
             Required with `command`.
+        headers
+            HTTP headers to send with every request to a `url` server (e.g.,
+            `{"Authorization": f"Bearer {token}"}`).
         name
             A unique name for this MCP server, for removing its tools with
             `.cleanup_mcp_tools()`. Defaults to the name the server reports,
@@ -2420,11 +2432,13 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             )
         if command is not None and args is None:
             raise ValueError("`args` is required when `command` is provided.")
+        check_mcp_headers(headers, command=command, transport_kwargs=transport_kwargs)
         run_coro_sync(
             self._register_mcp_tools_sync_impl(
                 url=url,
                 command=command,
                 args=args,
+                headers=headers,
                 name=name,
                 include_tools=include_tools,
                 exclude_tools=exclude_tools,
@@ -2439,6 +2453,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         url: Optional[str],
         command: Optional[str],
         args: Optional[list[str]],
+        headers: Optional[dict[str, str]],
         name: Optional[str],
         include_tools: Sequence[str],
         exclude_tools: Sequence[str],
@@ -2456,13 +2471,14 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     "`transport_kwargs['http_client']` is not supported by "
                     "`.register_mcp_tools()`: a shared async HTTP client is "
                     "bound to the event loop that created it, but the sync API "
-                    "runs each call in a fresh loop. Use "
-                    "`.register_mcp_tools_async()` to provide a custom HTTP "
-                    "client."
+                    "runs each call in a fresh loop. To send headers (e.g. for "
+                    "auth), use `headers=`; for other client settings, use "
+                    "`.register_mcp_tools_async()`."
                 )
             info: SessionInfo = HTTPSessionInfo(
                 name=name or "",
                 url=url,
+                headers=headers,
                 include_tools=include_tools,
                 exclude_tools=exclude_tools,
                 namespace=namespace,
@@ -2502,6 +2518,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         url: Optional[str],
         command: Optional[str],
         args: Optional[list[str]],
+        headers: Optional[dict[str, str]],
         name: Optional[str],
         include_tools: Sequence[str],
         exclude_tools: Sequence[str],
@@ -2520,6 +2537,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     HTTPSessionInfo(
                         name=name or "",
                         url=url,
+                        headers=headers,
                         include_tools=include_tools,
                         exclude_tools=exclude_tools,
                         namespace=namespace,
@@ -2530,6 +2548,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 # Handshake-era servers need a held session
                 session_info = await self._mcp_manager.register_http_stream_tools(
                     url=url,
+                    headers=headers,
                     name=name,
                     include_tools=include_tools,
                     exclude_tools=exclude_tools,
@@ -4809,3 +4828,20 @@ async def tool_outputs_async(
                 yield x
     else:
         yield res
+
+
+def check_mcp_headers(
+    headers: Optional[dict[str, str]],
+    *,
+    command: Optional[str],
+    transport_kwargs: Optional[dict[str, Any]],
+) -> None:
+    if headers is None:
+        return
+    if command is not None:
+        raise ValueError("`headers` only applies to an MCP server at a `url`.")
+    if transport_kwargs and "http_client" in transport_kwargs:
+        raise ValueError(
+            "Provide `headers` or `transport_kwargs['http_client']`, not both. "
+            "To send headers with your own HTTP client, set them on the client."
+        )
