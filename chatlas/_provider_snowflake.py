@@ -154,7 +154,7 @@ def ChatSnowflake(
         https://docs.snowflake.com/en/developer-guide/snowpark/python/creating-session#connect-by-specifying-connection-parameters
     """
 
-    model = as_model(model, default="claude-sonnet-5-5")
+    model = as_model(model, default="claude-sonnet-5")
 
     return Chat(
         provider=SnowflakeProvider(
