@@ -14,16 +14,20 @@ from chatlas._content import (
     ContentUploaded,
     WebSource,
 )
+from chatlas._model import Model
+from chatlas._provider_bedrock import BedrockResponsesProvider
 from chatlas._provider_openai import OpenAIProvider, as_input_param
 from chatlas._provider_openai import (
     normalize_finish_reason as openai_normalize_finish_reason,
 )
+from chatlas._tokens import get_token_cost
 from chatlas.types import ContentCitation, ContentText, ContentToolRequestSearch
 from openai.types.responses import (
     Response,
-    ResponseOutputTextAnnotationAddedEvent,
     ResponseOutputMessage,
     ResponseOutputText,
+    ResponseOutputTextAnnotationAddedEvent,
+    ResponseUsage,
 )
 from openai.types.responses.response_output_text_annotation_added_event import (
     AnnotationURLCitation,
@@ -785,3 +789,118 @@ def test_structured_json_beside_web_search_is_still_json():
         isinstance(c, ContentJson) and c.value == {"city": "Paris", "temp": 21}
         for c in turn.contents
     )
+
+
+def usage_completion(**details) -> Response:
+    # 12000 input tokens, of which 4000 are read from the cache.
+    usage = ResponseUsage.model_validate(
+        {
+            "input_tokens": 12000,
+            "output_tokens": 100,
+            "total_tokens": 12100,
+            "input_tokens_details": {
+                "cached_tokens": 4000,
+                "cache_write_tokens": 0,
+                **details,
+            },
+            "output_tokens_details": {"reasoning_tokens": 0},
+        }
+    )
+    return Response.construct(
+        id="resp_1",
+        model="gpt-5.6",
+        status="completed",
+        service_tier="default",
+        output=[],
+        usage=usage,
+    )
+
+
+def test_openai_cache_writes_count_as_input_tokens():
+    provider = OpenAIProvider(api_key="dummy")
+    completion = usage_completion(
+        cache_write_tokens=7000,
+        cache_write_tokens_details={"ttl_30m_tokens": 7000, "ttl_12h_tokens": 0},
+    )
+    assert provider.value_tokens(completion) == (12000 - 4000, 100, 4000)
+
+
+@pytest.mark.parametrize(
+    "ttl_30m, ttl_12h, billed_input",
+    [(7001, 0, 9750.25), (0, 7001, 18501.5), (3000, 4000, 14750)],
+)
+def test_openai_cache_writes_cost_extra(
+    ttl_30m: int, ttl_12h: int, billed_input: float
+):
+    provider = OpenAIProvider(api_key="dummy")
+    completion = usage_completion(
+        cache_write_tokens=ttl_30m + ttl_12h,
+        cache_write_tokens_details={
+            "ttl_30m_tokens": ttl_30m,
+            "ttl_12h_tokens": ttl_12h,
+        },
+    )
+
+    expected = get_token_cost("OpenAI", "gpt-5.6", (billed_input, 100, 4000))
+    assert expected is not None
+    assert provider.value_cost(
+        completion, model=Model(name="gpt-5.6")
+    ) == pytest.approx(expected)
+
+
+def test_openai_cache_writes_without_lifetimes_cost_nothing_extra():
+    # Models that don't bill cache writes report them without the lifetime breakdown.
+    provider = OpenAIProvider(api_key="dummy")
+    completion = usage_completion(cache_write_tokens=7000)
+
+    expected = get_token_cost("OpenAI", "gpt-5.6", (8000, 100, 4000))
+    assert provider.value_cost(
+        completion, model=Model(name="gpt-5.6")
+    ) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "model, billed_input",
+    [
+        ("openai.gpt-5.6-sol", 9750),
+        ("openai.gpt-6.1-sol", 9750),
+        ("openai.gpt-5.5", 8000),
+    ],
+)
+def test_bedrock_responses_cache_writes_without_lifetimes(
+    model: str, billed_input: int
+):
+    provider = BedrockResponsesProvider(
+        aws_profile=None,
+        aws_region="us-east-1",
+        base_url=None,
+        kwargs={"api_key": "dummy"},
+    )
+    completion = usage_completion(cache_write_tokens=7000)
+    completion.model = model
+
+    expected = get_token_cost(provider.name, model, (billed_input, 100, 4000))
+    assert expected is not None
+    assert provider.value_cost(completion, model=Model(name=model)) == pytest.approx(
+        expected
+    )
+
+
+def test_openai_cache_write_cost_with_untyped_lifetimes():
+    # `openai` < 3.45 doesn't type `cache_write_tokens_details`, so it arrives
+    # as a plain dict. model_copy bypasses the SDK's nested model conversion.
+    provider = OpenAIProvider(api_key="dummy")
+    completion = usage_completion(cache_write_tokens=7000)
+    assert completion.usage is not None
+    details = completion.usage.input_tokens_details.model_copy(
+        update={
+            "cache_write_tokens_details": {"ttl_30m_tokens": 7000, "ttl_12h_tokens": 0}
+        }
+    )
+    assert isinstance(details.cache_write_tokens_details, dict)
+    completion.usage.input_tokens_details = details
+
+    expected = get_token_cost("OpenAI", "gpt-5.6", (8000 + int(0.25 * 7000), 100, 4000))
+    assert provider.value_cost(
+        completion, model=Model(name="gpt-5.6")
+    ) == pytest.approx(expected)

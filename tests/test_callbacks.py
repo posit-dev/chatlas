@@ -1,5 +1,6 @@
 import time
 
+import pytest
 from chatlas._callbacks import CallbackManager
 
 
@@ -70,3 +71,19 @@ def test_add_callback_removal():
     rm_cb1()  # should not raise an error
     # Callback list hasn't changed
     assert callbacks.get_callbacks() == cb_list
+
+
+@pytest.mark.asyncio
+async def test_invoke_async_awaits_coroutine_returned_by_sync_callback():
+    callbacks = CallbackManager()
+    ran = False
+
+    async def do_work():
+        nonlocal ran
+        ran = True
+
+    callbacks.add(lambda: do_work())  # noqa: PLW0108
+
+    await callbacks.invoke_async()
+
+    assert ran is True

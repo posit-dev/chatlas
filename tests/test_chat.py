@@ -6,6 +6,7 @@ import warnings
 import pytest
 from chatlas import (
     AssistantTurn,
+    Chat,
     ChatAnthropic,
     ChatOpenAI,
     ChatOpenAICompletions,
@@ -16,6 +17,7 @@ from chatlas import (
     UserTurn,
 )
 from chatlas._chat import ToolFailureWarning, finalize_assistant_turn
+from chatlas._provider import ModelInfo
 from chatlas.types import ContentImageInline, ContentText
 from pydantic import BaseModel
 
@@ -222,6 +224,8 @@ async def test_chat_structured_async():
 
 @pytest.mark.vcr
 def test_stream_with_data_model():
+    from unittest.mock import patch
+
     from chatlas._content import ContentJson
 
     chat = ChatOpenAI(model="gpt-5.4")
@@ -230,7 +234,12 @@ def test_stream_with_data_model():
         name: str
         age: int
 
-    chunks = list(chat.stream("John, age 15, won first prize", data_model=Person))
+    with patch.object(
+        chat.provider, "chat_perform", wraps=chat.provider.chat_perform
+    ) as perform:
+        chunks = list(chat.stream("John, age 15, won first prize", data_model=Person))
+    assert perform.call_args.kwargs["stream"] is True
+
     result = "".join(chunks)
     person = Person.model_validate_json(result)
     assert person == Person(name="John", age=15)
@@ -418,6 +427,151 @@ async def test_chat_async_normalizes_rich_tool_results_only_for_provider(monkeyp
     assert stored_result_turn.contents == [result]
 
 
+def test_request_hooks_fire_once_without_tools(monkeypatch):
+    chat = ChatAnthropic(model="claude-sonnet-4-5", api_key="dummy")
+
+    def chat_perform_mock(*, turns: list[Turn], **_kwargs: object) -> object:
+        return object()
+
+    def value_turn_mock(
+        _completion: object, has_data_model: bool, turns: list[Turn]
+    ) -> AssistantTurn:
+        return AssistantTurn("Hi there.")
+
+    monkeypatch.setattr(chat.provider, "chat_perform", chat_perform_mock)
+    monkeypatch.setattr(chat.provider, "value_turn", value_turn_mock)
+
+    start_calls: list[list[Turn]] = []
+    end_calls: list[AssistantTurn] = []
+    chat.on_request_start(start_calls.append)
+    chat.on_request_end(end_calls.append)
+
+    chat.chat("Hi", stream=False, echo="none")
+
+    assert len(start_calls) == 1
+    assert len(end_calls) == 1
+
+    turns = start_calls[0]
+    assert isinstance(turns[-1], UserTurn)
+    assert turns[-1].text == "Hi"
+
+    assert end_calls[0] is chat.get_last_turn(role="assistant")
+
+
+@pytest.mark.asyncio
+async def test_request_hooks_fire_once_without_tools_async(monkeypatch):
+    chat = ChatAnthropic(model="claude-sonnet-4-5", api_key="dummy")
+
+    async def chat_perform_async_mock(
+        *, turns: list[Turn], **_kwargs: object
+    ) -> object:
+        return object()
+
+    def value_turn_mock(
+        _completion: object, has_data_model: bool, turns: list[Turn]
+    ) -> AssistantTurn:
+        return AssistantTurn("Hi there.")
+
+    monkeypatch.setattr(chat.provider, "chat_perform_async", chat_perform_async_mock)
+    monkeypatch.setattr(chat.provider, "value_turn", value_turn_mock)
+
+    start_calls: list[list[Turn]] = []
+    end_calls: list[AssistantTurn] = []
+
+    async def on_request_start(turns: list[Turn]) -> None:
+        start_calls.append(turns)
+
+    async def on_request_end(turn: AssistantTurn) -> None:
+        end_calls.append(turn)
+
+    chat.on_request_start(on_request_start)
+    chat.on_request_end(on_request_end)
+
+    await chat.chat_async("Hi", stream=False, echo="none")
+
+    assert len(start_calls) == 1
+    assert len(end_calls) == 1
+
+    turns = start_calls[0]
+    assert isinstance(turns[-1], UserTurn)
+    assert turns[-1].text == "Hi"
+
+    assert end_calls[0] is chat.get_last_turn(role="assistant")
+
+
+def test_on_request_start_can_rewrite_history_before_next_request(monkeypatch):
+    chat = ChatAnthropic(model="claude-sonnet-4-5", api_key="dummy")
+
+    def get_weather(city: str) -> str:
+        "Get the weather for a city"
+        return "sunny"
+
+    chat.register_tool(get_weather)
+
+    chat.set_turns(
+        [
+            UserTurn("irrelevant old message"),
+            AssistantTurn("irrelevant old reply"),
+        ]
+    )
+
+    request_count = 0
+    captured_turns: list[list[Turn]] = []
+
+    def chat_perform_mock(*, turns: list[Turn], **_kwargs: object) -> object:
+        captured_turns.append(turns)
+        return object()
+
+    def value_turn_mock(
+        _completion: object, has_data_model: bool, turns: list[Turn]
+    ) -> AssistantTurn:
+        if request_count == 1:
+            request = ContentToolRequest(
+                id="call-1", name="get_weather", arguments={"city": "NYC"}
+            )
+            return AssistantTurn([request])
+        return AssistantTurn("It's sunny.")
+
+    monkeypatch.setattr(chat.provider, "chat_perform", chat_perform_mock)
+    monkeypatch.setattr(chat.provider, "value_turn", value_turn_mock)
+
+    def on_request_start(turns: list[Turn]) -> None:
+        nonlocal request_count
+        request_count += 1
+        # Keep the assistant turn that made the pending tool call, so the
+        # tool result still has its matching request.
+        if request_count == 2:
+            request_turn = chat.get_last_turn(role="assistant")
+            assert request_turn is not None
+            chat.set_turns([UserTurn("What's the weather in NYC?"), request_turn])
+
+    chat.on_request_start(on_request_start)
+
+    chat.chat("What's the weather in NYC?", stream=False, echo="none")
+
+    assert request_count == 2
+    assert len(captured_turns) == 2
+
+    assert len(captured_turns[0]) == 3
+
+    second_request_turns = captured_turns[1]
+    assert len(second_request_turns) == 3
+
+    assert isinstance(second_request_turns[0], UserTurn)
+    assert second_request_turns[0].text == "What's the weather in NYC?"
+
+    request_turn = second_request_turns[1]
+    assert isinstance(request_turn, AssistantTurn)
+    assert any(
+        isinstance(x, ContentToolRequest) and x.id == "call-1"
+        for x in request_turn.contents
+    )
+
+    assert any(
+        isinstance(x, ContentToolResult) for x in second_request_turns[-1].contents
+    )
+
+
 # Chat can be deepcopied/forked
 @pytest.mark.vcr
 def test_deepcopy_chat():
@@ -465,10 +619,28 @@ def test_chat_callbacks():
 
     chat.on_tool_request(on_tool_request)
     chat.on_tool_result(on_tool_result)
+
+    request_turns: list[list[Turn]] = []
+    end_turns: list[AssistantTurn] = []
+    chat.on_request_start(request_turns.append)
+    chat.on_request_end(end_turns.append)
+
     chat.chat("What are Joe and Hadley's favorite colors?")
 
     assert cb_count_request == 2
     assert cb_count_result == 2
+
+    # One request makes both (parallel) tool calls, one more answers.
+    assert len(request_turns) == 2
+    assert len(end_turns) == 2
+    assert all(isinstance(turn, AssistantTurn) for turn in end_turns)
+
+    assert isinstance(request_turns[0][-1], UserTurn)
+    assert isinstance(request_turns[1][-1], UserTurn)
+    assert request_turns[1][-1] is not request_turns[0][-1]
+    assert any(isinstance(x, ContentToolResult) for x in request_turns[1][-1].contents)
+
+    assert request_turns[1][:-1] == chat.get_turns()[:2]
 
 
 @pytest.mark.vcr
@@ -581,6 +753,81 @@ def test_get_cost():
         match="We could not locate pricing information for model 'BADBAD' from provider 'OpenAI'. If you know the pricing for this model, specify it in `token_price`.",
     ):
         chat2.get_cost(include="all")
+
+
+def chat_with_listing(
+    monkeypatch: pytest.MonkeyPatch, model: str, models: list[ModelInfo]
+) -> tuple[Chat, list[int]]:
+    """A chat whose provider lists `models`, plus a counter of listing calls."""
+    chat = ChatOpenAI(model=model, api_key="not-used")
+    calls: list[int] = []
+
+    def list_models() -> list[ModelInfo]:
+        calls.append(1)
+        return models
+
+    monkeypatch.setattr(chat.provider, "list_models", list_models)
+    return chat, calls
+
+
+def test_get_max_context_length(monkeypatch):
+    chat, calls = chat_with_listing(
+        monkeypatch,
+        "claude-sonnet-4-5",
+        [
+            {"id": "claude-opus-4-1", "max_context_length": 200_000},
+            {"id": "claude-sonnet-4-5-20250929", "max_context_length": 1_000_000},
+        ],
+    )
+
+    # Matches a dated snapshot, and only lists models once.
+    assert chat.get_max_context_length() == 1_000_000
+    assert chat.get_max_context_length() == 1_000_000
+    assert len(calls) == 1
+
+
+def test_get_max_context_length_matches_google_resource_prefix(monkeypatch):
+    """Google lists a model as `models/<id>`, while `.model` holds the bare
+    id, as users pass it to the `Chat` constructor (#1089)."""
+    chat, _ = chat_with_listing(
+        monkeypatch,
+        "gemini-2.5-flash",
+        [{"id": "models/gemini-2.5-flash", "max_context_length": 1_048_576}],
+    )
+
+    assert chat.get_max_context_length() == 1_048_576
+
+
+def test_get_max_context_length_unknown_model_returns_none(monkeypatch):
+    chat, _ = chat_with_listing(
+        monkeypatch, "not-a-real-model", [{"id": "claude-opus-4-1"}]
+    )
+
+    assert chat.get_max_context_length() is None
+
+
+def test_get_max_context_length_model_missing_field_returns_none(monkeypatch):
+    chat, _ = chat_with_listing(
+        monkeypatch, "claude-opus-4-1", [{"id": "claude-opus-4-1"}]
+    )
+
+    assert chat.get_max_context_length() is None
+
+
+def test_get_max_context_length_unsupported_provider_returns_none(monkeypatch):
+    chat = ChatOpenAI(model="some-model", api_key="not-used")
+    calls: list[int] = []
+
+    def list_models() -> list[ModelInfo]:
+        calls.append(1)
+        raise NotImplementedError(".list_models() is not supported.")
+
+    monkeypatch.setattr(chat.provider, "list_models", list_models)
+
+    assert chat.get_max_context_length() is None
+    # A failed listing isn't cached, so a later call retries it.
+    assert chat.get_max_context_length() is None
+    assert len(calls) == 2
 
 
 # -----------------------------------------------------------------------------
@@ -755,6 +1002,7 @@ def test_json_serialize_with_tool_failure():
 def test_partial_turn_preserved_on_close():
     """Closing a streaming generator mid-response preserves the partial turn."""
     chat = ChatOpenAI(model="gpt-5.4")
+
     gen = chat.stream(
         """
         What are the canonical colors of the ROYGBIV rainbow?
@@ -783,6 +1031,7 @@ def test_partial_turn_preserved_on_close():
 async def test_partial_turn_preserved_on_close_async():
     """Closing an async streaming generator mid-response preserves the partial turn."""
     chat = ChatOpenAI(model="gpt-5.4")
+
     gen = await chat.stream_async(
         """
         What are the canonical colors of the ROYGBIV rainbow?

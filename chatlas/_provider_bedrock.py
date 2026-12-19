@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from dataclasses import replace
 from importlib import resources
 from typing import TYPE_CHECKING, Any, Literal, Optional, cast
 
@@ -10,8 +11,7 @@ import httpx
 
 from ._chat import Chat
 from ._content_file import materialize_url_content
-from ._logging import log_model_default
-from ._model import Model
+from ._model import Model, as_model
 from ._provider import ModelInfo, no_file_management
 from ._provider_anthropic import AnthropicProvider, bedrock_anthropic_version
 from ._provider_openai import OpenAIProvider
@@ -39,15 +39,13 @@ DEFAULT_MODEL = "us.anthropic.claude-sonnet-5-5"
 
 MANTLE_HOST = "https://bedrock-mantle.{region}.api.aws"
 
-# Model ids can carry a cross-region inference prefix, which is stripped before
-# looking them up in the table.
-CROSS_REGION_PREFIX = re.compile(r"^(us|eu|apac|au|jp|ca|global)\.")
+CROSS_REGION_PREFIX = re.compile(r"^(us|us-gov|eu|apac|au|jp|ca|in|global)\.")
 
 
 def ChatBedrock(
     *,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     api: Optional[BedrockAPI] = None,
     aws_profile: Optional[str] = None,
     aws_region: Optional[str] = None,
@@ -65,18 +63,16 @@ def ChatBedrock(
     one to use and which request format to send:
 
     * `"responses"` uses the OpenAI Responses API on the `bedrock-mantle`
-      endpoint. This is the only way to reach the GPT-5 family, Grok, and Gemma
-      on Bedrock.
+      endpoint for models such as GPT-5.6, Grok, and Gemma.
     * `"messages"` uses the Anthropic Messages API on the `bedrock-mantle`
       endpoint. Only Claude models are available here, but it includes some
       (like Claude Mythos) that no other Bedrock API serves.
     * `"converse"` uses the Converse API on the `bedrock-runtime` endpoint.
       This is the default path for models available through Converse.
 
-    By default the API is picked from `model`, falling back to `"converse"` for
-    models that aren't recognised as mantle-only. Set `api` explicitly to
-    override this -- which is also how you reach a mantle model that Converse
-    can also serve, since those aren't auto-routed.
+    The model ID determines the default API. For example, `"openai.gpt-5.6-sol"`
+    uses Responses, while `"us.openai.gpt-5.6-sol"` uses Converse with the US
+    inference profile. Set `api` explicitly to override the default.
 
     Note that the two endpoints have separate token quotas, so moving a model
     from one to the other changes which quota it consumes.
@@ -127,10 +123,11 @@ def ChatBedrock(
         OpenAI-compatible path, `/v1`, which serves older open-weight models
         like `gpt-oss` and rejects the models `/openai/v1` serves.
     max_tokens
-        Maximum number of tokens to generate, defaulting to 4096 when
-        `api="converse"` or `api="messages"`. Passing this when `api="responses"` raises, since
-        the Responses API has no constructor-level equivalent -- set a cap
-        per-request instead via `chat.set_model_params(max_tokens=...)`.
+        Maximum number of tokens to generate. Defaults to 4096 when
+        `api="converse"` and 32000 when `api="messages"`. Passing this when
+        `api="responses"` raises, since the Responses API has no
+        constructor-level equivalent -- set a cap per-request instead via
+        `chat.set_model_params(max_tokens=...)`.
     cache
         Prompt caching for `api="converse"` and `api="messages"`. The Responses
         API caches automatically, so this must be left at `"auto"` when
@@ -154,7 +151,7 @@ def ChatBedrock(
     ```python
     from chatlas import ChatBedrock
 
-    # Frontier OpenAI models, which only exist on bedrock-mantle
+    # GPT-5.6 through the Responses API
     chat = ChatBedrock(model="openai.gpt-5.6-sol")
     chat.chat("What is 1 + 1? Just the number.")
 
@@ -162,11 +159,10 @@ def ChatBedrock(
     chat = ChatBedrock(model="anthropic.claude-haiku-4-5", api="messages")
     ```
     """
-    if model is None:
-        model = log_model_default(DEFAULT_MODEL)
+    model = as_model(model, default=DEFAULT_MODEL)
 
     region = bedrock_region(aws_profile, aws_region)
-    api = api or bedrock_api_for_model(model, region)
+    api = api or bedrock_api_for_model(model.name, region)
     if api not in ("converse", "messages", "responses"):
         raise ValueError(
             f'Invalid `api` value "{api}". '
@@ -201,7 +197,7 @@ def ChatBedrock(
                 # runtime branch.
                 kwargs=cast("Optional[OpenAIClientArgs]", kwargs),
             ),
-            model=Model(name=bedrock_strip_region_prefix(model)),
+            model=replace(model, name=bedrock_strip_region_prefix(model.name)),
             system_prompt=system_prompt,
         )
 
@@ -219,7 +215,7 @@ def ChatBedrock(
                 cache=cache,
                 kwargs=cast("Optional[ConverseClientArgs]", kwargs),
             ),
-            model=Model(name=model),
+            model=model,
             system_prompt=system_prompt,
         )
 
@@ -228,13 +224,13 @@ def ChatBedrock(
             aws_profile=aws_profile,
             aws_region=region,
             base_url=base_url,
-            max_tokens=4096 if isinstance(max_tokens, MISSING_TYPE) else max_tokens,
+            max_tokens=32000 if isinstance(max_tokens, MISSING_TYPE) else max_tokens,
             # The Messages API caches via cache_control blocks, which have no
             # "auto" equivalent; all Claude models support caching.
             cache="5m" if cache == "auto" else cache,
             kwargs=cast("Optional[AnthropicClientArgs]", kwargs),
         ),
-        model=Model(name=bedrock_strip_region_prefix(model)),
+        model=replace(model, name=bedrock_strip_region_prefix(model.name)),
         system_prompt=system_prompt,
     )
 
@@ -280,7 +276,10 @@ class BedrockResponsesProvider(OpenAIProvider):
         )
         self._client = BedrockOpenAI(**sync_kwargs)
         self._async_client = AsyncBedrockOpenAI(**async_kwargs)
-        self._models_base_url = bedrock_models_base_url(resolved_base_url)
+        # kwargs["base_url"] or the SDK's own env var can override
+        # resolved_base_url, so read what the client actually uses.
+        self._base_url = str(self._client.base_url)
+        self._models_base_url = bedrock_models_base_url(self._base_url)
 
     def list_models(self) -> list[ModelInfo]:
         models_client = self._client.with_options(base_url=self._models_base_url)
@@ -302,7 +301,7 @@ class BedrockMessagesProvider(AnthropicProvider):
         aws_profile: Optional[str],
         aws_region: str,
         base_url: Optional[str],
-        max_tokens: int = 4096,
+        max_tokens: int = 32000,
         cache: Literal["5m", "1h", "none"] = "5m",
         name: str = "AWS/Bedrock",
         kwargs: Optional["AnthropicClientArgs"] = None,
@@ -335,6 +334,7 @@ class BedrockMessagesProvider(AnthropicProvider):
             )
         )
         self._client = AnthropicBedrockMantle(**sync_kwargs)
+        self._base_url = str(self._client.base_url)
         # Signing here runs on the event loop: the mantle client's async
         # _prepare_request() calls botocore synchronously, where the openai SDK
         # offloads it to a thread. Left alone deliberately -- signing a request
@@ -479,11 +479,8 @@ def bedrock_api_for_model(
     """
     Which Bedrock API serves `model_name` in `region`.
 
-    The table only lists models Converse *can't* serve, so anything unlisted
-    falls through to Converse. That keeps a data refresh from silently moving a
-    working call onto a different endpoint with different quotas -- it can only
-    ever turn a failure into a success -- and lets unfamiliar ids (custom ARNs,
-    new inference profiles) keep working.
+    The table maps bare model IDs to Mantle APIs. Unknown IDs default to
+    Converse so custom ARNs and new inference profiles keep working.
 
     Some models are only servable in a subset of regions, and the table marks
     those with a `"<region>/<model>"` key rather than a bare one (there may be
@@ -492,7 +489,10 @@ def bedrock_api_for_model(
     """
     if not model_name:
         return "converse"
-    bare = CROSS_REGION_PREFIX.sub("", model_name)
+    bare = bedrock_strip_region_prefix(model_name)
+    # Closed-weight GPT models require a profile on Runtime and a bare ID on Mantle.
+    if bare.startswith("openai.gpt-") and not bare.startswith("openai.gpt-oss-"):
+        return "responses" if bare == model_name else "converse"
     if region is not None:
         qualified = MODEL_APIS.get(f"{region}/{bare}")
         if qualified is not None:

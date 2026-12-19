@@ -25,6 +25,8 @@ from chatlas._provider_posit import (
 from chatlas.types import Model
 from openai import AsyncOpenAI, OpenAI, OpenAIError
 
+from .conftest import is_dummy_credential
+
 
 class _FakeResponse:
     def __init__(self, status_code: int, json_data: dict[str, Any]):
@@ -428,6 +430,63 @@ def test_posit_anthropic_provider_uses_anthropic_flavor_base_url():
     )
 
 
+# Each Posit provider, the batch endpoint the provider it inherits from would
+# call, and an endpoint the gateway is known to serve (the probe's control).
+POSIT_BATCH_ENDPOINTS = [
+    pytest.param(
+        PositAnthropicProvider, "v1/messages/batches", "v1/messages", id="anthropic"
+    ),
+    pytest.param(PositOpenAIProvider, "batches", "chat/completions", id="openai"),
+]
+
+
+@pytest.mark.parametrize("provider_cls", [PositAnthropicProvider, PositOpenAIProvider])
+def test_posit_providers_do_not_support_batch(provider_cls):
+    provider = provider_cls(
+        base_url="https://gateway.posit.ai",
+        credentials=lambda: "test-token",
+    )
+    assert provider.has_batch_support() is False
+
+
+@pytest.mark.skipif(
+    is_dummy_credential("ANTHROPIC_API_KEY"),
+    reason="This test requires live API calls",
+)
+@pytest.mark.parametrize("provider_cls,batch_path,control_path", POSIT_BATCH_ENDPOINTS)
+def test_posit_gateway_still_lacks_batch_endpoints(
+    provider_cls, batch_path, control_path
+):
+    """Fails once the gateway gains batch support, so we can turn it back on.
+
+    The gateway routes requests before it authenticates them: a route it serves
+    answers an unauthenticated POST with 401, and one it doesn't with 404. So
+    this needs no Posit credentials.
+    """
+    provider = provider_cls(
+        base_url="https://gateway.posit.ai",
+        credentials=lambda: "test-token",
+    )
+    base_url = str(provider._client.base_url)
+
+    control = requests.post(base_url + control_path, json={}, timeout=30)
+    assert control.status_code == 401, (
+        f"Expected the Posit gateway to answer an unauthenticated POST to "
+        f"{base_url + control_path} with 401, but got {control.status_code}. "
+        "Either the gateway is down or it no longer routes before it "
+        "authenticates, in which case this probe needs a new approach."
+    )
+
+    batch = requests.post(base_url + batch_path, json={}, timeout=30)
+    assert batch.status_code == 404, (
+        f"The Posit gateway now answers POST {base_url + batch_path} with "
+        f"{batch.status_code} rather than 404, so it may support batch "
+        f"requests. Confirm by submitting a real batch through "
+        f"`{provider_cls.__name__}.batch_submit()` and, if it works, delete "
+        f"`{provider_cls.__name__}.has_batch_support()` and this test."
+    )
+
+
 def test_posit_openai_provider_uses_openai_flavor_base_url():
     provider = PositOpenAIProvider(
         base_url="https://gateway.posit.ai",
@@ -470,7 +529,11 @@ def test_list_models_posit_parses_response(monkeypatch: pytest.MonkeyPatch):
         200,
         {
             "chat": [
-                {"id": "claude-sonnet-4-6", "display_name": "Claude Sonnet 4.6"},
+                {
+                    "id": "claude-sonnet-4-6",
+                    "display_name": "Claude Sonnet 4.6",
+                    "max_context_length": 200_000,
+                },
                 {"id": "qwen3-8b", "display_name": "Qwen3 8B"},
             ]
         },
@@ -488,8 +551,12 @@ def test_list_models_posit_parses_response(monkeypatch: pytest.MonkeyPatch):
     )
 
     assert models == [
-        {"id": "claude-sonnet-4-6", "name": "Claude Sonnet 4.6"},
-        {"id": "qwen3-8b", "name": "Qwen3 8B"},
+        {
+            "id": "claude-sonnet-4-6",
+            "name": "Claude Sonnet 4.6",
+            "max_context_length": 200_000,
+        },
+        {"id": "qwen3-8b", "name": "Qwen3 8B", "max_context_length": None},
     ]
     assert captured_headers["Authorization"] == "Bearer test-token"
 
@@ -660,8 +727,8 @@ def test_posit_openai_provider_strict_keys_off_openai_prefix():
         base_url="https://gateway.posit.ai",
         credentials=lambda: "test-token",
     )
-    assert provider._use_strict(Model(name="openai/gpt-5")) is True
-    assert provider._use_strict(Model(name="qwen3-8b")) is False
+    assert provider._strict_flag(Model(name="openai/gpt-5")) is True
+    assert provider._strict_flag(Model(name="qwen3-8b")) is None
 
 
 def test_posit_swap_via_chat_model_doesnt_warn():
@@ -675,7 +742,7 @@ def test_posit_swap_via_chat_model_doesnt_warn():
     assert isinstance(chat.provider, PositOpenAIProvider)
     assert closed == [True]
     assert chat.get_model_object().name == "openai/gpt-5"
-    assert chat.provider._use_strict(chat.get_model_object()) is True
+    assert chat.provider._strict_flag(chat.get_model_object()) is True
 
 
 def test_posit_fork_switching_strictness_doesnt_affect_original():

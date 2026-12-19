@@ -118,10 +118,8 @@ async def parallel_chat(
     max_active
         The maximum number of simultaneous requests to send. For Anthropic,
         note that the number of active connections is limited primarily by
-        the output tokens per minute limit (OTPM) which is estimated from
-        the `max_tokens` parameter (defaults to 4096). If your usage tier
-        limits you to 16,000 OTPM, you should either set `max_active = 4`
-        (16,000 / 4096) or reduce `max_tokens` via `set_model_params()`.
+        the output tokens per minute limit (OTPM), which counts the tokens
+        actually generated. If you hit rate limits, decrease `max_active`.
     rpm
         Maximum number of requests per minute. Default is 500.
     on_error

@@ -4,8 +4,7 @@ import os
 from typing import TYPE_CHECKING, Any, Optional
 
 from ._chat import Chat
-from ._logging import log_model_default
-from ._model import Model
+from ._model import Model, as_model
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
@@ -18,7 +17,7 @@ def ChatCloudflare(
     *,
     account: Optional[str] = None,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     api_key: Optional[str] = None,
     seed: Optional[int] | MISSING_TYPE = MISSING,
     kwargs: Optional["ChatClientArgs"] = None,
@@ -131,8 +130,7 @@ def ChatCloudflare(
     """
     # List at https://developers.cloudflare.com/workers-ai/models/
     # `@cf` appears to be part of the model name
-    if model is None:
-        model = log_model_default("@cf/meta/llama-3.3-70b-instruct-fp8-fast")
+    model = as_model(model, default="@cf/meta/llama-3.3-70b-instruct-fp8-fast")
 
     if api_key is None:
         api_key = os.getenv("CLOUDFLARE_API_KEY")
@@ -161,7 +159,7 @@ def ChatCloudflare(
             name="Cloudflare",
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
     )
 

@@ -4,7 +4,7 @@ import inspect
 import json
 import os
 import warnings
-from typing import Any, Generic, Literal, Optional, Sequence, TypeVar, cast
+from typing import Any, Generic, Literal, Optional, Sequence, TypeVar, Union, cast
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -405,6 +405,13 @@ class AssistantTurn(Turn, Generic[CompletionT]):
             kwargs["partial_reason"] = partial_reason
 
         super().__init__(contents, **kwargs)
+
+
+# A field typed as the concrete subclasses (rather than the shared `Turn`
+# base) so pydantic validation/serialization round-trips each turn's
+# subclass-specific fields (e.g. `AssistantTurn.tokens`), instead of
+# collapsing every turn down to a bare `Turn` with just `role`/`contents`.
+TurnUnion = Union[SystemTurn, UserTurn, AssistantTurn]
 
 
 def user_turn(

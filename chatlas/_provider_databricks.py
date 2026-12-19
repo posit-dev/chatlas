@@ -7,8 +7,7 @@ from openai import AsyncOpenAI
 
 from ._chat import Chat
 from ._content import Content
-from ._logging import log_model_default
-from ._model import Model
+from ._model import Model, as_model
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._provider_openai_generic import create_openai_client
 from ._turn import AssistantTurn
@@ -46,7 +45,7 @@ def _normalize_content_parts(parts: list[Any]) -> tuple[Optional[str], Optional[
 def ChatDatabricks(
     *,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     workspace_client: Optional["WorkspaceClient"] = None,
 ) -> Chat["SubmitInputArgs", ChatCompletion]:
     """
@@ -108,14 +107,13 @@ def ChatDatabricks(
     Chat
         A chat object that retains the state of the conversation.
     """
-    if model is None:
-        model = log_model_default("databricks-claude-sonnet-5")
+    model = as_model(model, default="databricks-claude-sonnet-5")
 
     return Chat(
         provider=DatabricksProvider(
             workspace_client=workspace_client,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
     )
 
@@ -150,6 +148,7 @@ class DatabricksProvider(OpenAICompletionsProvider):
         client = workspace_client.serving_endpoints.get_open_ai_client()
 
         self._client = client
+        self._base_url = str(client.base_url)
 
         # The databricks sdk does currently expose an async client, but we can
         # effectively mirror what .get_open_ai_client() does internally.

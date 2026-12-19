@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import math
 import os
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Optional
 
 from ._chat import Chat
-from ._logging import log_model_default
-from ._model import Model
+from ._model import Model, as_model
+from ._provider import ModelInfo
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
@@ -17,7 +19,7 @@ if TYPE_CHECKING:
 def ChatOpenRouter(
     *,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     api_key: Optional[str] = None,
     base_url: str = "https://openrouter.ai/api/v1",
     seed: Optional[int] | MISSING_TYPE = MISSING,
@@ -84,6 +86,9 @@ def ChatOpenRouter(
     This function is a lightweight wrapper around [](`~chatlas.ChatOpenAICompletions`) with
     the defaults tweaked for OpenRouter.
 
+    Each turn's cost is the charge OpenRouter reports for that request (see
+    OpenRouter's [usage accounting documentation](https://openrouter.ai/docs/use-cases/usage-accounting)).
+
     Note
     ----
     Pasting an API key into a chat constructor (e.g., `ChatOpenRouter(api_key="...")`)
@@ -120,8 +125,7 @@ def ChatOpenRouter(
     export OPENROUTER_API_KEY=...
     ```
     """
-    if model is None:
-        model = log_model_default("gpt-6.1-terra")
+    model = as_model(model, default="gpt-6.1-terra")
 
     if api_key is None:
         api_key = os.getenv("OPENROUTER_API_KEY")
@@ -132,7 +136,7 @@ def ChatOpenRouter(
     kwargs2 = add_default_headers(kwargs or {})
 
     return Chat(
-        provider=OpenAICompletionsProvider(
+        provider=OpenRouterProvider(
             api_key=api_key,
             base_url=base_url,
             seed=seed,
@@ -141,7 +145,7 @@ def ChatOpenRouter(
             strict=strict,
             kwargs=kwargs2,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
     )
 
@@ -155,3 +159,103 @@ def add_default_headers(kwargs: "ChatClientArgs") -> "ChatClientArgs":
         **(headers or {}),
     }
     return {"default_headers": default_headers, **kwargs}
+
+
+class OpenRouterProvider(OpenAICompletionsProvider):
+    """
+    `OpenAICompletionsProvider` with OpenRouter-specific behavior:
+
+    * `strict` is always sent explicitly in structured-output requests,
+      since OpenRouter treats a missing `strict` as `True` for OpenAI-backed
+      models, which rejects schemas with optional properties.
+    * The turn's cost prefers OpenRouter's reported per-request charge
+      (`usage.cost`) over chatlas's static token-rate price snapshot, which
+      has no entries for OpenRouter.
+    * `list_models()` parses OpenRouter's own `/models` pricing fields
+      instead of relying on the static price snapshot.
+    """
+
+    def _strict_flag(self, model: Model) -> bool | None:
+        return self._strict
+
+    def value_cost(
+        self,
+        completion: "ChatCompletion",
+        tokens: tuple[int, int, int] | None = None,
+        *,
+        model: Model,
+    ) -> float | None:
+        cost = openrouter_actual_cost(completion)
+        if cost is not None:
+            return cost
+        return super().value_cost(completion, tokens, model=model)
+
+    def list_models(self) -> list[ModelInfo]:
+        res: list[ModelInfo] = []
+        for m in self._client.models.list():
+            pricing = getattr(m, "pricing", None) or {}
+            info: ModelInfo = {
+                "id": m.id,
+                "name": getattr(m, "name", None) or m.id,
+                "input": openrouter_rate(pricing.get("prompt")),
+                "output": openrouter_rate(pricing.get("completion")),
+                "cached_input": openrouter_rate(pricing.get("input_cache_read")),
+                "max_context_length": getattr(m, "context_length", None),
+            }
+            if m.created is not None:
+                info["created_at"] = datetime.fromtimestamp(m.created).date()
+            # OpenRouter's own /models response has no `owned_by`, but a
+            # server reached through a custom `base_url` might still report
+            # one (as the inherited OpenAI-shaped listing would've shown).
+            # `getattr` rather than `m.owned_by` since a constructed `Model`
+            # (e.g. in tests) may not set it at all.
+            owned_by = getattr(m, "owned_by", None)
+            if owned_by:
+                info["owned_by"] = owned_by
+            res.append(info)
+
+        res.sort(key=lambda x: x.get("created_at") or date.min, reverse=True)
+        return res
+
+
+def openrouter_actual_cost(completion: "ChatCompletion") -> float | None:
+    """The charge OpenRouter reports for `completion`, if any.
+
+    A scalar finite number always takes precedence over the static price
+    table, including `0`; a missing, `None`, or otherwise invalid cost
+    (non-numeric, `NaN`, infinite) returns `None` so an unknown cost stays
+    unknown instead of becoming a fabricated charge.
+    """
+    usage = completion.usage
+    if usage is None:
+        return None
+
+    cost = getattr(usage, "cost", None)
+    if isinstance(cost, bool) or not isinstance(cost, (int, float)):
+        return None
+    if not math.isfinite(cost):
+        return None
+
+    return float(cost)
+
+
+def openrouter_rate(rate: object) -> float | None:
+    """Convert an OpenRouter per-token USD price into USD per million tokens.
+
+    OpenRouter reports prices as strings in USD per token, and uses `"-1"`
+    as a sentinel for models priced by the underlying provider at request
+    time. Both that sentinel and a missing/invalid rate become `None`
+    (unknown); a genuine `0` is preserved.
+    """
+    if isinstance(rate, bool) or not isinstance(rate, (int, float, str)):
+        return None
+
+    try:
+        value = float(rate)
+    except ValueError:
+        return None
+
+    if not math.isfinite(value) or value < 0:
+        return None
+
+    return round(value * 1e6, 6)

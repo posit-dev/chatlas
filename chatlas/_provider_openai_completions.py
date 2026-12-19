@@ -16,6 +16,7 @@ from openai.types.chat import (
     ChatCompletionUserMessageParam,
 )
 from openai.types.chat.chat_completion_content_part_image_param import ImageURL
+from openai.types.completion_usage import CompletionUsage
 from pydantic import BaseModel
 
 from ._chat import Chat
@@ -36,9 +37,8 @@ from ._content import (
     check_image_content_type_supported,
 )
 from ._content_file import ensure_bytes
-from ._logging import log_model_default
 from ._merge import merge_dicts
-from ._model import Model
+from ._model import Model, as_model
 from ._provider import StandardModelParamNames, StandardModelParams
 from ._provider_openai_generic import (
     BatchResult,
@@ -78,7 +78,7 @@ def ChatOpenAICompletions(
     *,
     base_url: Optional[str] = None,
     system_prompt: Optional[str] = None,
-    model: "Optional[ChatModel | str]" = None,
+    model: "Optional[ChatModel | str | Model]" = None,
     api_key: Optional[str] = None,
     seed: int | None | MISSING_TYPE = MISSING,
     preserve_thinking: bool = False,
@@ -132,8 +132,7 @@ def ChatOpenAICompletions(
 
     base_url, _ = resolve_openai_base_url(base_url, kwargs)
 
-    if model is None:
-        model = log_model_default("gpt-6.1-terra")
+    model = as_model(model, default="gpt-6.1-terra")
 
     if strict is None:
         strict = urlparse(base_url).hostname == "api.openai.com"
@@ -147,7 +146,7 @@ def ChatOpenAICompletions(
             strict=strict,
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
     )
 
@@ -256,8 +255,9 @@ class OpenAICompletionsProvider(
         )
         return await self._async_client.chat.completions.create(**kwargs)  # type: ignore
 
-    def _use_strict(self, model: Model) -> bool:
-        return self._strict
+    def _strict_flag(self, model: Model) -> bool | None:
+        """The structured-output `strict` flag to send, or None to omit it."""
+        return True if self._strict else None
 
     def _chat_perform_args(
         self,
@@ -305,8 +305,9 @@ class OpenAICompletionsProvider(
             # Strict mode (constrained decoding) is an OpenAI implementation
             # detail, not part of JSON Schema; only opt in for backends that
             # actually enforce it.
-            if self._use_strict(model):
-                json_schema["strict"] = True
+            strict = self._strict_flag(model)
+            if strict is not None:
+                json_schema["strict"] = strict
             kwargs_full["response_format"] = {
                 "type": "json_schema",
                 "json_schema": json_schema,
@@ -357,13 +358,16 @@ class OpenAICompletionsProvider(
         return self._response_as_turn(completion, has_data_model)
 
     def value_tokens(self, completion):
-        usage = completion.usage
+        usage, x_groq_usage = self._usage_and_x_groq_usage(completion)
         if usage is None:
             # For some reason ChatGroq() includes tokens under completion.x_groq
             # Groq does not support caching, so we set cached_tokens to 0
-            if hasattr(completion, "x_groq"):
-                usage = completion.x_groq["usage"]  # type: ignore
-                return usage["prompt_tokens"], usage["completion_tokens"], 0
+            if x_groq_usage is not None:
+                return (
+                    x_groq_usage["prompt_tokens"],
+                    x_groq_usage["completion_tokens"],
+                    0,
+                )
             else:
                 return None
 
@@ -381,6 +385,34 @@ class OpenAICompletionsProvider(
             usage.completion_tokens,
             cached_tokens,
         )
+
+    def value_reasoning_tokens(self, completion):
+        usage, _ = self._usage_and_x_groq_usage(completion)
+        if usage is None:
+            return None
+        details = getattr(usage, "completion_tokens_details", None)
+        if details is None:
+            return None
+        return getattr(details, "reasoning_tokens", None)
+
+    def value_reasoning_level(self, kwargs):
+        effort = kwargs.get("reasoning_effort")
+        return effort if isinstance(effort, str) else None
+
+    @staticmethod
+    def _usage_and_x_groq_usage(
+        completion: Any,
+    ) -> tuple[Optional[CompletionUsage], Optional[dict]]:
+        # Telemetry also reads usage from the raw dict a streamed response
+        # accumulates into, before it's parsed into a `ChatCompletion`.
+        if isinstance(completion, dict):
+            usage_raw = completion.get("usage")
+            usage = CompletionUsage.model_validate(usage_raw) if usage_raw else None
+            x_groq = completion.get("x_groq")
+        else:
+            usage = completion.usage
+            x_groq = getattr(completion, "x_groq", None)
+        return usage, (x_groq.get("usage") if x_groq else None)
 
     def _turns_as_inputs(self, turns: list[Turn]) -> list["ChatCompletionMessageParam"]:
         res: list["ChatCompletionMessageParam"] = []

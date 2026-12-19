@@ -1,9 +1,11 @@
 from typing import Literal, cast
+from unittest.mock import MagicMock, patch
 
 import httpx
 import httpx2
 import pytest
 from anthropic.types import (
+    CacheCreation,
     CitationCharLocation,
     CitationsDelta,
     CitationsWebSearchResultLocation,
@@ -15,6 +17,7 @@ from anthropic.types import (
     RawContentBlockStopEvent,
     RawMessageDeltaEvent,
     RawMessageStartEvent,
+    RedactedThinkingBlock,
     ServerToolUsage,
     ServerToolUseBlock,
     TextBlock,
@@ -29,11 +32,13 @@ from anthropic.types import (
 from chatlas import (
     AssistantTurn,
     ChatAnthropic,
+    Turn,
     UserTurn,
     content_image_file,
     tool_web_fetch,
     tool_web_search,
 )
+from chatlas._chat import finalize_assistant_turn
 from chatlas._content import (
     ContentDocument,
     ContentImageInline,
@@ -45,14 +50,16 @@ from chatlas._model import Model
 from chatlas._provider_anthropic import (
     _ANTHROPIC_FINISH_REASON_MAP,
     AnthropicProvider,
+    add_nonstreaming_timeout,
     anthropic_document_sources,
     anthropic_fetch_result,
     serving_model,
-    supports_structured_outputs,
 )
 from chatlas._provider_anthropic import (
     normalize_finish_reason as anthropic_normalize_finish_reason,
 )
+from chatlas._structured_output import fallback_instruction, supports_structured_outputs
+from chatlas._tokens import get_token_cost, token_usage, tokens_reset
 from chatlas.types import (
     ContentCitation,
     ContentText,
@@ -62,6 +69,7 @@ from chatlas.types import (
     ContentToolResponseSearch,
     ContentToolResult,
 )
+from chatlas.types.anthropic import ChatClientArgs, SubmitInputArgs
 from pydantic import BaseModel, Field
 
 from .conftest import (
@@ -69,7 +77,6 @@ from .conftest import (
     assert_document_local,
     assert_images_inline,
     assert_images_remote,
-    assert_list_models,
     assert_pdf_local,
     assert_pdf_remote,
     assert_tool_web_fetch,
@@ -128,6 +135,56 @@ def test_normalize_finish_reason_handles_none():
 )
 def test_supports_structured_outputs_for_supported_model_names(model, expected):
     assert supports_structured_outputs(model) is expected
+
+
+def mock_transport(timeouts: list[dict[str, float | None]]) -> httpx2.MockTransport:
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        timeouts.append(request.extensions["timeout"])
+        return httpx2.Response(
+            200,
+            json={
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-haiku-5-5",
+                "content": [{"type": "text", "text": "hi"}],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 1, "output_tokens": 1},
+            },
+        )
+
+    return httpx2.MockTransport(respond)
+
+
+@pytest.mark.parametrize(
+    "client_kwargs, expected_read_timeout",
+    [({}, 600), ({"timeout": 30}, 30), ({"timeout": None}, None)],
+)
+@pytest.mark.asyncio
+async def test_nonstreaming_request_at_default_max_tokens_uses_client_timeout(
+    client_kwargs: ChatClientArgs, expected_read_timeout: float | None
+):
+    timeouts: list[dict[str, float | None]] = []
+    kwargs: ChatClientArgs = {
+        "http_client": httpx2.AsyncClient(transport=mock_transport(timeouts))
+    }
+    kwargs.update(client_kwargs)
+    provider = AnthropicProvider(api_key="fake", kwargs=kwargs)
+    await provider.chat_perform_async(
+        stream=False,
+        turns=[UserTurn("hi")],
+        tools={},
+        model=Model(name="claude-haiku-5-5"),
+    )
+    assert timeouts[0]["read"] == expected_read_timeout
+
+
+def test_streaming_request_keeps_sdk_idle_timeout():
+    kwargs: SubmitInputArgs = {"stream": True}
+    add_nonstreaming_timeout(kwargs, 600)
+    assert "timeout" not in kwargs
+
+
 
 
 def chat_func(system_prompt: str = "", **kwargs):
@@ -318,9 +375,12 @@ def test_anthropic_stream_usage_takes_cumulative_message_delta_counts():
     # With server tools, message_delta carries the cumulative input and cache
     # counts, which differ from message_start (values from the
     # test_anthropic_web_search_streaming recording).
-    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    provider = AnthropicProvider(api_key="dummy", cache="1h")
     start_usage = Usage(
         input_tokens=2247,
+        cache_creation=CacheCreation(
+            ephemeral_5m_input_tokens=0, ephemeral_1h_input_tokens=0
+        ),
         cache_creation_input_tokens=0,
         cache_read_input_tokens=0,
         output_tokens=26,
@@ -364,7 +424,12 @@ def test_anthropic_stream_usage_takes_cumulative_message_delta_counts():
     assert completion.usage.server_tool_use == ServerToolUsage(
         web_search_requests=1, web_fetch_requests=0
     )
-    assert provider.value_tokens(completion) == (2254 + int(17269 * 1.25), 110, 0)
+    assert provider.value_tokens(completion) == (2254 + 17269, 110, 0)
+    # Server tools add five-minute writes even with a one-hour prompt cache.
+    model = Model(name=completion.model)
+    expected = get_token_cost(provider.name, model.name, (2254 + 17269 * 1.25, 110, 0))
+    assert expected is not None
+    assert provider.value_cost(completion, model=model) == pytest.approx(expected)
 
 
 def test_anthropic_stream_usage_keeps_message_start_counts_omitted_by_delta():
@@ -398,7 +463,83 @@ def test_anthropic_stream_usage_keeps_message_start_counts_omitted_by_delta():
     completion = provider.stream_merge_chunks(None, start)
     completion = provider.stream_merge_chunks(completion, delta)
 
-    assert provider.value_tokens(completion) == (3 + int(37 * 1.25), 10, 17269)
+    assert provider.value_tokens(completion) == (3 + 37, 10, 17269)
+
+
+def cache_write_completion(model: str = "claude-haiku-4-5") -> Message:
+    return Message(
+        id="msg",
+        type="message",
+        role="assistant",
+        model=model,
+        content=[TextBlock(type="text", text="hi")],
+        stop_reason="end_turn",
+        stop_sequence=None,
+        usage=Usage(
+            input_tokens=10,
+            cache_creation_input_tokens=1000,
+            cache_read_input_tokens=200,
+            output_tokens=5,
+        ),
+    )
+
+
+@pytest.mark.parametrize("cache, multiplier", [("5m", 1.25), ("1h", 2.0)])
+def test_anthropic_cache_writes_count_as_raw_tokens_but_cost_extra(
+    cache: Literal["5m", "1h"], multiplier: float
+):
+    model = Model(name="claude-haiku-4-5")
+    provider = AnthropicProvider(api_key="dummy", cache=cache, kwargs=None)
+    completion = cache_write_completion()
+
+    # Token counts are what the API reported; the cache-write premium is a
+    # pricing concern only.
+    assert provider.value_tokens(completion) == (10 + 1000, 5, 200)
+    expected = get_token_cost(
+        "Anthropic", "claude-haiku-4-5", (10 + int(1000 * multiplier), 5, 200)
+    )
+    assert provider.value_cost(completion, model=model) == pytest.approx(expected)
+
+
+def test_anthropic_prices_mixed_cache_lifetimes():
+    provider = AnthropicProvider(api_key="dummy", cache="1h")
+    completion = cache_write_completion()
+    completion.usage.cache_creation = CacheCreation(
+        ephemeral_5m_input_tokens=600, ephemeral_1h_input_tokens=400
+    )
+    model = Model(name=completion.model)
+
+    expected = get_token_cost(provider.name, model.name, (10 + 750 + 800, 5, 200))
+    assert expected is not None
+    assert provider.value_cost(completion, model=model) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "provider_name, requested_model, response_model",
+    [
+        ("Anthropic", "claude-haiku-4-5", "claude-haiku-4-5"),
+        ("AWS/Bedrock", "us.anthropic.claude-sonnet-5", "claude-sonnet-5"),
+    ],
+)
+def test_anthropic_session_usage_cost_includes_cache_write_premium(
+    provider_name: str, requested_model: str, response_model: str
+):
+    tokens_reset()
+    model = Model(name=requested_model)
+    provider = AnthropicProvider(name=provider_name, api_key="dummy")
+    completion = cache_write_completion(response_model)
+    turn = finalize_assistant_turn(
+        provider, model, AssistantTurn("hi", completion=completion)
+    )
+
+    expected = get_token_cost(provider.name, model.name, (10 + 1250, 5, 200))
+    assert expected is not None
+    assert turn.cost == pytest.approx(expected)
+    usage = token_usage()
+    assert usage is not None
+    assert usage[0]["input"] == 10 + 1000
+    assert usage[0]["cost"] == pytest.approx(expected)
+    tokens_reset()
 
 
 def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():
@@ -961,6 +1102,72 @@ async def test_stream_async_with_data_model():
     assert turn.contents[0].value == {"name": "John", "age": 15}
 
 
+class Person(BaseModel):
+    name: str
+    age: int
+
+
+def tool_mode_chat():
+    return ChatAnthropic(model="claude-haiku-4-5", structured_output_mode="tool")
+
+
+def assert_single_json_turn(chat: ChatAnthropic):
+    turn = chat.get_last_turn()
+    assert turn is not None
+    assert len(turn.contents) == 1
+    assert isinstance(turn.contents[0], ContentJson)
+    assert turn.contents[0].value == {"name": "John", "age": 15}
+
+
+@pytest.mark.vcr
+def test_stream_with_data_model_tool_mode():
+    chat = tool_mode_chat()
+    with patch.object(
+        chat.provider, "chat_perform", wraps=chat.provider.chat_perform
+    ) as perform:
+        with pytest.warns(UserWarning, match="can.t stream"):
+            chunks = list(chat.stream("John, age 15", data_model=Person))
+    assert perform.call_args.kwargs["stream"] is True
+
+    assert Person.model_validate_json("".join(chunks)) == Person(name="John", age=15)
+    assert_single_json_turn(chat)
+
+
+@pytest.mark.vcr
+@pytest.mark.asyncio
+async def test_stream_async_with_data_model_tool_mode():
+    chat = tool_mode_chat()
+    with pytest.warns(UserWarning, match="can.t stream"):
+        chunks = [
+            chunk
+            async for chunk in await chat.stream_async(
+                "John, age 15", data_model=Person
+            )
+        ]
+
+    assert Person.model_validate_json("".join(chunks)) == Person(name="John", age=15)
+    assert_single_json_turn(chat)
+
+
+@pytest.mark.vcr
+def test_chat_structured_stream_true_tool_mode():
+    chat = tool_mode_chat()
+    with pytest.warns(UserWarning, match="can.t stream"):
+        person = chat.chat_structured("John, age 15", data_model=Person, stream=True)
+    assert person == Person(name="John", age=15)
+
+
+@pytest.mark.vcr
+@pytest.mark.asyncio
+async def test_chat_structured_async_stream_true_tool_mode():
+    chat = tool_mode_chat()
+    with pytest.warns(UserWarning, match="can.t stream"):
+        person = await chat.chat_structured_async(
+            "John, age 15", data_model=Person, stream=True
+        )
+    assert person == Person(name="John", age=15)
+
+
 @pytest.mark.vcr
 @retry_api_call
 def test_anthropic_images():
@@ -1159,7 +1366,11 @@ def test_anthropic_legacy_httpx_client_rejected():
 
 @pytest.mark.vcr
 def test_anthropic_list_models():
-    assert_list_models(chat_func)
+    models = chat_func().list_models()
+    assert models is not None
+    assert len(models) > 0
+    assert "id" in models[0]
+    assert all(isinstance(m.get("max_context_length"), int) for m in models)
 
 
 def test_anthropic_empty_assistant_turn_placeholder():
@@ -1257,9 +1468,7 @@ def test_anthropic_adaptive_effort_merges_with_structured_output():
     class Person(BaseModel):
         name: str
 
-    provider = AnthropicProvider(
-        structured_output_mode="native"
-    )
+    provider = AnthropicProvider()
     args = provider._chat_perform_args(
         stream=False,
         turns=[],
@@ -1269,7 +1478,7 @@ def test_anthropic_adaptive_effort_merges_with_structured_output():
             "thinking": {"type": "adaptive"},
             "output_config": {"effort": "high"},
         },
-        model=Model(name="claude-sonnet-4-6"),
+        model=Model(name="claude-sonnet-4-6", structured_output_mode="native"),
     )
     output_config = args["output_config"]
     assert output_config["effort"] == "high"
@@ -1324,6 +1533,64 @@ def test_anthropic_truncated_plain_text_still_returns_a_turn():
 
     assert turn.text == '{"comments": [{"body": "trunc'
     assert turn.finish_reason == "max_tokens"
+
+
+def truncated_tool_stream() -> list:
+    """A streamed tool call cut short by the `max_tokens` limit."""
+    message = Message(
+        id="msg_1",
+        type="message",
+        role="assistant",
+        model="claude-haiku-5-5",
+        content=[],
+        stop_reason=None,
+        stop_sequence=None,
+        usage=Usage(input_tokens=1, output_tokens=1),
+    )
+    tool_use = ToolUseBlock(
+        type="tool_use", id="toolu_1", name="_structured_tool_call", input={}
+    )
+    return [
+        RawMessageStartEvent(type="message_start", message=message),
+        RawContentBlockStartEvent(
+            type="content_block_start", index=0, content_block=tool_use
+        ),
+        RawContentBlockDeltaEvent.model_validate(
+            {
+                "type": "content_block_delta",
+                "index": 0,
+                "delta": {"type": "input_json_delta", "partial_json": '{"data": {"na'},
+            }
+        ),
+        RawContentBlockStopEvent(type="content_block_stop", index=0),
+        RawMessageDeltaEvent.model_validate(
+            {
+                "type": "message_delta",
+                "delta": {"stop_reason": "max_tokens", "stop_sequence": None},
+                "usage": {"output_tokens": 5},
+            }
+        ),
+    ]
+
+
+def test_anthropic_truncated_streamed_tool_extraction_errors_helpfully():
+    provider = cast(AnthropicProvider, chat_func().provider)
+    completion = None
+    for event in truncated_tool_stream():
+        completion = provider.stream_merge_chunks(completion, event)
+
+    with pytest.raises(ValueError, match="max_tokens"):
+        provider.stream_turn(completion, has_data_model=True)
+
+
+def test_anthropic_truncated_streamed_tool_call_still_errors():
+    provider = cast(AnthropicProvider, chat_func().provider)
+    completion = None
+    for event in truncated_tool_stream():
+        completion = provider.stream_merge_chunks(completion, event)
+
+    with pytest.raises(ValueError, match="Invalid JSON input"):
+        provider.stream_turn(completion, has_data_model=False)
 
 
 def fallback_message(
@@ -1425,6 +1692,100 @@ def test_anthropic_message_params_convert_unsigned_thinking_blocks():
     ]
 
 
+def test_anthropic_as_turn_keeps_redacted_thinking_blocks():
+    # https://docs.claude.com/en/docs/build-with-claude/extended-thinking#thinking-redaction
+    from chatlas._content import ContentText, ContentThinking
+
+    provider = AnthropicProvider(api_key="dummy")
+
+    completion = Message(
+        id="msg",
+        type="message",
+        role="assistant",
+        model="claude-sonnet-4-5",
+        content=[
+            RedactedThinkingBlock(type="redacted_thinking", data="encrypted"),
+            TextBlock(type="text", text="hello", citations=None),
+        ],
+        stop_reason="end_turn",
+        stop_sequence=None,
+        usage=Usage(input_tokens=1, output_tokens=1),
+    )
+
+    turn = provider._as_turn(completion)
+
+    thinking = next(c for c in turn.contents if isinstance(c, ContentThinking))
+    assert thinking.thinking == ""
+    assert thinking.extra == {"redacted_data": "encrypted"}
+    assert any(isinstance(c, ContentText) and c.text == "hello" for c in turn.contents)
+
+
+def test_anthropic_message_params_replay_redacted_thinking_blocks():
+    from chatlas._content import ContentText, ContentThinking
+
+    provider = AnthropicProvider(api_key="dummy")
+
+    turns = [
+        UserTurn("hi"),
+        AssistantTurn(
+            [
+                ContentThinking(thinking="", extra={"redacted_data": "encrypted"}),
+                ContentText(text="hello"),
+            ]
+        ),
+        UserTurn("again"),
+    ]
+    messages = provider._as_message_params(turns)
+
+    assert messages[1]["content"] == [
+        {"type": "redacted_thinking", "data": "encrypted"},
+        {"text": "hello", "type": "text"},
+    ]
+
+
+def test_anthropic_cache_control_skips_redacted_thinking_blocks():
+    from chatlas._content import ContentThinking
+
+    provider = AnthropicProvider(api_key="dummy", cache="5m")
+
+    turns = [
+        UserTurn("hi"),
+        AssistantTurn(
+            [ContentThinking(thinking="", extra={"redacted_data": "encrypted"})]
+        ),
+    ]
+    messages = provider._as_message_params(turns)
+    assert "cache_control" not in messages[1]["content"][-1]
+
+
+def test_anthropic_batch_submit_includes_tools_in_every_conversation():
+    """A built-in tool must reach every conversation's request body, not just
+    the first: `batch_submit()` used to hold the per-request `tools` list in
+    a loop-local variable also named `tools`, shadowing the `tools` parameter
+    from the second iteration onward."""
+    provider = AnthropicProvider()
+    tool = tool_web_search()
+
+    mock_batch = MagicMock()
+    mock_batch.model_dump.return_value = {"id": "batch_123"}
+    provider._client.messages.batches.create = MagicMock(return_value=mock_batch)
+
+    conversations: list[list[Turn]] = [
+        [UserTurn("What's the capital of France?")],
+        [UserTurn("What's the capital of Germany?")],
+    ]
+    provider.batch_submit(
+        conversations,
+        tools={tool.name: tool},
+        model=Model(name="claude-sonnet-4-6"),
+    )
+
+    requests = provider._client.messages.batches.create.call_args.kwargs["requests"]
+    assert len(requests) == 2
+    for request in requests:
+        assert request["params"]["tools"] == [tool.get_definition("anthropic")]
+
+
 def structured_message(content: list, stop_reason: str = "end_turn") -> "Message":
     return Message.construct(
         id="msg_1",
@@ -1487,3 +1848,242 @@ def test_structured_json_beside_web_search_is_still_json():
         isinstance(c, ContentJson) and c.value == {"city": "Paris", "temp": 21}
         for c in turn.contents
     )
+
+
+class Section(BaseModel):
+    title: str
+    subsections: list["Section"] = []
+
+
+CIRCULAR_SCHEMA_ERROR = (
+    "output_config.format.schema: Invalid schema: Circular reference detected "
+    "in schema definitions: Section -> Section."
+)
+FORCED_TOOL_ERROR = 'tool_choice: type "tool" and "any" are not supported for this model.'
+
+
+def bad_request(message: str):
+    import anthropic
+
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+    body = {"type": "error", "error": {"type": "invalid_request_error", "message": message}}
+    return anthropic.BadRequestError(
+        f"Error code: 400 - {body}",
+        response=httpx2.Response(400, request=request),
+        body=body,
+    )
+
+
+def extraction_message(data: dict) -> "Message":
+    msg = structured_message(
+        [
+            ToolUseBlock(
+                type="tool_use",
+                id="toolu_1",
+                name="_structured_tool_call",
+                input={"data": data},
+            )
+        ],
+        stop_reason="tool_use",
+    )
+    msg.usage = Usage(input_tokens=1, output_tokens=1)
+    return msg
+
+
+def scripted_create(*outcomes):
+    """A `messages.create` replacement that raises or returns `outcomes` in order."""
+    calls: list[dict] = []
+
+    def create(**kwargs):
+        calls.append(kwargs)
+        outcome = outcomes[min(len(calls), len(outcomes)) - 1]
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    return create, calls
+
+
+def test_native_schema_rejection_falls_back_to_forced_tool():
+    chat = ChatAnthropic(model="claude-sonnet-4-6")
+    create, calls = scripted_create(
+        bad_request(CIRCULAR_SCHEMA_ERROR),
+        extraction_message({"title": "Intro"}),
+    )
+    with patch.object(chat.provider._client.messages, "create", side_effect=create):  # type: ignore[attr-defined]
+        assert chat.chat_structured("Intro", data_model=Section) == Section(title="Intro")
+        assert "output_config" in calls[0]
+        assert calls[1]["tool_choice"] == {"type": "tool", "name": "_structured_tool_call"}
+        assert "output_config" not in calls[1]
+
+        chat.chat_structured("Intro", data_model=Section)
+    assert len(calls) == 3
+    assert calls[2]["tool_choice"]["type"] == "tool"
+
+
+def test_forced_rejection_falls_back_to_unforced_with_instruction():
+    from chatlas._structured_output import fallback_instruction
+
+    instruction = fallback_instruction("_structured_tool_call")
+
+    chat = ChatAnthropic(model="claude-sonnet-5-5", system_prompt="Be terse.")
+    create, calls = scripted_create(
+        bad_request(CIRCULAR_SCHEMA_ERROR),
+        bad_request(FORCED_TOOL_ERROR),
+        extraction_message({"title": "Intro"}),
+    )
+    with patch.object(chat.provider._client.messages, "create", side_effect=create):  # type: ignore[attr-defined]
+        assert chat.chat_structured("Intro", data_model=Section) == Section(title="Intro")
+    assert len(calls) == 3
+    unforced = calls[2]
+    assert "tool_choice" not in unforced
+    assert "output_config" not in unforced
+    assert [t["name"] for t in unforced["tools"]] == ["_structured_tool_call"]
+    assert unforced["system"][0]["text"] == "Be terse."
+    assert unforced["system"][-1] == {"type": "text", "text": instruction}
+    # The instruction is only part of the request, never the conversation.
+    assert all(instruction not in str(t) for t in chat.get_turns(include_system_prompt=True))
+
+
+def test_unforced_instruction_with_string_system_kwarg():
+    from chatlas._structured_output import fallback_instruction
+
+    instruction = fallback_instruction("_structured_tool_call")
+
+    provider = cast(AnthropicProvider, ChatAnthropic(model="claude-sonnet-5-5").provider)
+    model = Model(name="claude-sonnet-5-5", structured_output_mode="tool")
+    provider._structured_output.fall_back(
+        "forced_tool", model, Person, FORCED_TOOL_ERROR
+    )
+    args = provider._chat_perform_args(
+        stream=False,
+        turns=[UserTurn(["John, 42"])],
+        tools={},
+        data_model=Person,
+        kwargs={"system": "Be terse."},
+        model=model,
+    )
+    assert args["system"] == [
+        {"type": "text", "text": "Be terse."},
+        {"type": "text", "text": instruction},
+    ]
+
+
+def test_unforced_rung_drops_a_tool_choice_kwarg():
+    provider = cast(AnthropicProvider, ChatAnthropic(model="claude-sonnet-5-5").provider)
+    model = Model(name="claude-sonnet-5-5", structured_output_mode="tool")
+    provider._structured_output.fall_back(
+        "forced_tool", model, Person, FORCED_TOOL_ERROR
+    )
+    args = provider._chat_perform_args(
+        stream=False,
+        turns=[UserTurn(["John, 42"])],
+        tools={},
+        data_model=Person,
+        kwargs={"tool_choice": {"type": "any"}},
+        model=model,
+    )
+    assert "tool_choice" not in args
+
+
+def test_batch_requests_carry_the_system_prompt():
+    chat = ChatAnthropic(model="claude-sonnet-5-5", system_prompt="Be terse.")
+    provider = cast(AnthropicProvider, chat.provider)
+    model = Model(name="claude-sonnet-5-5", structured_output_mode="tool")
+    provider._structured_output.fall_back(
+        "forced_tool", model, Person, FORCED_TOOL_ERROR
+    )
+    turns = [*chat.get_turns(include_system_prompt=True), UserTurn(["John, 42"])]
+    with patch.object(provider._client.messages.batches, "create") as create:
+        provider.batch_submit([turns], data_model=Person, model=model)
+    (request,) = create.call_args.kwargs["requests"]
+    system = request["params"]["system"]
+    assert [block["text"] for block in system] == [
+        "Be terse.",
+        fallback_instruction("_structured_tool_call"),
+    ]
+
+
+def test_unrelated_bad_request_is_not_retried():
+    import anthropic
+
+    chat = ChatAnthropic(model="claude-sonnet-5-5")
+    create, calls = scripted_create(bad_request("max_tokens: must be greater than 0"))
+    with patch.object(chat.provider._client.messages, "create", side_effect=create):  # type: ignore[attr-defined]
+        with pytest.raises(anthropic.BadRequestError, match="max_tokens"):
+            chat.chat_structured("Intro", data_model=Section)
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_async_native_schema_rejection_falls_back():
+    chat = ChatAnthropic(model="claude-sonnet-4-6")
+    create, calls = scripted_create(
+        bad_request(CIRCULAR_SCHEMA_ERROR),
+        extraction_message({"title": "Intro"}),
+    )
+
+    async def acreate(**kwargs):
+        return create(**kwargs)
+
+    with patch.object(chat.provider._async_client.messages, "create", side_effect=acreate):  # type: ignore[attr-defined]
+        result = await chat.chat_structured_async("Intro", data_model=Section)
+    assert result == Section(title="Intro")
+    assert len(calls) == 2
+    assert calls[1]["tool_choice"]["type"] == "tool"
+
+
+def test_prose_reply_raises_clear_error():
+    provider = cast(AnthropicProvider, chat_func().provider)
+    msg = structured_message([TextBlock(type="text", text="Glad it's sunny!")])
+    with pytest.raises(ValueError, match="didn't return structured data"):
+        provider._as_turn(msg, has_data_model=True)
+
+
+@pytest.mark.vcr
+def test_recursive_schema_falls_back_to_tool_call():
+    chat = ChatAnthropic(model="claude-sonnet-5-5")
+    result = chat.chat_structured(
+        "Outline: 1. Intro (1.1 Motivation, 1.2 Scope), 2. Methods.",
+        data_model=Section,
+    )
+    assert result.subsections
+
+
+@pytest.mark.vcr
+def test_stream_recursive_schema_falls_back_to_tool_call():
+    chat = ChatAnthropic(model="claude-sonnet-5-5")
+    with pytest.warns(UserWarning, match="can.t stream"):
+        chunks = list(
+            chat.stream(
+                "Outline: 1. Intro (1.1 Motivation, 1.2 Scope), 2. Methods.",
+                data_model=Section,
+            )
+        )
+    section = Section.model_validate_json("".join(chunks))
+    assert section.subsections
+
+
+def test_anthropic_non_claude_name_starts_at_tool_call():
+    provider = cast(AnthropicProvider, ChatAnthropic(model="deepseek-chat").provider)
+    args = provider._chat_perform_args(
+        stream=False,
+        turns=[UserTurn(["John, 42"])],
+        tools={},
+        data_model=Person,
+        model=Model(name="deepseek-chat"),
+    )
+    assert "output_config" not in args
+    assert args["tool_choice"] == {"type": "tool", "name": "_structured_tool_call"}
+
+
+def test_bad_request_without_api_message_still_falls_back():
+    # anthropic SDK 1.x errors have no `api_message`.
+    err = bad_request(CIRCULAR_SCHEMA_ERROR)
+    if hasattr(err, "api_message"):
+        del err.api_message
+    chat = ChatAnthropic(model="claude-sonnet-4-6")
+    create, calls = scripted_create(err, extraction_message({"title": "Intro"}))
+    with patch.object(chat.provider._client.messages, "create", side_effect=create):  # type: ignore[attr-defined]
+        assert chat.chat_structured("Intro", data_model=Section) == Section(title="Intro")
+    assert len(calls) == 2

@@ -83,6 +83,27 @@ def create_openai_client(
     return constructor(**cast(Any, kwargs))
 
 
+# The OpenAI SDK's `Model` type allows extra fields (`model_config = {"extra":
+# "allow"}`), so an OpenAI-compatible endpoint's own context-length field
+# comes through as a plain attribute even though the SDK doesn't declare it.
+# Different endpoints spell it differently: Groq and other generic
+# OpenAI-compatible APIs use `context_window`, Mistral and vLLM use
+# `max_context_length`/`max_model_len`.
+OPENAI_COMPATIBLE_CONTEXT_LENGTH_FIELDS = (
+    "context_window",
+    "max_context_length",
+    "max_model_len",
+)
+
+
+def openai_model_max_context_length(m: "OpenAIModel") -> int | None:
+    for field in OPENAI_COMPATIBLE_CONTEXT_LENGTH_FIELDS:
+        value = getattr(m, field, None)
+        if value is not None:
+            return int(value)
+    return None
+
+
 def openai_models_to_info(
     models: Iterable["OpenAIModel"], provider_name: str
 ) -> list[ModelInfo]:
@@ -101,6 +122,7 @@ def openai_models_to_info(
             "input": pricing.get("input"),
             "output": pricing.get("output"),
             "cached_input": pricing.get("cached_input"),
+            "max_context_length": openai_model_max_context_length(m),
         }
         # DeepSeek compatibility
         if m.created is not None:
@@ -174,6 +196,7 @@ class OpenAIAbstractProvider(
 
         self._client = create_openai_client(OpenAI, sync_kwargs)
         self._async_client = create_openai_client(AsyncOpenAI, async_kwargs)
+        self._base_url = str(self._client.base_url)
 
     def close(self) -> None:
         self._client.close()
@@ -248,6 +271,7 @@ class OpenAIAbstractProvider(
         self,
         conversations: list[list[Turn]],
         data_model: Optional[type[BaseModel]] = None,
+        tools: Optional[dict[str, Tool | ToolBuiltIn]] = None,
         *,
         model: Model,
     ):
@@ -261,7 +285,7 @@ class OpenAIAbstractProvider(
                 kwargs = self._chat_perform_args(
                     stream=False,
                     turns=turns,
-                    tools={},
+                    tools=tools or {},
                     data_model=data_model,
                     model=model,
                 )

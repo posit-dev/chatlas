@@ -4,8 +4,7 @@ import os
 from typing import TYPE_CHECKING, Optional
 
 from ._chat import Chat
-from ._logging import log_model_default
-from ._model import Model
+from ._model import Model, as_model
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
@@ -17,7 +16,7 @@ if TYPE_CHECKING:
 def ChatPerplexity(
     *,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     api_key: Optional[str] = None,
     base_url: str = "https://api.perplexity.ai/",
     seed: Optional[int] | MISSING_TYPE = MISSING,
@@ -118,8 +117,7 @@ def ChatPerplexity(
     export PERPLEXITY_API_KEY=...
     ```
     """
-    if model is None:
-        model = log_model_default("sonar")
+    model = as_model(model, default="sonar")
     if api_key is None:
         api_key = os.getenv("PERPLEXITY_API_KEY")
 
@@ -134,7 +132,7 @@ def ChatPerplexity(
             name="Perplexity",
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
     )
 

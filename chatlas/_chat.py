@@ -7,6 +7,7 @@ import sys
 import time
 import traceback
 import warnings
+from contextlib import aclosing, closing, contextmanager
 from pathlib import Path
 from threading import Thread
 from typing import (
@@ -28,6 +29,7 @@ from typing import (
     overload,
 )
 
+import orjson
 from pydantic import BaseModel
 
 from ._callbacks import CallbackManager
@@ -70,25 +72,26 @@ from ._mcp_manager import (
     STDIOSessionInfo,
 )
 from ._model import Model, copy_model
-from ._otel import (
-    activate_span,
-    end_span,
-    record_chat_result,
-    record_chat_ttft_attr,
-    record_error,
-    start_agent_span,
-    start_chat_span,
-    start_tool_span,
+from ._otel import AgentOtel, ChatOtel, ToolOtel, activate_span
+from ._provider import (
+    ModelInfo,
+    Provider,
+    StandardModelParams,
+    SubmitInputArgsT,
+    match_model_id,
 )
-from ._provider import ModelInfo, Provider, StandardModelParams, SubmitInputArgsT
+from ._round import Round
+from ._round import get_rounds as _get_rounds
 from ._stream_controller import StreamController
 from ._tokens import tokens_log
+from ._tool_context import ToolContext, with_tool_context
 from ._tools import Tool, ToolBuiltIn, ToolRejectError
 from ._turn import (
     AssistantTurn,
     SystemTurn,
     Turn,
     UserTurn,
+    caller_stacklevel,
     check_finish_reason,
     normalize_turns_for_provider,
     user_turn,
@@ -226,9 +229,16 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         self._tools: dict[str, Tool | ToolBuiltIn] = {}
         self._on_tool_request_callbacks = CallbackManager()
         self._on_tool_result_callbacks = CallbackManager()
+        self._on_request_start_callbacks = CallbackManager()
+        self._on_request_end_callbacks = CallbackManager()
         self._current_display: Optional[MarkdownDisplay] = None
         self.set_echo_options()
         self._mcp_manager = MCPSessionManager()
+
+        # Populated on the first `.get_max_context_length()` call; `MISSING`
+        # means it hasn't been attempted yet. A listing that fails isn't
+        # cached, so a later call can retry it.
+        self._model_listing: list[ModelInfo] | MISSING_TYPE = MISSING
 
     def close(self) -> None:
         """
@@ -351,6 +361,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             - `owned_by` (str, optional): Organization that owns the model
             - `provider` (str, optional): Model provider name
             - `size` (int, optional): Model size in bytes
+            - `max_context_length` (int, optional): The model's maximum context
+              length in tokens, as reported by the provider
             - `url` (str, optional): URL with more information about the model
 
             The list is typically sorted by creation date (most recent first).
@@ -361,6 +373,61 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         with information about where to find model listings online.
         """
         return self.provider.list_models()
+
+    def get_max_context_length(self) -> int | None:
+        """
+        The maximum context length (in tokens) for the chat's current model,
+        as reported by the provider.
+
+        Compare it against `.token_count(include="complete")` to see how
+        much of a model's context window a conversation has used. Local
+        servers like Ollama may run a model with a smaller context window
+        than this maximum, depending on their configuration.
+
+        The first call lists the provider's models, which costs a request to
+        its model listing endpoint; the result is cached for the life of this
+        `Chat`. Switching `.model` doesn't require a new request, since the
+        cached listing already covers every model the provider offers.
+
+        Returns
+        -------
+        int | None
+            The maximum context length in tokens, or `None` if the provider
+            doesn't support `.list_models()`, or doesn't report a maximum
+            context length for the current model.
+
+        Examples
+        --------
+        ```python
+        from chatlas import ChatAnthropic
+
+        chat = ChatAnthropic()
+        chat.chat("What is 1 + 1?")
+        used = chat.token_count(include="complete")
+        print(f"{used} / {chat.get_max_context_length()}")
+        ```
+        """
+        models = self._cached_model_listing()
+        if models is None:
+            return None
+
+        idx = match_model_id(self._model.name, [m["id"] for m in models])
+        if idx is None:
+            return None
+
+        return models[idx].get("max_context_length")
+
+    def _cached_model_listing(self) -> list[ModelInfo] | None:
+        if not isinstance(self._model_listing, MISSING_TYPE):
+            return self._model_listing
+
+        try:
+            models = self.provider.list_models()
+        except Exception:
+            return None
+
+        self._model_listing = models
+        return models
 
     def get_turns(
         self,
@@ -457,6 +524,48 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             if turn.role == role:
                 return turn
         return None
+
+    def get_rounds(self, *, include_system_prompt: bool = False) -> list[Round]:
+        """
+        Get the conversation grouped into logical [](`~chatlas.Round`)s.
+
+        Each `Round` pairs a user turn with the assistant and tool-result
+        turns it produced, including any tool-calling loop. This is a
+        read-only view derived from `.get_turns()`: it doesn't change how
+        turns are stored or submitted to the provider.
+
+        Parameters
+        ----------
+        include_system_prompt
+            Whether to include system turns in the rounds. When `False` (the
+            default), all system turns are dropped. When `True`, each system
+            turn is folded into the `input` of the round it precedes.
+        """
+        turns = self.get_turns(include_system_prompt=True)
+        if not include_system_prompt:
+            turns = [t for t in turns if not isinstance(t, SystemTurn)]
+        return _get_rounds(turns)
+
+    def get_last_round(self, *, include_system_prompt: bool = True) -> Round | None:
+        """
+        Get the last [](`~chatlas.Round`) of conversation.
+
+        Note that, by default, system prompt turns are included: this is
+        equivalent to the last item of `.get_rounds(include_system_prompt=True)`.
+
+        Parameters
+        ----------
+        include_system_prompt
+            Whether to fold a preceding system turn into the round's
+            `input`. See `.get_rounds()`.
+
+        Returns
+        -------
+        Round | None
+            The last round, or `None` if no rounds have occurred.
+        """
+        rounds = self.get_rounds(include_system_prompt=include_system_prompt)
+        return rounds[-1] if rounds else None
 
     def set_turns(self, turns: Sequence[Turn]):
         """
@@ -665,20 +774,17 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     "Expected assistant turns to contain token counts. " + err_info
                 )
             input_tokens, output_tokens, cached_tokens = curr.tokens
-            # Implied new token count for the user input (input tokens -
-            # context - cached reads). Cached reads are only subtracted for
-            # particular providers.
-            implied_input = input_tokens
+            # Providers report cache reads separately, but they still occupy context.
+            total_input = input_tokens + cached_tokens
+            implied_input = total_input
             if prev is not None and prev.tokens is not None:
                 implied_input -= sum(prev.tokens)
             res.append(
                 {
                     "role": "user",
                     "tokens": implied_input,
-                    # Number of tokens currently cached (reduces input token usage depending on provider's API)
                     "tokens_cached": cached_tokens,
-                    # Total tokens = Total User Tokens for the Turn = Distinct new tokens + context sent
-                    "tokens_total": input_tokens,
+                    "tokens_total": total_input,
                 }
             )
             res.append(
@@ -715,14 +821,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
               - `"all"`: Return the total cost of all turns in the chat.
               - `"last"`: Return the cost of the last turn in the chat.
         token_price
-            An optional tuple in the format of (input_token_cost,
-            output_token_cost, cached_token_cost) for bringing your own cost information.
-                 - `"input_token_cost"`: The cost per user token in USD per
-                   million tokens.
-                 - `"output_token_cost"`: The cost per assistant token in USD
-                   per million tokens.
-                - `"cached_token_cost"`: The cost per cached token read in USD
-                   per million tokens.
+            Custom prices in USD per million tokens, given as
+            `(input, output, cache_read)`. Cache writes use the input price.
 
         Returns
         -------
@@ -1509,9 +1609,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         )
 
         def wrapper() -> Generator[StreamedContent, None, None]:
-            with display:
-                for chunk in generator:
-                    yield chunk
+            try:
+                with display:
+                    for chunk in generator:
+                        yield chunk
+            finally:
+                generator.close()
 
         return wrapper()
 
@@ -2824,6 +2927,63 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         """
         return self._on_tool_result_callbacks.add(callback)
 
+    def on_request_start(
+        self, callback: Callable[[list[Turn]], None | Awaitable[None]]
+    ):
+        """
+        Register a callback that fires before each model request.
+
+        This includes each round of the tool-calling loop. Use it to inspect
+        the outgoing request, or to compact the conversation with
+        `.set_turns()`.
+
+        `turns` includes the pending turn about to be sent, which is added
+        back automatically. So compact with
+        `chat.set_turns(compact(chat.get_turns()))` rather than passing
+        `turns` to `.set_turns()`, which would duplicate the pending turn.
+        When the pending turn holds tool results, keep the assistant turn that
+        requested them, or the provider will reject the request.
+
+        Parameters
+        ----------
+        callback
+            A function called with a single argument, the list of turns about
+            to be sent. It may be async when used with `.chat_async()` or
+            `.stream_async()`.
+
+        Returns
+        -------
+        A callable that can be used to remove the callback later.
+        """
+        return self._on_request_start_callbacks.add(callback)
+
+    def on_request_end(
+        self,
+        callback: Callable[[AssistantTurn[CompletionT]], None | Awaitable[None]],
+    ):
+        """
+        Register a callback that fires after each model request.
+
+        It fires before any tool calls in the response run. Use it to track
+        latency or cost per request, or to observe tool requests before they
+        run.
+
+        If the request is cancelled, `turn.is_partial` is `True` and it has no
+        token counts or cost. If the request errors, the callback doesn't fire.
+
+        Parameters
+        ----------
+        callback
+            A function called with a single argument, the assistant turn just
+            returned by the model. It may be async when used with
+            `.chat_async()` or `.stream_async()`.
+
+        Returns
+        -------
+        A callable that can be used to remove the callback later.
+        """
+        return self._on_request_end_callbacks.add(callback)
+
     @property
     def current_display(self) -> Optional[MarkdownDisplay]:
         """
@@ -3181,13 +3341,16 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         controller: StreamController,
         include_tools: bool = True,
     ) -> Generator[str | Content, None, None]:
-        agent_span = start_agent_span(
+        with AgentOtel(
             self.provider, self._model.name, self._conversation_id
-        )
-        try:
+        ) as agent_otel:
             user_turn_result: UserTurn | None = user_turn
             while user_turn_result is not None:
-                for chunk in self._submit_turns(
+                self._on_request_start_callbacks.invoke(
+                    [*self._turns, user_turn_result]
+                )
+                agent_otel.note_request()
+                turn_generator = self._submit_turns(
                     user_turn_result,
                     echo=echo,
                     stream=stream,
@@ -3195,15 +3358,26 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     kwargs=kwargs,
                     content_mode=content,
                     controller=controller,
-                    _otel_parent=agent_span,
+                    _otel_parent=agent_otel.span,
                     include_tools=include_tools,
-                ):
-                    yield chunk
+                )
+                try:
+                    for chunk in turn_generator:
+                        yield chunk
+                finally:
+                    # Close deterministically so an abandoned stream unwinds
+                    # the chat span (recording it as interrupted) before the
+                    # agent span records and ends.
+                    turn_generator.close()
 
                 turn = self.get_last_turn(role="assistant")
                 assert turn is not None
+                agent_otel.note_turn(turn)
+                self._on_request_end_callbacks.invoke(turn)
                 user_turn_result = None
 
+                if controller.cancelled:
+                    agent_otel.cancelled = True
                 if controller.cancelled or not include_tools:
                     break
 
@@ -3217,21 +3391,20 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             self._echo_content(x)
                         if content == "all":
                             yield x
-                        results = self._invoke_tool(x, _otel_parent=agent_span)
-                        for res in results:
-                            if echo == "output":
-                                self._echo_content(res)
-                            if content == "all":
-                                yield res
-                            all_results.append(res)
+                        agent_otel.note_tool_call()
+                        results = self._invoke_tool(x, _otel_parent=agent_otel.span)
+                        try:
+                            for res in results:
+                                if echo == "output":
+                                    self._echo_content(res)
+                                if content == "all":
+                                    yield res
+                                all_results.append(res)
+                        finally:
+                            results.close()
 
                 if all_results:
                     user_turn_result = UserTurn(all_results)
-        except Exception as e:
-            record_error(agent_span, e)
-            raise
-        finally:
-            end_span(agent_span)
 
     @overload
     def _chat_impl_async(
@@ -3273,12 +3446,15 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         controller: StreamController,
         include_tools: bool = True,
     ) -> AsyncGenerator[str | Content, None]:
-        agent_span = start_agent_span(
+        with AgentOtel(
             self.provider, self._model.name, self._conversation_id
-        )
-        try:
+        ) as agent_otel:
             user_turn_result: UserTurn | None = user_turn
             while user_turn_result is not None:
+                await self._on_request_start_callbacks.invoke_async(
+                    [*self._turns, user_turn_result]
+                )
+                agent_otel.note_request()
                 turn_generator = self._submit_turns_async(
                     user_turn_result,
                     echo=echo,
@@ -3287,7 +3463,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     kwargs=kwargs,
                     content_mode=content,
                     controller=controller,
-                    _otel_parent=agent_span,
+                    _otel_parent=agent_otel.span,
                     include_tools=include_tools,
                 )
                 try:
@@ -3298,8 +3474,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
                 turn = self.get_last_turn(role="assistant")
                 assert turn is not None
+                agent_otel.note_turn(turn)
+                await self._on_request_end_callbacks.invoke_async(turn)
                 user_turn_result = None
 
+                if controller.cancelled:
+                    agent_otel.cancelled = True
                 if controller.cancelled or not include_tools:
                     break
 
@@ -3313,23 +3493,22 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             self._echo_content(x)
                         if content == "all":
                             yield x
-                        results = self._invoke_tool_async(x, _otel_parent=agent_span)
-                        async for res in results:
-                            if echo == "output":
-                                self._echo_content(res)
-                            if content == "all":
-                                yield res
-                            else:
-                                yield "\n\n"
-                            all_results.append(res)
+                        agent_otel.note_tool_call()
+                        results = self._invoke_tool_async(
+                            x, _otel_parent=agent_otel.span
+                        )
+                        try:
+                            async for res in results:
+                                if echo == "output":
+                                    self._echo_content(res)
+                                if content == "all":
+                                    yield res
+                                all_results.append(res)
+                        finally:
+                            await results.aclose()
 
                 if all_results:
                     user_turn_result = UserTurn(all_results)
-        except Exception as e:
-            record_error(agent_span, e)
-            raise
-        finally:
-            end_span(agent_span)
 
     @overload
     def _submit_turns(
@@ -3380,14 +3559,16 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
         request_turns = [*self._turns, user_turn]
         provider_turns = normalize_turns_for_provider(request_turns)
-        chat_span = start_chat_span(
+        with ChatOtel(
             self.provider,
-            self._model.name,
+            self._model,
             request_turns,
             _otel_parent,
             self._conversation_id,
-        )
-        try:
+            stream=stream,
+            data_model=data_model,
+            tools=request_tools,
+        ) as otel:
 
             def emit(x: str | Content):
                 # `echo="text"` means just the assistant's answer, so reasoning
@@ -3412,16 +3593,15 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             # Start collecting additional keyword args (from model parameters)
             all_kwargs = self._collect_all_kwargs(kwargs)
 
+            otel.record_request_params(self._model.params, all_kwargs)
+
             if stream:
                 # Activate the chat span only around the bounded provider calls
                 # (this initial request and each chunk fetch below) so a
                 # provider's HTTP instrumentor spans nest under it -- never
                 # across a `yield`, which would leak the context into the
                 # consumer's scope.
-                # Measured from request issuance; chat_perform() blocks until
-                # headers arrive.
-                stream_start = time.monotonic()
-                with activate_span(chat_span):
+                with activate_span(otel.span):
                     response = self.provider.chat_perform(
                         model=self._model,
                         stream=True,
@@ -3435,29 +3615,34 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 acc = TurnAccumulator(self._turns, controller)
                 acc.begin_turn(user_turn)
 
+                streamed_text = False
                 try:
                     result = None
                     while True:
                         try:
-                            with activate_span(chat_span):
+                            with activate_span(otel.span):
                                 chunk = next(response_iter)
                         except StopIteration:
                             break
                         if controller.cancelled:
                             break
                         result = self.provider.stream_merge_chunks(result, chunk)
+                        otel.record_chunk()
                         for content in self.provider.stream_content(
                             chunk, result, turns=provider_turns
                         ):
                             text = display_text(content)
-                            if stream_start is not None and text:
-                                record_chat_ttft_attr(chat_span, stream_start)
-                                stream_start = None
+                            if text:
+                                otel.record_text()
+                            if isinstance(content, ContentText) and content.text:
+                                streamed_text = True
                             yield from acc.process_content(
                                 content, text, content_mode, emit
                             )
 
                     yield from acc.flush_thinking(content_mode, emit)
+
+                    otel.record_response(result)
 
                     if not controller.cancelled:
                         turn = self.provider.stream_turn(
@@ -3469,14 +3654,25 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         if echo == "all":
                             emit_other_contents(turn, emit)
                         turn = finalize_assistant_turn(self.provider, self._model, turn)
-                        record_chat_result(chat_span, turn)
+                        otel.record_output(turn)
                         acc.complete_turn(turn)
+                        if data_model is not None and not streamed_text:
+                            text = unstreamed_structured_text(turn)
+                            if text:
+                                emit(text)
+                                yield text
+                    else:
+                        partial_turn = self._turns[-1] if self._turns else None
+                        if isinstance(partial_turn, AssistantTurn):
+                            otel.record_output(partial_turn)
                 finally:
                     acc.finalize_turn()
                     close_response(response)
 
+                otel.record_completed(result, cancelled=controller.cancelled)
+
             else:
-                with activate_span(chat_span):
+                with activate_span(otel.span):
                     response = self.provider.chat_perform(
                         model=self._model,
                         stream=False,
@@ -3486,6 +3682,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         kwargs=all_kwargs,
                     )
 
+                otel.record_response(response)
+
                 turn = self.provider.value_turn(
                     response,
                     has_data_model=data_model is not None,
@@ -3494,22 +3692,19 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 emit_thinking_contents(turn, emit)
                 emit_web_contents(turn, emit)
 
-                if turn.text:
-                    emit(turn.text)
-                    yield turn.text
+                text = nonstream_yield_text(turn, data_model)
+                if text:
+                    emit(text)
+                    yield text
 
                 emit_image_contents(turn, emit)
                 if echo == "all":
                     emit_other_contents(turn, emit)
 
                 turn = finalize_assistant_turn(self.provider, self._model, turn)
-                record_chat_result(chat_span, turn)
+                otel.record_output(turn)
                 self._turns.extend([user_turn, turn])
-        except Exception as e:
-            record_error(chat_span, e)
-            raise
-        finally:
-            end_span(chat_span)
+                otel.record_completed(response)
 
     @overload
     def _submit_turns_async(
@@ -3557,14 +3752,16 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         request_tools = self._tools if include_tools else {}
         request_turns = [*self._turns, user_turn]
         provider_turns = normalize_turns_for_provider(request_turns)
-        chat_span = start_chat_span(
+        with ChatOtel(
             self.provider,
-            self._model.name,
+            self._model,
             request_turns,
             _otel_parent,
             self._conversation_id,
-        )
-        try:
+            stream=stream,
+            data_model=data_model,
+            tools=request_tools,
+        ) as otel:
 
             def emit(x: str | Content):
                 # `echo="text"` means just the assistant's answer, so reasoning
@@ -3589,16 +3786,15 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             # Start collecting additional keyword args (from model parameters)
             all_kwargs = self._collect_all_kwargs(kwargs)
 
+            otel.record_request_params(self._model.params, all_kwargs)
+
             if stream:
                 # Activate the chat span only around the bounded provider calls
                 # (this initial request and each chunk fetch below) so a
                 # provider's HTTP instrumentor spans nest under it -- never
                 # across a `yield`, which would leak the context into the
                 # consumer's scope.
-                # Measured from request issuance; chat_perform_async() blocks
-                # until headers arrive.
-                stream_start = time.monotonic()
-                with activate_span(chat_span):
+                with activate_span(otel.span):
                     response = await self.provider.chat_perform_async(
                         model=self._model,
                         stream=True,
@@ -3612,24 +3808,27 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 acc = TurnAccumulator(self._turns, controller)
                 acc.begin_turn(user_turn)
 
+                streamed_text = False
                 try:
                     result = None
                     while True:
                         try:
-                            with activate_span(chat_span):
+                            with activate_span(otel.span):
                                 chunk = await response_iter.__anext__()
                         except StopAsyncIteration:
                             break
                         if controller.cancelled:
                             break
                         result = self.provider.stream_merge_chunks(result, chunk)
+                        otel.record_chunk()
                         for content in self.provider.stream_content(
                             chunk, result, turns=provider_turns
                         ):
                             text = display_text(content)
-                            if stream_start is not None and text:
-                                record_chat_ttft_attr(chat_span, stream_start)
-                                stream_start = None
+                            if text:
+                                otel.record_text()
+                            if isinstance(content, ContentText) and content.text:
+                                streamed_text = True
                             for item in acc.process_content(
                                 content, text, content_mode, emit
                             ):
@@ -3637,6 +3836,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
                     for item in acc.flush_thinking(content_mode, emit):
                         yield item
+
+                    otel.record_response(result)
 
                     if not controller.cancelled:
                         turn = self.provider.stream_turn(
@@ -3648,14 +3849,25 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         if echo == "all":
                             emit_other_contents(turn, emit)
                         turn = finalize_assistant_turn(self.provider, self._model, turn)
-                        record_chat_result(chat_span, turn)
+                        otel.record_output(turn)
                         acc.complete_turn(turn)
+                        if data_model is not None and not streamed_text:
+                            text = unstreamed_structured_text(turn)
+                            if text:
+                                emit(text)
+                                yield text
+                    else:
+                        partial_turn = self._turns[-1] if self._turns else None
+                        if isinstance(partial_turn, AssistantTurn):
+                            otel.record_output(partial_turn)
                 finally:
                     acc.finalize_turn()
                     await aclose_response(response)
 
+                otel.record_completed(result, cancelled=controller.cancelled)
+
             else:
-                with activate_span(chat_span):
+                with activate_span(otel.span):
                     response = await self.provider.chat_perform_async(
                         model=self._model,
                         stream=False,
@@ -3665,6 +3877,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         kwargs=all_kwargs,
                     )
 
+                otel.record_response(response)
+
                 turn = self.provider.value_turn(
                     response,
                     has_data_model=data_model is not None,
@@ -3673,22 +3887,19 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 emit_thinking_contents(turn, emit)
                 emit_web_contents(turn, emit)
 
-                if turn.text:
-                    emit(turn.text)
-                    yield turn.text
+                text = nonstream_yield_text(turn, data_model)
+                if text:
+                    emit(text)
+                    yield text
 
                 emit_image_contents(turn, emit)
                 if echo == "all":
                     emit_other_contents(turn, emit)
 
                 turn = finalize_assistant_turn(self.provider, self._model, turn)
-                record_chat_result(chat_span, turn)
+                otel.record_output(turn)
                 self._turns.extend([user_turn, turn])
-        except Exception as e:
-            record_error(chat_span, e)
-            raise
-        finally:
-            end_span(chat_span)
+                otel.record_completed(response)
 
     def _collect_all_kwargs(
         self,
@@ -3711,14 +3922,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
     def _invoke_tool(
         self, request: ContentToolRequest, _otel_parent: Optional[Span] = None
     ):
-        tool_span = start_tool_span(request, parent=_otel_parent)
         tool = self._tools.get(request.name)
 
-        try:
+        with ToolOtel(request, _otel_parent) as otel:
             if tool is None:
                 error = RuntimeError("Unknown tool.")
-                record_error(tool_span, error)
-                yield self._handle_tool_error_result(request, error=error)
+                yield self._handle_tool_error_result(request, error, otel)
                 return
 
             if isinstance(tool, ToolBuiltIn):
@@ -3726,35 +3935,30 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     f"Built-in tool '{request.name}' cannot be invoked directly. "
                     "It should be handled by the provider."
                 )
-                record_error(tool_span, error)
-                yield self._handle_tool_error_result(request, error=error)
+                yield self._handle_tool_error_result(request, error, otel)
                 return
+
+            result: ContentToolResult | None = None
 
             # First, invoke the request callbacks. If a ToolRejectError is raised,
             # treat it like a tool failure (i.e., gracefully handle it).
-            result: ContentToolResult | None = None
             try:
                 self._on_tool_request_callbacks.invoke(request)
             except ToolRejectError as e:
-                record_error(tool_span, e)
-                yield self._handle_tool_error_result(request, e)
+                yield self._handle_tool_error_result(request, e, otel)
                 return
 
-            try:
-                with activate_span(tool_span):
-                    if isinstance(request.arguments, dict):
-                        res = tool.func(**request.arguments)
-                    else:
-                        res = tool.func(request.arguments)
+            context = ToolContext(
+                request=request,
+                turns=tuple(self.get_turns(include_system_prompt=True)),
+            )
 
-                if inspect.isgenerator(res):
-                    while True:
-                        try:
-                            with activate_span(tool_span):
-                                x = next(res)
-                        except StopIteration:
-                            break
-
+            # The handler sits inside the `with` so that it can't catch an error
+            # from closing the tool early: a generator that's being closed
+            # can't yield (an error result).
+            with closing(run_tool(tool, request, otel.span, context)) as outputs:
+                try:
+                    for x in outputs:
                         if isinstance(x, ContentToolResult):
                             result = x
                         else:
@@ -3764,34 +3968,22 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
                         self._on_tool_result_callbacks.invoke(result)
                         yield result
-                else:
-                    if isinstance(res, ContentToolResult):
-                        result = res
-                    else:
-                        result = ContentToolResult(value=res)
 
-                    result.request = request
+                except Exception as e:
+                    yield self._handle_tool_error_result(request, e, otel)
+                    return
 
-                    self._on_tool_result_callbacks.invoke(result)
-                    yield result
-
-            except Exception as e:
-                record_error(tool_span, e)
-                yield self._handle_tool_error_result(request, e)
-        finally:
-            end_span(tool_span)
+            otel.record_result(result)
 
     async def _invoke_tool_async(
         self, request: ContentToolRequest, _otel_parent: Optional[Span] = None
     ):
-        tool_span = start_tool_span(request, parent=_otel_parent)
         tool = self._tools.get(request.name)
 
-        try:
+        with ToolOtel(request, _otel_parent) as otel:
             if tool is None:
                 error = RuntimeError("Unknown tool.")
-                record_error(tool_span, error)
-                yield self._handle_tool_error_result(request, error=error)
+                yield self._handle_tool_error_result(request, error, otel)
                 return
 
             if isinstance(tool, ToolBuiltIn):
@@ -3799,46 +3991,29 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     f"Built-in tool '{request.name}' cannot be invoked directly. "
                     "It should be handled by the provider."
                 )
-                record_error(tool_span, error)
-                yield self._handle_tool_error_result(request, error=error)
+                yield self._handle_tool_error_result(request, error, otel)
                 return
+
+            result: ContentToolResult | None = None
 
             # First, invoke the request callbacks. If a ToolRejectError is raised,
             # treat it like a tool failure (i.e., gracefully handle it).
-            result: ContentToolResult | None = None
             try:
                 await self._on_tool_request_callbacks.invoke_async(request)
             except ToolRejectError as e:
-                record_error(tool_span, e)
-                yield self._handle_tool_error_result(request, e)
+                yield self._handle_tool_error_result(request, e, otel)
                 return
 
-            # Awaiting an async generator function's call fails, so it goes through wrap_async()
-            if tool._is_async and not inspect.isasyncgenfunction(tool.func):
-                func = tool.func
-            else:
-                func = wrap_async(tool.func)
+            context = ToolContext(
+                request=request,
+                turns=tuple(self.get_turns(include_system_prompt=True)),
+            )
 
-            # Invoke the tool (if it hasn't been rejected).
-            try:
-                with activate_span(tool_span):
-                    if isinstance(request.arguments, dict):
-                        res = await func(**request.arguments)
-                    else:
-                        res = await func(request.arguments)
-
-                # A synchronous generator tool reports progress the same way as an async one
-                if inspect.isgenerator(res):
-                    res = _iterate_async(res)
-
-                if inspect.isasyncgen(res):
-                    while True:
-                        try:
-                            with activate_span(tool_span):
-                                x = await res.__anext__()
-                        except StopAsyncIteration:
-                            break
-
+            # See _invoke_tool() for why the handler sits inside the `async with`
+            outputs = run_tool_async(tool, request, otel.span, context)
+            async with aclosing(outputs):
+                try:
+                    async for x in outputs:
                         if isinstance(x, ContentToolResult):
                             result = x
                         else:
@@ -3847,23 +4022,17 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         result.request = request
                         await self._on_tool_result_callbacks.invoke_async(result)
                         yield result
-                else:
-                    if isinstance(res, ContentToolResult):
-                        result = res
-                    else:
-                        result = ContentToolResult(value=res)
 
-                    result.request = request
-                    await self._on_tool_result_callbacks.invoke_async(result)
-                    yield result
+                except Exception as e:
+                    yield self._handle_tool_error_result(request, e, otel)
+                    return
 
-            except Exception as e:
-                record_error(tool_span, e)
-                yield self._handle_tool_error_result(request, e)
-        finally:
-            end_span(tool_span)
+            otel.record_result(result)
 
-    def _handle_tool_error_result(self, request: ContentToolRequest, error: Exception):
+    def _handle_tool_error_result(
+        self, request: ContentToolRequest, error: Exception, otel: ToolOtel
+    ):
+        otel.record_error(error)
         warnings.warn(
             f"Calling tool '{request.name}' led to an error: {error}",
             ToolFailureWarning,
@@ -3873,6 +4042,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         log_tool_error(request.name, str(request.arguments), error)
         result = ContentToolResult(value=None, error=error, request=request)
         self._on_tool_result_callbacks.invoke(result)
+        otel.record_result(result)
         return result
 
     def _markdown_display(self, echo: EchoOptions) -> ChatMarkdownDisplay:
@@ -4207,7 +4377,8 @@ def emit_other_contents(
 
     Reasoning and web activity are excluded: both are displayed as they arrive
     (streaming) or explicitly before the text (non-streaming), so emitting them
-    from the turn's contents too would show them twice.
+    from the turn's contents too would show them twice. The same goes for
+    structured output, which is displayed as the turn's text.
     """
     # Gather other content to emit in _reverse_ order
     to_emit: list[Content | str] = []
@@ -4220,6 +4391,8 @@ def emit_other_contents(
     for content in reversed(x.contents):
         if isinstance(content, ContentText):
             has_text = True
+        elif isinstance(content, ContentJson) and isinstance(x, AssistantTurn):
+            continue
         elif isinstance(content, (ContentThinking, ContentThinkingDelta)):
             continue
         elif isinstance(content, PROVIDER_ANNOTATION_TYPES):
@@ -4300,6 +4473,34 @@ async def aclose_response(response: Any) -> None:
             response.close()
 
 
+def nonstream_yield_text(turn: Turn, data_model: type[BaseModel] | None) -> str:
+    if data_model is None:
+        return turn.text
+    return structured_text(turn) or turn.text
+
+
+def unstreamed_structured_text(turn: Turn) -> str:
+    """
+    The structured data of a streamed turn whose data never arrived as text
+    (e.g., extraction via a forced tool call), so the stream can still yield it.
+    """
+    text = structured_text(turn)
+    if text:
+        warnings.warn(
+            "This model can't stream structured data, so it arrives all at once.",
+            stacklevel=caller_stacklevel(),
+        )
+    return text
+
+
+def structured_text(turn: Turn) -> str:
+    # Structured output lives in `ContentJson`, which `turn.text` doesn't include.
+    for content in turn.contents:
+        if isinstance(content, ContentJson):
+            return orjson.dumps(content.value).decode("utf-8")
+    return ""
+
+
 def finalize_assistant_turn(
     provider: Provider, model: Model, turn: Turn
 ) -> AssistantTurn:
@@ -4314,7 +4515,7 @@ def finalize_assistant_turn(
     if turn.cost is None and turn.completion:
         turn.cost = provider.value_cost(turn.completion, turn.tokens, model=model)
     if turn.tokens is not None:
-        tokens_log(provider, model.name, turn.tokens)
+        tokens_log(provider, model.name, turn.tokens, turn.cost)
     return turn
 
 
@@ -4330,7 +4531,97 @@ def is_positron_notebook():
         return False
 
 
-async def _iterate_async(gen: Iterator[Any]) -> AsyncGenerator[Any, None]:
-    """Iterate a synchronous generator as an async one, one value per `__anext__()`."""
-    for x in gen:
-        yield x
+def run_tool(
+    tool: Tool,
+    request: ContentToolRequest,
+    span: Span,
+    context: ToolContext,
+) -> Generator[Any, None, None]:
+    """
+    Yield each output of a tool call, running the tool's code (cleanup
+    included) inside its `tool_scope()`.
+
+    The scope is left before each output is yielded: staying in it across a
+    `yield` would leak it into the consumer's code.
+    """
+    outputs = tool_outputs(tool, request)
+    try:
+        while True:
+            with tool_scope(span, context):
+                try:
+                    x = next(outputs)
+                except StopIteration:
+                    return
+            yield x
+    finally:
+        with tool_scope(span, context):
+            outputs.close()
+
+
+async def run_tool_async(
+    tool: Tool,
+    request: ContentToolRequest,
+    span: Span,
+    context: ToolContext,
+) -> AsyncGenerator[Any, None]:
+    outputs = tool_outputs_async(tool, request)
+    try:
+        while True:
+            with tool_scope(span, context):
+                try:
+                    x = await outputs.__anext__()
+                except StopAsyncIteration:
+                    return
+            yield x
+    finally:
+        with tool_scope(span, context):
+            await outputs.aclose()
+
+
+@contextmanager
+def tool_scope(span: Span, context: ToolContext) -> Iterator[None]:
+    """What a tool's code runs under: its span is current, and `tool_context()` works."""
+    with activate_span(span), with_tool_context(context):
+        yield
+
+
+def tool_outputs(tool: Tool, request: ContentToolRequest) -> Generator[Any, None, None]:
+    """Call a tool, yielding once for a regular tool and once per item for a generator tool."""
+    if isinstance(request.arguments, dict):
+        res = tool.func(**request.arguments)
+    else:
+        res = tool.func(request.arguments)
+
+    if inspect.isgenerator(res):
+        yield from res
+    else:
+        yield res
+
+
+async def tool_outputs_async(
+    tool: Tool, request: ContentToolRequest
+) -> AsyncGenerator[Any, None]:
+    # Awaiting an async generator function's call fails, so it goes through wrap_async()
+    if tool._is_async and not inspect.isasyncgenfunction(tool.func):
+        func = tool.func
+    else:
+        func = wrap_async(tool.func)
+
+    if isinstance(request.arguments, dict):
+        res = await func(**request.arguments)
+    else:
+        res = await func(request.arguments)
+
+    # Unlike `yield from`, a `for` loop doesn't close what it iterates when
+    # we're closed early, so the tool's cleanup wouldn't run until garbage
+    # collection
+    if inspect.isasyncgen(res):
+        async with aclosing(res):
+            async for x in res:
+                yield x
+    elif inspect.isgenerator(res):
+        with closing(res):
+            for x in res:
+                yield x
+    else:
+        yield res

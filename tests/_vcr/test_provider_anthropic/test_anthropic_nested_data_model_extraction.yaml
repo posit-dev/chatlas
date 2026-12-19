@@ -1,6 +1,6 @@
 interactions:
 - request:
-    body: '{"max_tokens": 4096, "messages": [{"role": "user", "content": [{"text":
+    body: '{"max_tokens": 32000, "messages": [{"role": "user", "content": [{"text":
       "The new quantum computing breakthrough could revolutionize the tech industry.",
       "type": "text", "cache_control": {"type": "ephemeral", "ttl": "5m"}}]}], "model":
       "claude-haiku-5-5", "output_config": {"format": {"type": "json_schema", "schema":
@@ -20,13 +20,13 @@ interactions:
       accept:
       - application/json
       accept-encoding:
-      - gzip, deflate
+      - gzip, deflate, zstd
       anthropic-version:
       - '2026-10-21'
       connection:
       - keep-alive
       content-length:
-      - '1149'
+      - '1150'
       content-type:
       - application/json
       host:
@@ -34,39 +34,41 @@ interactions:
       x-stainless-async:
       - 'false'
       x-stainless-read-timeout:
-      - '600'
+      - '900.0'
       x-stainless-timeout:
-      - '600'
+      - '900.0'
     method: POST
     uri: https://api.anthropic.com/v1/messages
   response:
     body:
-      string: '{"model":"claude-haiku-5-5","id":"msg_011CgtFHxfWCoWSVB3Eod53H","type":"message","role":"assistant","content":[{"type":"text","text":"{\"classifications\":[{\"name\":\"Technology\",\"score\":0.85},{\"name\":\"Business\",\"score\":0.08},{\"name\":\"Other\",\"score\":0.04},{\"name\":\"Politics\",\"score\":0.01},{\"name\":\"Sports\",\"score\":0.01},{\"name\":\"Entertainment\",\"score\":0.01}]}"}],"container":null,"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":4,"cache_creation_input_tokens":523,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":523,"ephemeral_1h_input_tokens":0},"output_tokens":101,"output_tokens_details":{"thinking_tokens":0},"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}'
+      string: '{"model":"claude-haiku-5-5","id":"msg_011Ci4YHAuQYMZTpUhpTrvc4","type":"message","role":"assistant","content":[{"type":"text","text":"{\"classifications\":[{\"name\":\"Technology\",\"score\":0.8},{\"name\":\"Business\",\"score\":0.1},{\"name\":\"Other\",\"score\":0.1}]}"}],"container":null,"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":4,"cache_creation_input_tokens":523,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":523,"ephemeral_1h_input_tokens":0},"output_tokens":54,"output_tokens_details":{"thinking_tokens":0},"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}'
     headers:
+      accept-encoding:
+      - gzip, identity
       anthropic-ratelimit-input-tokens-limit:
       - '10000000'
       anthropic-ratelimit-input-tokens-remaining:
       - '10000000'
       anthropic-ratelimit-input-tokens-reset:
-      - '2026-11-09T23:47:38Z'
+      - '2026-12-16T01:30:47Z'
       anthropic-ratelimit-output-tokens-limit:
       - '2000000'
       anthropic-ratelimit-output-tokens-remaining:
       - '2000000'
       anthropic-ratelimit-output-tokens-reset:
-      - '2026-11-09T23:47:38Z'
+      - '2026-12-16T01:30:47Z'
       anthropic-ratelimit-requests-limit:
       - '45000'
       anthropic-ratelimit-requests-remaining:
       - '44999'
       anthropic-ratelimit-requests-reset:
-      - '2026-11-09T23:47:36Z'
+      - '2026-12-16T01:30:46Z'
       anthropic-ratelimit-tokens-limit:
       - '12000000'
       anthropic-ratelimit-tokens-remaining:
       - '12000000'
       anthropic-ratelimit-tokens-reset:
-      - '2026-11-09T23:47:38Z'
+      - '2026-12-16T01:30:47Z'
       anthropic-workspace-id:
       - wrkspc_01D4K8epTDxMNmDoR6V5auh4
       cf-cache-status:
@@ -74,21 +76,21 @@ interactions:
       connection:
       - keep-alive
       content-length:
-      - '805'
+      - '681'
       content-security-policy:
       - default-src 'none'; frame-ancestors 'none'
       content-type:
       - application/json
       date:
-      - Mon, 09 Nov 2026 23:47:38 GMT
+      - Wed, 16 Dec 2026 01:30:47 GMT
       server:
       - cloudflare
       server-timing:
-      - x-originResponse;dur=1855
+      - x-originResponse;dur=1802
       strict-transport-security:
       - max-age=31536000; includeSubDomains; preload
       traceresponse:
-      - 00-cc9b4bdfadde7fd397c33627e10cd2f8-94b498ae92bbee31-01
+      - 00-c913931ce142af36a28d902a91c4e4c2-21ce0346b5ef3071-01
       transfer-encoding:
       - chunked
       vary:
