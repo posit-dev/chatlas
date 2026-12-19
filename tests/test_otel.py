@@ -1214,17 +1214,17 @@ def test_anthropic_structured_output_tool_modes():
 
     # claude-3-5 lacks native structured outputs, so a private tool is used
     chat = ChatAnthropic(model="claude-3-5-sonnet-latest")
-    tool = chat.provider.structured_output_tool(Person, chat.model)
+    tool = chat.provider.structured_output_tool(Person, chat.get_model_object())
     assert tool is not None
     assert tool.name == "_structured_tool_call"
 
     # Claude 4.5+ uses native structured outputs, so no tool is needed
     chat = ChatAnthropic(model="claude-sonnet-4-5")
-    assert chat.provider.structured_output_tool(Person, chat.model) is None
+    assert chat.provider.structured_output_tool(Person, chat.get_model_object()) is None
 
     # ...unless tool mode is forced
     chat = ChatAnthropic(model="claude-sonnet-4-5", structured_output_mode="tool")
-    assert chat.provider.structured_output_tool(Person, chat.model) is not None
+    assert chat.provider.structured_output_tool(Person, chat.get_model_object()) is not None
 
 
 def test_otel_provider_name_mapping():

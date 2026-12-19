@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 
 def ChatLMStudio(
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     *,
     system_prompt: Optional[str] = None,
     base_url: str = "http://localhost:1234",
@@ -107,9 +107,12 @@ def ChatLMStudio(
             f"Must specify model. Locally loaded models: {', '.join(model_ids)}"
         )
 
-    if model not in model_ids:
+    if isinstance(model, str):
+        model = Model(name=model)
+
+    if model.name not in model_ids:
         raise ValueError(
-            f"Model '{model}' is not available in LM Studio. "
+            f"Model '{model.name}' is not available in LM Studio. "
             f"Load the model using the LM Studio GUI. "
             f"Locally loaded models: {', '.join(model_ids)}"
         )
@@ -125,7 +128,7 @@ def ChatLMStudio(
             name="LM Studio",
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
     )
 

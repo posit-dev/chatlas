@@ -35,9 +35,8 @@ from ._content import (
 )
 from ._content_file import ensure_bytes
 from ._files import FileMetadata, maybe_write
-from ._logging import log_model_default
 from ._merge import merge_dicts
-from ._model import Model
+from ._model import Model, as_model
 from ._provider import (
     BatchStatus,
     ModelInfo,
@@ -88,7 +87,7 @@ ReasoningEffort = Literal["minimal", "low", "medium", "high"]
 def ChatGoogle(
     *,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     reasoning: Optional["int | ReasoningEffort | ThinkingConfigDict"] = None,
     api_key: Optional[str] = None,
     kwargs: Optional["ChatClientArgs"] = None,
@@ -196,8 +195,7 @@ def ChatGoogle(
     ```
     """
 
-    if model is None:
-        model = log_model_default("gemini-3.8-flash")
+    model = as_model(model, default="gemini-3.8-flash")
 
     kwargs_chat: "SubmitInputArgs" = {}
     if reasoning is not None:
@@ -223,7 +221,7 @@ def ChatGoogle(
             api_key=api_key,
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
@@ -1262,7 +1260,7 @@ def normalize_retrieval_status(raw: object) -> Optional[Literal["success", "erro
 
 def ChatVertex(
     *,
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     project: Optional[str] = None,
     location: Optional[str] = None,
     api_key: Optional[str] = None,
@@ -1345,8 +1343,7 @@ def ChatVertex(
     kwargs["project"] = project
     kwargs["location"] = location
 
-    if model is None:
-        model = log_model_default("gemini-3.8-flash")
+    model = as_model(model, default="gemini-3.8-flash")
 
     return Chat(
         provider=GoogleProvider(
@@ -1354,7 +1351,7 @@ def ChatVertex(
             name="Google/Vertex",
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
     )
 

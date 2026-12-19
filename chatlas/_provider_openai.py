@@ -48,8 +48,7 @@ from ._content import (
 )
 from ._content_file import ensure_bytes
 from ._files import FileMetadata, maybe_write, open_binary
-from ._logging import log_model_default
-from ._model import Model
+from ._model import Model, as_model
 from ._provider import StandardModelParamNames, StandardModelParams
 from ._provider_openai_completions import load_tool_request_args
 from ._provider_openai_generic import (
@@ -93,7 +92,7 @@ if TYPE_CHECKING:
 def ChatOpenAI(
     *,
     system_prompt: Optional[str] = None,
-    model: "Optional[ResponsesModel | str]" = None,
+    model: "Optional[ResponsesModel | str | Model]" = None,
     base_url: Optional[str] = None,
     reasoning: "Optional[ReasoningEffort | Reasoning]" = None,
     service_tier: Optional[
@@ -216,14 +215,15 @@ def ChatOpenAI(
     if from_caller:
         check_base_url(base_url)
 
-    if model is None:
-        model = log_model_default("gpt-6.1-terra")
+    model = as_model(model, default="gpt-6.1-terra")
 
     kwargs_chat: "SubmitInputArgs" = {}
 
     if reasoning is not None:
-        if not is_reasoning_model(model):
-            warnings.warn(f"Model {model} is not reasoning-capable", UserWarning)
+        if not is_reasoning_model(model.name):
+            warnings.warn(
+                f"Model {model.name} is not reasoning-capable", UserWarning
+            )
         if isinstance(reasoning, str):
             reasoning = {"effort": reasoning, "summary": "auto"}
         kwargs_chat["reasoning"] = reasoning
@@ -237,7 +237,7 @@ def ChatOpenAI(
             base_url=base_url,
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )

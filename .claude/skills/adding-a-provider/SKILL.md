@@ -46,18 +46,18 @@ When implementing a new LLM provider, follow this systematic approach:
    def Chat[Name](
        *,
        system_prompt: Optional[str] = None,
-       model: Optional[str] = None,
+       model: Optional[str | Model] = None,
        api_key: Optional[str] = None,
        base_url: str = "https://...",
        seed: int | None | MISSING_TYPE = MISSING,
        kwargs: Optional["ChatClientArgs"] = None,
    ) -> Chat["SubmitInputArgs", ChatCompletion]:
-       if model is None:
-           model = log_model_default("...")
+       # A name, a `Model` (name plus settings), or None for the default.
+       model = as_model(model, default="...")
        ...
        return Chat(
            provider=[Name]Provider(api_key=api_key, base_url=base_url, seed=seed, kwargs=kwargs),
-           model=Model(name=model),
+           model=model,
            system_prompt=system_prompt,
        )
    ```
@@ -119,6 +119,7 @@ When implementing a new LLM provider, follow this systematic approach:
 - Implement all abstract methods: `chat_perform()`, `chat_perform_async()`, `stream_content()`, `stream_merge_chunks()`, etc.
 - `chat_perform()`, `chat_perform_async()`, `value_cost()`, `token_count()`, `token_count_async()`, and `batch_submit()` receive the chat's `Model` as a keyword-only `model` argument; use it rather than any stored state
 - Handle model-specific response formats
+- If `data_model` uses a private tool call, still honor `stream=True`: `stream_turn()` must turn that call into `ContentJson`, as `value_turn()` does. `Chat` then yields the JSON as a single chunk at the end of the stream.
 
 **Optional hooks (telemetry)**: a provider works without these, but its OpenTelemetry spans and metrics are thinner. OpenAI-compatible providers inherit most of them.
 - `base_url`: pass the resolved endpoint to `Provider.__init__()` so spans get `server.address`/`server.port`.

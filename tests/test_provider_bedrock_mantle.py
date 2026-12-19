@@ -16,6 +16,7 @@ from chatlas._provider_bedrock import (
     bedrock_strip_region_prefix,
 )
 from chatlas._provider_bedrock_converse import BedrockConverseProvider
+from chatlas.types import Model as ChatlasModel
 from openai.types import Model
 
 from .conftest import (
@@ -434,6 +435,25 @@ class TestMessagesProvider:
             }
         ]
 
+    def test_structured_output_mode_tool_forces_the_tool_call(self):
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+
+        chat = ChatBedrock(
+            model=ChatlasModel(
+                name="anthropic.claude-haiku-4-5", structured_output_mode="tool"
+            ),
+            api="messages",
+            aws_region="us-east-1",
+        )
+        args = chat.provider._chat_perform_args(
+            False, [], {}, Person, model=chat.get_model_object()
+        )
+        assert "output_config" not in args
+        assert args["tool_choice"] == {"type": "tool", "name": "_structured_tool_call"}
+
 
 class TestUrlContentFallsBackToBytes:
     """Mantle can't fetch URLs, so PDF/document content built with a URL must
@@ -706,8 +726,10 @@ def chat_responses(**kwargs) -> "Chat":
     return ChatBedrock(model="openai.gpt-5.6-sol", **kwargs)
 
 
-def chat_messages(**kwargs) -> "Chat":
-    return ChatBedrock(model="anthropic.claude-haiku-4-5", api="messages", **kwargs)
+def chat_messages(
+    model: "str | ChatlasModel" = "anthropic.claude-haiku-4-5", **kwargs
+) -> "Chat":
+    return ChatBedrock(model=model, api="messages", **kwargs)
 
 
 @requires_mantle
@@ -781,6 +803,26 @@ class TestLiveMessages:
 
     def test_data_extraction(self):
         assert_data_extraction(chat_messages)
+
+    def test_stream_data_extraction_native(self):
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        chat = chat_messages()
+        chunks = list(chat.stream("John is 15 years old.", data_model=Person))
+        assert len(chunks) > 1
+        person = Person.model_validate_json("".join(chunks))
+        assert person.name == "John"
+        assert person.age == 15
+
+    def test_data_extraction_tool_mode(self):
+        model = ChatlasModel(
+            name="anthropic.claude-haiku-4-5", structured_output_mode="tool"
+        )
+        assert_data_extraction(lambda: chat_messages(model))
 
 
 @requires_mantle
