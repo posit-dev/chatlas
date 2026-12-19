@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Improvements
 
+* `ChatBedrock().stream(data_model=)` now streams the JSON as it's generated for models that support Bedrock's native structured output (Claude, GPT, Grok, Kimi, GLM, DeepSeek, Qwen and more). To use a tool call instead, pass `model=Model("...", structured_output_mode="tool")`. (#463)
 * OpenTelemetry chat spans now record more of what you need to debug a request: the server address, request parameters (temperature, max tokens, reasoning level, streaming, etc.), the finish reason, and cache-read/reasoning token counts; with content capture enabled, they also include the tool definitions sent. (#470)
 * `pip install "chatlas[snowflake]"` no longer installs torch, so it's much lighter and now works on Python 3.13+.
 * `ChatBedrockAnthropic(reasoning=)` now accepts an effort level such as `"high"`, as `ChatAnthropic()` does. Before, there was no way to enable thinking with its default model.
@@ -57,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `ChatBedrockAnthropic()` structured output (`data_model=`) no longer fails with a 400 on Claude Opus 5.5 and Sonnet 5.5.
 * A tool that returns `Content` objects (as MCP adapters do) no longer makes the next request fail with a 400. (#494)
 * `.stream(data_model=)` and `.stream_async(data_model=)` no longer crash or yield nothing when the data is extracted with a tool call, as with `ChatAnthropic(structured_output_mode="tool")`, older Claude models, and `ChatBedrock()`. They now warn and yield the complete JSON as a single chunk. (#317)
+* `ChatBedrock()` structured output (`data_model=`) no longer fails with a 400 on its default model, Claude Sonnet 5.5. (#463)
 * Structured output (`data_model=`) with Claude no longer fails with a 400 for schemas that Claude's native structured output rejects, such as a recursive model (`subsections: list["Section"]`) or one with many optional fields. chatlas now retries with a tool call. (#535)
 * `batch_chat()` and `batch_chat_structured()` with `ChatAnthropic()` no longer ignore the system prompt. (#535)
 * `chat.app()` no longer fails on startup with shinychat 0.8.0 or later when the chat already has turns, and those earlier turns now appear in the app. To show them, `.app()` turns off shinychat's own conversation history; pass `history=True` to keep it instead. (#512)

@@ -53,6 +53,12 @@ from ._provider_bedrock import (
     bedrock_strip_region_prefix,
 )
 from ._provider_openai import bedrock_gpt_bills_cache_writes
+from ._structured_output import (
+    Rung,
+    StructuredOutputLadder,
+    fallback_instruction,
+    parse_structured_text,
+)
 from ._tokens import get_price_info, get_token_cost
 from ._tools import Tool, ToolBuiltIn
 from ._turn import (
@@ -92,6 +98,7 @@ if TYPE_CHECKING:
         ConverseResponseTypeDef,
         InferenceConfigurationTypeDef,
         MessageUnionTypeDef,
+        OutputConfigTypeDef,
         SystemContentBlockTypeDef,
         TokenUsageTypeDef,
         ToolChoiceTypeDef,
@@ -437,6 +444,7 @@ class BedrockConverseProvider(
         self._aws_region = aws_region
         self._max_tokens = max_tokens
         self._cache: Literal["auto", "5m", "1h", "none"] = cache
+        self._structured_output = StructuredOutputLadder()
 
         resolved_base_url = base_url or bedrock_base_url("converse", aws_region)
         self._base_url = resolved_base_url
@@ -537,12 +545,18 @@ class BedrockConverseProvider(
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional[ConverseSubmitArgs] = None,
     ) -> Iterable[dict] | ConverseResponseTypeDef:
-        args = self._chat_perform_args(
-            stream, turns, tools, data_model, kwargs, model=model
-        )
-        if stream:
-            return self._converse_stream(args)
-        return self._converse(args)
+        while True:
+            rung = self._structured_output.rung(model, data_model)
+            args = self._chat_perform_args(
+                stream, turns, tools, data_model, kwargs, model=model
+            )
+            try:
+                if stream:
+                    return self._converse_stream(args)
+                return self._converse(args)
+            except ValueError as e:
+                if not self._fall_back(rung, model, data_model, e):
+                    raise
 
     @overload
     async def chat_perform_async(
@@ -578,12 +592,31 @@ class BedrockConverseProvider(
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional[ConverseSubmitArgs] = None,
     ) -> AsyncIterable[dict] | ConverseResponseTypeDef:
-        args = self._chat_perform_args(
-            stream, turns, tools, data_model, kwargs, model=model
+        while True:
+            rung = self._structured_output.rung(model, data_model)
+            args = self._chat_perform_args(
+                stream, turns, tools, data_model, kwargs, model=model
+            )
+            try:
+                if stream:
+                    return await self._converse_stream_async(args)
+                return await self._converse_async(args)
+            except ValueError as e:
+                if not self._fall_back(rung, model, data_model, e):
+                    raise
+
+    def _fall_back(
+        self,
+        rung: Optional[Rung],
+        model: Model,
+        data_model: Optional[type[BaseModel]],
+        error: ValueError,
+    ) -> bool:
+        """Whether `error` (from `raise_for_converse_status()`) moved `rung` down."""
+        message = str(error)
+        return "status 400" in message and self._structured_output.fall_back(
+            rung, model, data_model, message
         )
-        if stream:
-            return self._converse_stream_async(args)
-        return await self._converse_async(args)
 
     def stream_content(
         self,
@@ -824,9 +857,9 @@ class BedrockConverseProvider(
 
     def structured_output_tool(
         self, data_model: type[BaseModel], model: Model
-    ) -> Tool:
-        # The Converse API has no native structured output support, so
-        # `data_model` is always implemented via a private tool call.
+    ) -> Optional[Tool]:
+        if self._structured_output.rung(model, data_model) == "native":
+            return None
         return AnthropicProvider.create_data_model_tool(
             data_model, name=STRUCTURED_TOOL_NAME
         )
@@ -868,17 +901,18 @@ class BedrockConverseProvider(
             "inferenceConfig": inference_config,
         }
 
-        data_model_tool: Optional[Tool] = None
+        rung = self._structured_output.rung(model, data_model)
         tool_specs = [converse_tool_spec(tool) for tool in tools.values()]
         tool_config: Optional[ToolConfigurationTypeDef] = None
-        if data_model is not None:
-            data_model_tool = self.structured_output_tool(data_model, model)
-            assert data_model_tool is not None
+        data_model_tool = (
+            self.structured_output_tool(data_model, model) if data_model else None
+        )
+        if data_model_tool is not None:
             tool_specs.append(converse_tool_spec(data_model_tool))
 
         if tool_specs:
             tool_config = {"tools": tool_specs}
-            if data_model_tool is not None:
+            if data_model_tool is not None and rung == "forced_tool":
                 tool_config["toolChoice"] = cast(
                     "ToolChoiceTypeDef",
                     {"tool": {"name": data_model_tool.name}},
@@ -901,12 +935,34 @@ class BedrockConverseProvider(
             if names := history_tool_names(args["messages"]):
                 args["toolConfig"] = {"tools": [unavailable_tool(n) for n in names]}
 
+        if data_model is not None and rung == "native":
+            from anthropic import transform_schema
+
+            # Set after `args.update(extra)` so it overrides a user-supplied
+            # format while keeping their other settings (e.g. `effort`).
+            output_config: OutputConfigTypeDef = {
+                **args.get("outputConfig", {}),
+                "textFormat": {
+                    "type": "json_schema",
+                    "structure": {
+                        "jsonSchema": {
+                            # The schema is a JSON *string* on the wire.
+                            "schema": json.dumps(transform_schema(data_model)),
+                            "name": data_model.__name__,
+                        }
+                    },
+                },
+            }
+            args["outputConfig"] = output_config
+
         extra_system = extra.get("system")
         system = (
             list(cast("list[SystemContentBlockTypeDef]", extra_system))
             if extra_system is not None
             else as_converse_system(turns)
         )
+        if rung == "unforced_tool":
+            system.append({"text": fallback_instruction(STRUCTURED_TOOL_NAME)})
         if (
             converse_cache_point_enabled(self._cache, model.name)
             and system
@@ -972,23 +1028,28 @@ class BedrockConverseProvider(
         return converse_response_from_json(response.json())
 
     def _converse_stream(self, args: ConverseRequestTypeDef) -> Iterator[dict]:
+        # Sent (and its status checked) before returning, so a rejected request
+        # raises here rather than on first iteration.
         url, body = self._request_target(args, "converse-stream")
-        with self._client.stream("POST", url, json=body) as response:
-            if not response.is_success:
-                response.read()
-                raise_for_converse_status(response)
-            yield from decode_eventstream(response.iter_bytes())
+        request = self._client.build_request("POST", url, json=body)
+        response = self._client.send(request, stream=True)
+        if not response.is_success:
+            response.read()
+            response.close()
+            raise_for_converse_status(response)
+        return converse_stream_events(response)
 
     async def _converse_stream_async(
         self, args: ConverseRequestTypeDef
     ) -> AsyncIterator[dict]:
         url, body = self._request_target(args, "converse-stream")
-        async with self._async_client.stream("POST", url, json=body) as response:
-            if not response.is_success:
-                await response.aread()
-                raise_for_converse_status(response)
-            async for event in decode_eventstream_async(response.aiter_bytes()):
-                yield event
+        request = self._async_client.build_request("POST", url, json=body)
+        response = await self._async_client.send(request, stream=True)
+        if not response.is_success:
+            await response.aread()
+            await response.aclose()
+            raise_for_converse_status(response)
+        return converse_stream_events_async(response)
 
     def _as_turn(
         self,
@@ -1005,10 +1066,20 @@ class BedrockConverseProvider(
         message = completion["output"].get("message")
         contents: list[Content] = []
         if message is not None:
+            uses_tool_approach = has_data_model and any(
+                (cast(dict, block).get("toolUse") or {}).get("name")
+                == STRUCTURED_TOOL_NAME
+                for block in message["content"]
+            )
+            # Text sent alongside a tool call is a preamble ("Let me check..."),
+            # not the structured data, which arrives after the tool loop.
+            has_ordinary_tool_use = not uses_tool_approach and any(
+                "toolUse" in cast(dict, block) for block in message["content"]
+            )
             for block in message["content"]:
                 tool_use = cast(dict, block).get("toolUse")
                 if (
-                    has_data_model
+                    uses_tool_approach
                     and tool_use
                     and tool_use["name"] == STRUCTURED_TOOL_NAME
                 ):
@@ -1023,6 +1094,15 @@ class BedrockConverseProvider(
                             "Expected data extraction tool to return a 'data' dictionary."
                         )
                     contents.append(ContentJson(value=data))
+                elif (
+                    has_data_model
+                    and not uses_tool_approach
+                    and not has_ordinary_tool_use
+                    and (text := cast(dict, block).get("text")) is not None
+                ):
+                    # Some models (e.g. GLM) stream an empty text block first.
+                    if text.strip():
+                        contents.append(ContentJson(value=parse_structured_text(text)))
                 elif (content := content_from_converse_block(block)) is not None:
                     contents.append(content)
         return AssistantTurn(
@@ -1031,6 +1111,23 @@ class BedrockConverseProvider(
             tokens=tokens,
             completion=completion,
         )
+
+
+def converse_stream_events(response: httpx.Response) -> Iterator[dict]:
+    try:
+        yield from decode_eventstream(response.iter_bytes())
+    finally:
+        response.close()
+
+
+async def converse_stream_events_async(
+    response: httpx.Response,
+) -> AsyncIterator[dict]:
+    try:
+        async for event in decode_eventstream_async(response.aiter_bytes()):
+            yield event
+    finally:
+        await response.aclose()
 
 
 def split_httpx_client_kwargs(
