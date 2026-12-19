@@ -1105,6 +1105,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
         def app_ui(x):
             return ui.page_fillable(
+                # Without an icon link, browsers request /favicon.ico, which the
+                # app doesn't serve, so every page load logs a 404. An empty
+                # data URI tells the browser there is no icon to fetch.
+                ui.head_content(ui.tags.link(rel="icon", href="data:,")),
                 chat_ui("chat"),
                 fillable_mobile=True,
             )

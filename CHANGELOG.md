@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug fixes
 
+* `.app()` no longer logs `GET /favicon.ico 404 Not Found` on every page load. The page now declares an empty icon, so the browser doesn't request one. (#440)
 * `ChatBedrock()` no longer fails with a read timeout when a non-streamed request, such as `.chat_structured()`, takes longer than 5 seconds to answer. It now waits up to 10 minutes, like `ChatAnthropic()` and `ChatOpenAI()`.
 * `ChatBedrock()` now automatically selects the right API for OpenAI GPT models. Previously, specifying a model like `"openai.gpt-6.1-sol"` or an inference profile like `"global.openai.gpt-5.6-terra"` could result in a 400 or 404 error unless you manually specified `api`. (#525)
 * `ChatBedrock()` now enables prompt caching by default for Claude inference profiles in India (`in.`) and AWS GovCloud (`us-gov.`). (#525)

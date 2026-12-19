@@ -1260,6 +1260,31 @@ def test_app_builds_ui_when_chat_already_has_turns(monkeypatch):
     captured_app_ui(None)
 
 
+def test_app_ui_declares_an_icon_so_browsers_skip_favicon_ico(monkeypatch):
+    # Regression test for #440: with no icon link in the page, browsers
+    # request /favicon.ico, which the app doesn't serve, and every page load
+    # logs a 404.
+    import shiny
+    from htmltools import HTMLDocument
+
+    captured_app_ui = None
+
+    class FakeApp:
+        def __init__(self, app_ui, server):
+            nonlocal captured_app_ui
+            captured_app_ui = app_ui
+
+    monkeypatch.setattr(shiny, "App", FakeApp)
+    monkeypatch.setattr(shiny, "run_app", lambda *args, **kwargs: None)
+
+    ChatOpenAI(model="gpt-5.4").app(launch_browser=False, bg_thread=False)
+
+    assert captured_app_ui is not None
+    html = HTMLDocument(captured_app_ui(None)).render()["html"]
+    head = html.split("</head>")[0]
+    assert '<link rel="icon" href="data:,"/>' in head
+
+
 def _run_app_server_and_capture_sent_text(chat, monkeypatch, **app_kwargs):
     # Shared plumbing for the `.app()` tests below: capture the real server
     # function chatlas builds (by swapping out `shiny.App`), then drive it
