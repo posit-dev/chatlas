@@ -1,5 +1,5 @@
 from typing import Literal, cast
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import httpx
 import httpx2
@@ -1102,6 +1102,72 @@ async def test_stream_async_with_data_model():
     assert turn.contents[0].value == {"name": "John", "age": 15}
 
 
+class Person(BaseModel):
+    name: str
+    age: int
+
+
+def tool_mode_chat():
+    return ChatAnthropic(model="claude-haiku-4-5", structured_output_mode="tool")
+
+
+def assert_single_json_turn(chat: ChatAnthropic):
+    turn = chat.get_last_turn()
+    assert turn is not None
+    assert len(turn.contents) == 1
+    assert isinstance(turn.contents[0], ContentJson)
+    assert turn.contents[0].value == {"name": "John", "age": 15}
+
+
+@pytest.mark.vcr
+def test_stream_with_data_model_tool_mode():
+    chat = tool_mode_chat()
+    with patch.object(
+        chat.provider, "chat_perform", wraps=chat.provider.chat_perform
+    ) as perform:
+        with pytest.warns(UserWarning, match="can.t stream"):
+            chunks = list(chat.stream("John, age 15", data_model=Person))
+    assert perform.call_args.kwargs["stream"] is True
+
+    assert Person.model_validate_json("".join(chunks)) == Person(name="John", age=15)
+    assert_single_json_turn(chat)
+
+
+@pytest.mark.vcr
+@pytest.mark.asyncio
+async def test_stream_async_with_data_model_tool_mode():
+    chat = tool_mode_chat()
+    with pytest.warns(UserWarning, match="can.t stream"):
+        chunks = [
+            chunk
+            async for chunk in await chat.stream_async(
+                "John, age 15", data_model=Person
+            )
+        ]
+
+    assert Person.model_validate_json("".join(chunks)) == Person(name="John", age=15)
+    assert_single_json_turn(chat)
+
+
+@pytest.mark.vcr
+def test_chat_structured_stream_true_tool_mode():
+    chat = tool_mode_chat()
+    with pytest.warns(UserWarning, match="can.t stream"):
+        person = chat.chat_structured("John, age 15", data_model=Person, stream=True)
+    assert person == Person(name="John", age=15)
+
+
+@pytest.mark.vcr
+@pytest.mark.asyncio
+async def test_chat_structured_async_stream_true_tool_mode():
+    chat = tool_mode_chat()
+    with pytest.warns(UserWarning, match="can.t stream"):
+        person = await chat.chat_structured_async(
+            "John, age 15", data_model=Person, stream=True
+        )
+    assert person == Person(name="John", age=15)
+
+
 @pytest.mark.vcr
 @retry_api_call
 def test_anthropic_images():
@@ -1469,6 +1535,64 @@ def test_anthropic_truncated_plain_text_still_returns_a_turn():
 
     assert turn.text == '{"comments": [{"body": "trunc'
     assert turn.finish_reason == "max_tokens"
+
+
+def truncated_tool_stream() -> list:
+    """A streamed tool call cut short by the `max_tokens` limit."""
+    message = Message(
+        id="msg_1",
+        type="message",
+        role="assistant",
+        model="claude-haiku-5-5",
+        content=[],
+        stop_reason=None,
+        stop_sequence=None,
+        usage=Usage(input_tokens=1, output_tokens=1),
+    )
+    tool_use = ToolUseBlock(
+        type="tool_use", id="toolu_1", name="_structured_tool_call", input={}
+    )
+    return [
+        RawMessageStartEvent(type="message_start", message=message),
+        RawContentBlockStartEvent(
+            type="content_block_start", index=0, content_block=tool_use
+        ),
+        RawContentBlockDeltaEvent.model_validate(
+            {
+                "type": "content_block_delta",
+                "index": 0,
+                "delta": {"type": "input_json_delta", "partial_json": '{"data": {"na'},
+            }
+        ),
+        RawContentBlockStopEvent(type="content_block_stop", index=0),
+        RawMessageDeltaEvent.model_validate(
+            {
+                "type": "message_delta",
+                "delta": {"stop_reason": "max_tokens", "stop_sequence": None},
+                "usage": {"output_tokens": 5},
+            }
+        ),
+    ]
+
+
+def test_anthropic_truncated_streamed_tool_extraction_errors_helpfully():
+    provider = cast(AnthropicProvider, chat_func().provider)
+    completion = None
+    for event in truncated_tool_stream():
+        completion = provider.stream_merge_chunks(completion, event)
+
+    with pytest.raises(ValueError, match="max_tokens"):
+        provider.stream_turn(completion, has_data_model=True)
+
+
+def test_anthropic_truncated_streamed_tool_call_still_errors():
+    provider = cast(AnthropicProvider, chat_func().provider)
+    completion = None
+    for event in truncated_tool_stream():
+        completion = provider.stream_merge_chunks(completion, event)
+
+    with pytest.raises(ValueError, match="Invalid JSON input"):
+        provider.stream_turn(completion, has_data_model=False)
 
 
 def fallback_message(

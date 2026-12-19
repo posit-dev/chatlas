@@ -514,6 +514,12 @@ class AnthropicProvider(
         add_nonstreaming_timeout(kwargs, self._async_client.timeout)
         return await self._async_client.messages.create(**kwargs)  # type: ignore
 
+    def _use_native_structured_output(self, model: Model) -> bool:
+        mode = self._structured_output_mode
+        return mode == "native" or (
+            mode == "auto" and supports_structured_outputs(model.name)
+        )
+
     def _chat_perform_args(
         self,
         stream: bool,
@@ -526,10 +532,7 @@ class AnthropicProvider(
     ) -> "SubmitInputArgs":
         tool_schemas = [self._anthropic_tool_schema(tool) for tool in tools.values()]
 
-        mode = self._structured_output_mode
-        use_native = mode == "native" or (
-            mode == "auto" and supports_structured_outputs(model.name)
-        )
+        use_native = self._use_native_structured_output(model)
 
         if data_model is not None and use_native:
             from anthropic import transform_schema
@@ -550,12 +553,6 @@ class AnthropicProvider(
         elif data_model is not None:
             data_model_tool = self.create_data_model_tool(data_model)
             tool_schemas.append(self._anthropic_tool_schema(data_model_tool))
-            if stream:
-                stream = False
-                warnings.warn(
-                    "Anthropic does not support structured data extraction in streaming mode.",
-                    stacklevel=2,
-                )
 
         kwargs_full: "SubmitInputArgs" = {
             "stream": stream,
@@ -600,11 +597,7 @@ class AnthropicProvider(
     def structured_output_tool(
         self, data_model: type[BaseModel], model_name: str
     ) -> "Tool | None":
-        mode = self._structured_output_mode
-        use_native = mode == "native" or (
-            mode == "auto" and supports_structured_outputs(model_name)
-        )
-        if use_native:
+        if self._use_native_structured_output(Model(name=model_name)):
             return None
         return self.create_data_model_tool(data_model)
 
@@ -714,10 +707,12 @@ class AnthropicProvider(
         elif chunk.type == "content_block_stop":
             this_content = completion.content[chunk.index]
             if this_content.type == "tool_use" and isinstance(this_content.input, str):
+                # Input that doesn't parse stays a string for `_as_turn()`, which
+                # first checks the finish reason (e.g. a `max_tokens` cutoff).
                 try:
                     this_content.input = orjson.loads(this_content.input or "{}")
-                except orjson.JSONDecodeError as e:
-                    raise ValueError(f"Invalid JSON input: {e}")
+                except orjson.JSONDecodeError:
+                    pass
         elif chunk.type == "message_delta":
             completion.stop_reason = chunk.delta.stop_reason
             completion.stop_sequence = chunk.delta.stop_sequence
@@ -1210,6 +1205,10 @@ class AnthropicProvider(
                     contents.append(ContentText(text=content.text))
                     contents.extend(anthropic_citations(content, fetch_sources))
             elif content.type == "tool_use":
+                # Typed as a dict, but `stream_merge_chunks()` can leave a string.
+                raw_input = cast(object, content.input)
+                if isinstance(raw_input, str):
+                    raise ValueError(f"Invalid JSON input: {raw_input[:200]!r}")
                 if uses_old_tool_approach and content.name == "_structured_tool_call":
                     if not isinstance(content.input, dict):
                         raise ValueError(

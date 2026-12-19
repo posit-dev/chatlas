@@ -1104,10 +1104,35 @@ class TestStreamAccumulation:
                 }
             },
             {"contentBlockStop": {"contentBlockIndex": 0}},
+            {"messageStop": {"stopReason": "tool_use"}},
         ]
 
         with pytest.raises(ValueError, match="get_weather"):
-            self.merge(events)
+            self.provider().stream_turn(self.merge(events), has_data_model=False)
+
+    def test_truncated_structured_tool_input_reports_the_cutoff(self):
+        events = [
+            {"messageStart": {"role": "assistant"}},
+            {
+                "contentBlockStart": {
+                    "contentBlockIndex": 0,
+                    "start": {
+                        "toolUse": {"toolUseId": "t1", "name": "structured_tool_call__"}
+                    },
+                }
+            },
+            {
+                "contentBlockDelta": {
+                    "contentBlockIndex": 0,
+                    "delta": {"toolUse": {"input": '{"data": {"na'}},
+                }
+            },
+            {"contentBlockStop": {"contentBlockIndex": 0}},
+            {"messageStop": {"stopReason": "max_tokens"}},
+        ]
+
+        with pytest.raises(ValueError, match="max_tokens"):
+            self.provider().stream_turn(self.merge(events), has_data_model=True)
 
     def test_reasoning_content_deltas_are_reassembled(self):
         events = [
