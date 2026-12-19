@@ -2,6 +2,7 @@ import binascii
 import json
 import struct
 from typing import TYPE_CHECKING, AsyncIterator, Literal, cast
+from unittest.mock import patch
 
 import boto3
 import httpx
@@ -18,7 +19,7 @@ from botocore.exceptions import (
     TokenRetrievalError,
     UnauthorizedSSOTokenError,
 )
-from chatlas import ChatBedrock
+from chatlas import Chat, ChatBedrock
 from chatlas._content import (
     ContentJson,
     ContentThinking,
@@ -2216,6 +2217,25 @@ class TestStructuredOutputMode:
         schema = json.loads(json_schema["schema"])
         assert schema["type"] == "object"
         assert set(schema["properties"]) == {"name", "age"}
+
+    def test_native_mode_keeps_other_output_config_settings(self):
+        class Person(BaseModel):
+            name: str
+
+        request: dict = {}
+
+        def fake_converse(args):
+            request.update(args)
+            return _fake_data_model_converse_response()
+
+        provider = self.provider()
+        chat = Chat(provider=provider, model=Model(name="us.anthropic.claude-sonnet-4-6"))
+        with patch.object(provider, "_converse", side_effect=fake_converse):
+            chat.chat_structured(
+                "John", data_model=Person, kwargs={"outputConfig": {"effort": "low"}}
+            )
+        assert request["outputConfig"]["effort"] == "low"
+        assert request["outputConfig"]["textFormat"]["type"] == "json_schema"
 
     def test_tool_mode_forces_tool_call(self):
         request = self._chat_with_fake_response(mode="tool")

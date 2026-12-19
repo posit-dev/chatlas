@@ -938,22 +938,22 @@ class BedrockConverseProvider(
         if data_model is not None and rung == "native":
             from anthropic import transform_schema
 
-            # Set after `args.update(extra)` so it overrides a user-supplied one.
-            args["outputConfig"] = cast(
-                "OutputConfigTypeDef",
-                {
-                    "textFormat": {
-                        "type": "json_schema",
-                        "structure": {
-                            "jsonSchema": {
-                                # The schema is a JSON *string* on the wire.
-                                "schema": json.dumps(transform_schema(data_model)),
-                                "name": data_model.__name__,
-                            }
-                        },
-                    }
+            # Set after `args.update(extra)` so it overrides a user-supplied
+            # format while keeping their other settings (e.g. `effort`).
+            output_config: OutputConfigTypeDef = {
+                **args.get("outputConfig", {}),
+                "textFormat": {
+                    "type": "json_schema",
+                    "structure": {
+                        "jsonSchema": {
+                            # The schema is a JSON *string* on the wire.
+                            "schema": json.dumps(transform_schema(data_model)),
+                            "name": data_model.__name__,
+                        }
+                    },
                 },
-            )
+            }
+            args["outputConfig"] = output_config
 
         extra_system = extra.get("system")
         system = (
