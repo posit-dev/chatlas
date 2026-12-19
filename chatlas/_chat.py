@@ -29,6 +29,7 @@ from typing import (
     overload,
 )
 
+import orjson
 from pydantic import BaseModel
 
 from ._callbacks import CallbackManager
@@ -73,6 +74,8 @@ from ._provider import (
     SubmitInputArgsT,
     match_model_id,
 )
+from ._round import Round
+from ._round import get_rounds as _get_rounds
 from ._stream_controller import StreamController
 from ._tokens import tokens_log
 from ._tool_context import ToolContext, with_tool_context
@@ -83,6 +86,7 @@ from ._turn import (
     SystemTurn,
     Turn,
     UserTurn,
+    caller_stacklevel,
     check_finish_reason,
     normalize_turns_for_provider,
     user_turn,
@@ -514,6 +518,48 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             if turn.role == role:
                 return turn
         return None
+
+    def get_rounds(self, *, include_system_prompt: bool = False) -> list[Round]:
+        """
+        Get the conversation grouped into logical [](`~chatlas.Round`)s.
+
+        Each `Round` pairs a user turn with the assistant and tool-result
+        turns it produced, including any tool-calling loop. This is a
+        read-only view derived from `.get_turns()`: it doesn't change how
+        turns are stored or submitted to the provider.
+
+        Parameters
+        ----------
+        include_system_prompt
+            Whether to include system turns in the rounds. When `False` (the
+            default), all system turns are dropped. When `True`, each system
+            turn is folded into the `input` of the round it precedes.
+        """
+        turns = self.get_turns(include_system_prompt=True)
+        if not include_system_prompt:
+            turns = [t for t in turns if not isinstance(t, SystemTurn)]
+        return _get_rounds(turns)
+
+    def get_last_round(self, *, include_system_prompt: bool = True) -> Round | None:
+        """
+        Get the last [](`~chatlas.Round`) of conversation.
+
+        Note that, by default, system prompt turns are included: this is
+        equivalent to the last item of `.get_rounds(include_system_prompt=True)`.
+
+        Parameters
+        ----------
+        include_system_prompt
+            Whether to fold a preceding system turn into the round's
+            `input`. See `.get_rounds()`.
+
+        Returns
+        -------
+        Round | None
+            The last round, or `None` if no rounds have occurred.
+        """
+        rounds = self.get_rounds(include_system_prompt=include_system_prompt)
+        return rounds[-1] if rounds else None
 
     def set_turns(self, turns: Sequence[Turn]):
         """
@@ -3167,7 +3213,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         provider_turns = normalize_turns_for_provider(request_turns)
         with ChatOtel(
             self.provider,
-            self._model.name,
+            self._model,
             request_turns,
             _otel_parent,
             self._conversation_id,
@@ -3221,6 +3267,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 acc = TurnAccumulator(self._turns, controller)
                 acc.begin_turn(user_turn)
 
+                streamed_text = False
                 try:
                     result = None
                     while True:
@@ -3239,6 +3286,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             text = display_text(content)
                             if text:
                                 otel.record_text()
+                            if isinstance(content, ContentText) and content.text:
+                                streamed_text = True
                             yield from acc.process_content(
                                 content, text, content_mode, emit
                             )
@@ -3262,6 +3311,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         turn = finalize_assistant_turn(self.provider, self._model, turn)
                         otel.record_output(turn)
                         acc.complete_turn(turn)
+                        if data_model is not None and not streamed_text:
+                            text = unstreamed_structured_text(turn)
+                            if text:
+                                emit(text)
+                                yield text
                     else:
                         partial_turn = self._turns[-1] if self._turns else None
                         if isinstance(partial_turn, AssistantTurn):
@@ -3296,9 +3350,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 emit_thinking_contents(turn, emit)
                 emit_web_contents(turn, emit)
 
-                if turn.text:
-                    emit(turn.text)
-                    yield turn.text
+                text = nonstream_yield_text(turn, data_model)
+                if text:
+                    emit(text)
+                    yield text
 
                 emit_image_contents(turn, emit)
                 if echo == "all":
@@ -3357,7 +3412,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         provider_turns = normalize_turns_for_provider(request_turns)
         with ChatOtel(
             self.provider,
-            self._model.name,
+            self._model,
             request_turns,
             _otel_parent,
             self._conversation_id,
@@ -3411,6 +3466,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 acc = TurnAccumulator(self._turns, controller)
                 acc.begin_turn(user_turn)
 
+                streamed_text = False
                 try:
                     result = None
                     while True:
@@ -3429,6 +3485,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                             text = display_text(content)
                             if text:
                                 otel.record_text()
+                            if isinstance(content, ContentText) and content.text:
+                                streamed_text = True
                             for item in acc.process_content(
                                 content, text, content_mode, emit
                             ):
@@ -3454,6 +3512,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         turn = finalize_assistant_turn(self.provider, self._model, turn)
                         otel.record_output(turn)
                         acc.complete_turn(turn)
+                        if data_model is not None and not streamed_text:
+                            text = unstreamed_structured_text(turn)
+                            if text:
+                                emit(text)
+                                yield text
                     else:
                         partial_turn = self._turns[-1] if self._turns else None
                         if isinstance(partial_turn, AssistantTurn):
@@ -3488,9 +3551,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 emit_thinking_contents(turn, emit)
                 emit_web_contents(turn, emit)
 
-                if turn.text:
-                    emit(turn.text)
-                    yield turn.text
+                text = nonstream_yield_text(turn, data_model)
+                if text:
+                    emit(text)
+                    yield text
 
                 emit_image_contents(turn, emit)
                 if echo == "all":
@@ -3977,7 +4041,8 @@ def emit_other_contents(
 
     Reasoning and web activity are excluded: both are displayed as they arrive
     (streaming) or explicitly before the text (non-streaming), so emitting them
-    from the turn's contents too would show them twice.
+    from the turn's contents too would show them twice. The same goes for
+    structured output, which is displayed as the turn's text.
     """
     # Gather other content to emit in _reverse_ order
     to_emit: list[Content | str] = []
@@ -3990,6 +4055,8 @@ def emit_other_contents(
     for content in reversed(x.contents):
         if isinstance(content, ContentText):
             has_text = True
+        elif isinstance(content, ContentJson) and isinstance(x, AssistantTurn):
+            continue
         elif isinstance(content, (ContentThinking, ContentThinkingDelta)):
             continue
         elif isinstance(content, PROVIDER_ANNOTATION_TYPES):
@@ -4089,6 +4156,34 @@ def build_assistant_turn(
             cost = provider.value_cost(completion, tokens, model=model)
             tokens_log(provider, model.name, tokens, cost)
         raise
+
+
+def nonstream_yield_text(turn: Turn, data_model: type[BaseModel] | None) -> str:
+    if data_model is None:
+        return turn.text
+    return structured_text(turn) or turn.text
+
+
+def unstreamed_structured_text(turn: Turn) -> str:
+    """
+    The structured data of a streamed turn whose data never arrived as text
+    (e.g., extraction via a forced tool call), so the stream can still yield it.
+    """
+    text = structured_text(turn)
+    if text:
+        warnings.warn(
+            "This model can't stream structured data, so it arrives all at once.",
+            stacklevel=caller_stacklevel(),
+        )
+    return text
+
+
+def structured_text(turn: Turn) -> str:
+    # Structured output lives in `ContentJson`, which `turn.text` doesn't include.
+    for content in turn.contents:
+        if isinstance(content, ContentJson):
+            return orjson.dumps(content.value).decode("utf-8")
+    return ""
 
 
 def finalize_assistant_turn(

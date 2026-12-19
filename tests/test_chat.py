@@ -224,6 +224,8 @@ async def test_chat_structured_async():
 
 @pytest.mark.vcr
 def test_stream_with_data_model():
+    from unittest.mock import patch
+
     from chatlas._content import ContentJson
 
     chat = ChatOpenAI(model="gpt-5.4")
@@ -232,7 +234,12 @@ def test_stream_with_data_model():
         name: str
         age: int
 
-    chunks = list(chat.stream("John, age 15, won first prize", data_model=Person))
+    with patch.object(
+        chat.provider, "chat_perform", wraps=chat.provider.chat_perform
+    ) as perform:
+        chunks = list(chat.stream("John, age 15, won first prize", data_model=Person))
+    assert perform.call_args.kwargs["stream"] is True
+
     result = "".join(chunks)
     person = Person.model_validate_json(result)
     assert person == Person(name="John", age=15)

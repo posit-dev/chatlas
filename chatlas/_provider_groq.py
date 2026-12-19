@@ -4,8 +4,7 @@ import os
 from typing import TYPE_CHECKING, Optional
 
 from ._chat import Chat
-from ._logging import log_model_default
-from ._model import Model
+from ._model import Model, as_model
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
@@ -17,7 +16,7 @@ if TYPE_CHECKING:
 def ChatGroq(
     *,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     api_key: Optional[str] = None,
     base_url: str = "https://api.groq.com/openai/v1",
     seed: Optional[int] | MISSING_TYPE = MISSING,
@@ -113,8 +112,7 @@ def ChatGroq(
     export GROQ_API_KEY=...
     ```
     """
-    if model is None:
-        model = log_model_default("openai/gpt-oss-20b")
+    model = as_model(model, default="openai/gpt-oss-20b")
 
     if api_key is None:
         api_key = os.getenv("GROQ_API_KEY")
@@ -132,6 +130,6 @@ def ChatGroq(
             strict=True,
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
     )
