@@ -285,7 +285,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         any MCP server connections that `register_mcp_tools_async()` keeps
         open.
         """
-        await self._mcp_manager.close_sessions()
+        await self._mcp_manager.close_sessions(self._mcp_manager.open_session_names)
         await self.provider.close_async()
 
     def __enter__(self):
@@ -2135,7 +2135,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         a Shiny app). It also works with servers on MCP protocol revisions
         older than 2026-07-28 (which includes many existing servers), by
         keeping a connection to them open. Close it with
-        `.cleanup_mcp_tools()` when you're done.
+        `.cleanup_mcp_tools()` when you're done. The tools it registers can
+        only be used in async chats (e.g., `.chat_async()`).
 
         Pre-requisites
         --------------
@@ -2181,7 +2182,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         transport_kwargs
             Additional keyword arguments for the transport (i.e.,
             `mcp.client.streamable_http.streamable_http_client` for `url`, or
-            `mcp.client.stdio.stdio_client` for `command`).
+            `mcp.StdioServerParameters` for `command`, e.g. `env` or `cwd`).
         persistent
             Only for `command`. Whether to keep the server process running
             between tool calls, until `.cleanup_mcp_tools()` closes it (the
@@ -2349,7 +2350,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         transport_kwargs
             Additional keyword arguments for the transport (i.e.,
             `mcp.client.streamable_http.streamable_http_client` for `url`, or
-            `mcp.client.stdio.stdio_client` for `command`). An `http_client`
+            `mcp.StdioServerParameters` for `command`, e.g. `env` or `cwd`). An `http_client`
             isn't supported here, since each call runs in its own event loop;
             use `.register_mcp_tools_async()` to provide one.
 
@@ -2782,8 +2783,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             it provides. For example, if you have a server that provides tools
             for mathematical operations, you might use `math` as the namespace.
         transport_kwargs
-            Additional keyword arguments for the stdio transport layer (i.e.,
-            `mcp.client.stdio.stdio_client`).
+            Additional keyword arguments for the stdio server's parameters
+            (i.e., `mcp.StdioServerParameters`, e.g. `env` or `cwd`).
 
         Returns
         -------

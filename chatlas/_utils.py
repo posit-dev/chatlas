@@ -240,6 +240,17 @@ def html_escape(text: str, attr: bool = True) -> str:
     return text
 
 
+def lone_exception(err: Exception) -> Exception:
+    """
+    The exception inside an exception group that holds just one (as anyio's
+    task groups raise, e.g. from the `mcp` package's transports), else `err`.
+    """
+    inner = getattr(err, "exceptions", None)
+    if isinstance(inner, tuple) and len(inner) == 1 and isinstance(inner[0], Exception):
+        return lone_exception(inner[0])
+    return err
+
+
 def run_coro_sync(coro: Coroutine[Any, Any, T]) -> T:
     """Run a coroutine to completion from synchronous code.
 
