@@ -22,7 +22,7 @@ from ._content import (
     ContentToolRequest,
     ContentToolResult,
 )
-from ._logging import log_model_default
+from ._model import Model, as_model
 from ._provider import Provider, StandardModelParamNames, StandardModelParams
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
 from ._turn import AssistantTurn, Turn
@@ -63,7 +63,7 @@ if TYPE_CHECKING:
 def ChatSnowflake(
     *,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     connection_name: Optional[str] = None,
     account: Optional[str] = None,
     user: Optional[str] = None,
@@ -152,12 +152,10 @@ def ChatSnowflake(
         https://docs.snowflake.com/en/developer-guide/snowpark/python/creating-session#connect-by-specifying-connection-parameters
     """
 
-    if model is None:
-        model = log_model_default("claude-sonnet-5")
+    model = as_model(model, default="claude-sonnet-5-5")
 
     return Chat(
         provider=SnowflakeProvider(
-            model=model,
             connection_name=connection_name,
             account=account,
             user=user,
@@ -167,6 +165,7 @@ def ChatSnowflake(
             session=session,
             kwargs=kwargs,
         ),
+        model=model,
         system_prompt=system_prompt,
     )
 
@@ -177,7 +176,6 @@ class SnowflakeProvider(
     def __init__(
         self,
         *,
-        model: str,
         connection_name: Optional[str],
         account: Optional[str],
         user: Optional[str],
@@ -197,7 +195,7 @@ class SnowflakeProvider(
                 "`snowflake-snowpark-python` packages. "
                 "Please install them via `pip install 'chatlas[snowflake]'`."
             )
-        super().__init__(name=name, model=model)
+        super().__init__(name=name)
 
         # Snowflake uses the User Agent header to identify "partner applications",
         # and this application parameter seems to be the best way to set it.
@@ -227,6 +225,17 @@ class SnowflakeProvider(
         self._session = session
         self._cortex_service = Root(self._session).cortex_inference_service
 
+        # Best-effort endpoint discovery, for telemetry. The Cortex REST API
+        # is served from the account host.
+        try:
+            conn = session.connection
+            host = getattr(conn, "host", None)
+            if host:
+                protocol = getattr(conn, "protocol", None) or "https"
+                self._base_url = f"{protocol}://{host}"
+        except Exception:
+            pass
+
     def close(self) -> None:
         """
         Close the underlying Snowpark session (and its Snowflake connection),
@@ -245,6 +254,7 @@ class SnowflakeProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -256,6 +266,7 @@ class SnowflakeProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -266,13 +277,16 @@ class SnowflakeProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["CompleteRequest"] = None,
     ):
-        req = self._complete_request(stream, turns, tools, data_model, kwargs)
+        req = self._complete_request(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         client = self._cortex_service.complete(req)
 
         try:
@@ -294,6 +308,7 @@ class SnowflakeProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -305,6 +320,7 @@ class SnowflakeProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -315,13 +331,16 @@ class SnowflakeProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["CompleteRequest"] = None,
     ):
-        req = self._complete_request(stream, turns, tools, data_model, kwargs)
+        req = self._complete_request(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         res = self._cortex_service.complete_async(req)
         # TODO: is there a way to get the SSEClient result without blocking?
         client = res.result()
@@ -348,11 +367,13 @@ class SnowflakeProvider(
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["CompleteRequest"] = None,
+        *,
+        model: Model,
     ):
         from snowflake.core.cortex.inference_service import CompleteRequest
 
         req = CompleteRequest(
-            model=self.model,
+            model=model.name,
             messages=self._as_request_messages(turns),
             stream=stream,
         )
@@ -498,6 +519,7 @@ class SnowflakeProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
@@ -509,6 +531,7 @@ class SnowflakeProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
@@ -577,9 +600,13 @@ class SnowflakeProvider(
 
         contents: list[Content] = []
         content_list = message.content_list or []
+        # Text sent alongside a tool call is a preamble ("Let me check..."),
+        # not the structured data, which arrives after the tool loop.
+        has_tool_call = any("tool_use_id" in content for content in content_list)
+        parse_json = has_data_model and not has_tool_call
         for content in content_list:
             if "text" in content:
-                if has_data_model:
+                if parse_json:
                     data = orjson.loads(content["text"])
                     contents.append(ContentJson(value=data))
                 else:

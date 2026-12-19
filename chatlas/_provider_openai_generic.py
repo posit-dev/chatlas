@@ -26,6 +26,7 @@ from pydantic import BaseModel
 
 from ._content import ContentImage, ContentImageRemote
 from ._logging import logger
+from ._model import Model
 from ._provider import (
     BatchStatus,
     ChatCompletionChunkT,
@@ -41,7 +42,7 @@ from ._turn import AssistantTurn, Turn
 from ._utils import split_http_client_kwargs
 
 if TYPE_CHECKING:
-    from openai.types.model import Model
+    from openai.types.model import Model as OpenAIModel
 
     from .types.openai import ChatClientArgs
 
@@ -82,8 +83,29 @@ def create_openai_client(
     return constructor(**cast(Any, kwargs))
 
 
+# The OpenAI SDK's `Model` type allows extra fields (`model_config = {"extra":
+# "allow"}`), so an OpenAI-compatible endpoint's own context-length field
+# comes through as a plain attribute even though the SDK doesn't declare it.
+# Different endpoints spell it differently: Groq and other generic
+# OpenAI-compatible APIs use `context_window`, Mistral and vLLM use
+# `max_context_length`/`max_model_len`.
+OPENAI_COMPATIBLE_CONTEXT_LENGTH_FIELDS = (
+    "context_window",
+    "max_context_length",
+    "max_model_len",
+)
+
+
+def openai_model_max_context_length(m: "OpenAIModel") -> int | None:
+    for field in OPENAI_COMPATIBLE_CONTEXT_LENGTH_FIELDS:
+        value = getattr(m, field, None)
+        if value is not None:
+            return int(value)
+    return None
+
+
 def openai_models_to_info(
-    models: Iterable["Model"], provider_name: str
+    models: Iterable["OpenAIModel"], provider_name: str
 ) -> list[ModelInfo]:
     """Convert OpenAI SDK `Model` objects into chatlas `ModelInfo` dicts.
 
@@ -100,6 +122,7 @@ def openai_models_to_info(
             "input": pricing.get("input"),
             "output": pricing.get("output"),
             "cached_input": pricing.get("cached_input"),
+            "max_context_length": openai_model_max_context_length(m),
         }
         # DeepSeek compatibility
         if m.created is not None:
@@ -156,12 +179,11 @@ class OpenAIAbstractProvider(
         self,
         *,
         api_key: Optional[str] = None,
-        model: str,
         base_url: str = "https://api.openai.com/v1",
         name: str = "OpenAI",
         kwargs: Optional["ChatClientArgs"] = None,
     ):
-        super().__init__(name=name, model=model)
+        super().__init__(name=name)
 
         kwargs_full: "ChatClientArgs" = {
             "api_key": api_key,
@@ -174,6 +196,7 @@ class OpenAIAbstractProvider(
 
         self._client = create_openai_client(OpenAI, sync_kwargs)
         self._async_client = create_openai_client(AsyncOpenAI, async_kwargs)
+        self._base_url = str(self._client.base_url)
 
     def close(self) -> None:
         self._client.close()
@@ -189,6 +212,7 @@ class OpenAIAbstractProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
@@ -200,7 +224,7 @@ class OpenAIAbstractProvider(
                 "Please install it with `pip install tiktoken`."
             )
 
-        encoding = tiktoken.encoding_for_model(self._model)
+        encoding = tiktoken.encoding_for_model(model.name)
 
         image_tokens = 0
         stripped: list[Turn] = []
@@ -223,10 +247,11 @@ class OpenAIAbstractProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        return self.token_count(turns, tools=tools, data_model=data_model)
+        return self.token_count(turns, model=model, tools=tools, data_model=data_model)
 
     @staticmethod
     def _image_token_count(image: ContentImage) -> int:
@@ -246,6 +271,9 @@ class OpenAIAbstractProvider(
         self,
         conversations: list[list[Turn]],
         data_model: Optional[type[BaseModel]] = None,
+        tools: Optional[dict[str, Tool | ToolBuiltIn]] = None,
+        *,
+        model: Model,
     ):
         # First put the requests in a file
         # https://platform.openai.com/docs/api-reference/batch/request-input
@@ -257,8 +285,9 @@ class OpenAIAbstractProvider(
                 kwargs = self._chat_perform_args(
                     stream=False,
                     turns=turns,
-                    tools={},
+                    tools=tools or {},
                     data_model=data_model,
+                    model=model,
                 )
 
                 request = {
@@ -340,6 +369,8 @@ class OpenAIAbstractProvider(
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
+        *,
+        model: Model,
     ) -> SubmitInputArgsT: ...
 
     @abstractmethod

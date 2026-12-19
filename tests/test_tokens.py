@@ -2,6 +2,7 @@ from typing import Optional
 
 import pytest
 from chatlas import AssistantTurn, ChatAnthropic, ChatGoogle, ChatOpenAI, UserTurn
+from chatlas._model import Model
 from chatlas._provider_openai import OpenAIProvider
 from chatlas._provider_openai_azure import OpenAIAzureProvider
 from chatlas._tokens import (
@@ -65,7 +66,7 @@ def test_tokens_method():
             UserTurn("Hi"),
             AssistantTurn("Hello", tokens=(2, 10, 0)),
             UserTurn("Hi"),
-            AssistantTurn("Hello", tokens=(14, 10, 2)),
+            AssistantTurn("Hello", tokens=(12, 10, 2)),
         ],
     )
     assert chat2.get_tokens() == [
@@ -74,6 +75,25 @@ def test_tokens_method():
         {"role": "user", "tokens": 2, "tokens_cached": 2, "tokens_total": 14},
         {"role": "assistant", "tokens": 10, "tokens_cached": 0, "tokens_total": 10},
     ]
+
+
+def test_get_tokens_counts_new_input_after_a_cache_hit():
+    chat = ChatOpenAI(api_key="fake_key")
+    chat.set_turns(
+        [
+            UserTurn("Long prompt"),
+            AssistantTurn("Hello", tokens=(4000, 5, 0)),
+            UserTurn("Follow-up"),
+            AssistantTurn("Hi", tokens=(15, 5, 4000)),
+        ]
+    )
+
+    assert chat.get_tokens()[2] == {
+        "role": "user",
+        "tokens": 10,
+        "tokens_cached": 4000,
+        "tokens_total": 4015,
+    }
 
 
 def test_get_tokens_tolerates_trailing_user_turn():
@@ -158,7 +178,7 @@ def test_token_count_method():
 
 def test_get_token_prices():
     chat = ChatOpenAI(model="gpt-5.4")
-    pricing = get_price_info(chat.provider.name, chat.provider.model)
+    pricing = get_price_info(chat.provider.name, chat.model)
     assert pricing is not None
     assert pricing["provider"] == "OpenAI"
     assert pricing["model"] == "gpt-5.4"
@@ -173,12 +193,12 @@ def test_get_token_prices():
 
 def test_get_token_cost():
     chat = ChatOpenAI(model="gpt-5.4")
-    price = get_token_cost(chat.provider.name, chat.provider.model, (10, 50, 0))
+    price = get_token_cost(chat.provider.name, chat.model, (10, 50, 0))
     assert isinstance(price, float)
     assert price > 0
 
     chat = ChatOpenAI(model="ABCD")
-    price = get_token_cost(chat.provider.name, chat.provider.model, (10, 50, 0))
+    price = get_token_cost(chat.provider.name, chat.model, (10, 50, 0))
     assert price is None
 
 
@@ -201,22 +221,22 @@ def test_usage_is_none():
 def test_can_retrieve_and_log_tokens():
     tokens_reset()
 
-    provider = OpenAIProvider(api_key="fake_key", model="gpt-4.1")
-    tokens_log(provider, (10, 50, 0))
-    tokens_log(provider, (0, 10, 0))
+    provider = OpenAIProvider(api_key="fake_key")
+    tokens_log(provider, "gpt-4.1", (10, 50, 0), 0.5)
+    tokens_log(provider, "gpt-4.1", (0, 10, 0), 0.25)
     usage = token_usage()
     assert usage is not None
     assert len(usage) == 1
     assert usage[0]["name"] == "OpenAI"
     assert usage[0]["input"] == 10
     assert usage[0]["output"] == 60
-    assert usage[0]["cost"] is not None
+    assert usage[0]["cost"] == 0.75
 
     provider2 = OpenAIAzureProvider(
         api_key="fake_key", endpoint="foo", deployment_id="test", api_version="bar"
     )
 
-    tokens_log(provider2, (5, 25, 0))
+    tokens_log(provider2, "test", (5, 25, 0), None)
     usage = token_usage()
     assert usage is not None
     assert len(usage) == 2
@@ -314,38 +334,37 @@ def test_get_token_cost_with_variants():
     assert batches_cost < baseline_cost < priority_cost
 
 
-def test_tokens_log_with_variant():
-    """Test that tokens_log accepts variant parameter."""
+def test_tokens_log_keeps_cost_when_a_later_turn_has_none():
     tokens_reset()
 
-    provider = OpenAIProvider(api_key="fake_key", model="gpt-4o")
-
-    # Log tokens with variant
-    tokens_log(provider, (100, 50, 0), variant="batches")
+    provider = OpenAIProvider(api_key="fake_key")
+    tokens_log(provider, "gpt-4o", (100, 50, 0), 0.5)
+    tokens_log(provider, "gpt-4o", (10, 5, 0), None)
 
     usage = token_usage()
     assert usage is not None
-    assert len(usage) == 1
-    assert usage[0]["input"] == 100
-    assert usage[0]["output"] == 50
-    # Cost should be calculated using batches pricing
-    assert usage[0]["cost"] is not None
+    assert usage[0]["input"] == 110
+    assert usage[0]["cost"] == 0.5
 
     tokens_reset()
 
 
 def test_provider_value_cost():
     """Test Provider.value_cost() method."""
-    provider = OpenAIProvider(api_key="fake_key", model="gpt-4o")
+    provider = OpenAIProvider(api_key="fake_key")
 
     # Test with pre-computed tokens (completion=None is valid when tokens provided)
     tokens = (1000, 500, 0)
-    cost = provider.value_cost(completion=None, tokens=tokens)
+    cost = provider.value_cost(
+        completion=None, tokens=tokens, model=Model(name="gpt-4o")
+    )
     assert cost is not None
     expected = (1000 * 2.5 / 1e6) + (500 * 10 / 1e6)
     assert cost == expected
 
     # Test with unknown model returns None
-    provider_unknown = OpenAIProvider(api_key="fake_key", model="unknown-model")
-    cost_unknown = provider_unknown.value_cost(completion=None, tokens=tokens)
+    provider_unknown = OpenAIProvider(api_key="fake_key")
+    cost_unknown = provider_unknown.value_cost(
+        completion=None, tokens=tokens, model=Model(name="unknown-model")
+    )
     assert cost_unknown is None

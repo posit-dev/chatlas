@@ -18,6 +18,8 @@ This project prioritizes strong typing that leverages provider SDK types directl
 - Building and publishing the docs: `docs/CLAUDE.md`
 - Adding a new LLM provider: the `adding-a-provider` skill
 
+These files are part of the change, not afterthoughts. When a change makes any of them stale (e.g., new required arguments on `Provider` methods, a different way for `Chat*()` constructors to build a `Chat`, a renamed base class, a new test workflow), update them in the same PR. Before finishing such a change, grep `.claude/skills/` and the `CLAUDE.md` files for the names you touched.
+
 ## Connections to ellmer
 
 This project is the Python equivalent of the R package ellmer. The source code for ellmer is available in a sibling directory to this project. Before implementing new features or bug fixes in chatlas, it may be useful to consult  the ellmer codebase to: (1) check whether the feature/fix already exists on the R side and (2) make sure the projects are aligned in terms of stylistic approaches. Note also that ellmer itself has a CLAUDE.md file which has a useful overview of the project. 

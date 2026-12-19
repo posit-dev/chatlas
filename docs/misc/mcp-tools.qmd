@@ -28,24 +28,16 @@ pip install 'chatlas[mcp]'
 Let's start with a practical example: using the [MCP Fetch server](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch) to give an LLM the ability to fetch and read web pages.
 This server is maintained by Anthropic and can be run via `uvx` (which comes with [uv](https://docs.astral.sh/uv/)).
 
-For simplicity and convenience, we'll use the [`.register_mcp_tools_stdio_async()`](../reference/Chat.qmd#register_mcp_tools_stdio_async) method to both run the MCP Fetch server locally and register its tools with our `ChatOpenAI` instance:
+The [`.register_mcp_tools()`](../reference/Chat.qmd#register_mcp_tools) method runs the MCP Fetch server locally and registers its tools with our `ChatOpenAI` instance:
 
 ```python
-import asyncio
 from chatlas import ChatOpenAI
 
-async def main():
-    chat = ChatOpenAI()
-    await chat.register_mcp_tools_stdio_async(
-        command="uvx",
-        args=["mcp-server-fetch"],
-    )
-    await chat.chat_async(
-        "Summarize the first paragraph of https://en.wikipedia.org/wiki/Python_(programming_language)"
-    )
-    await chat.cleanup_mcp_tools()
-
-asyncio.run(main())
+chat = ChatOpenAI()
+chat.register_mcp_tools(command="uvx", args=["mcp-server-fetch"])
+chat.chat(
+    "Summarize the first paragraph of https://en.wikipedia.org/wiki/Python_(programming_language)"
+)
 ```
 
 ::: chatlas-response-container
@@ -96,50 +88,67 @@ If you'd rather own the Console connection yourself (for example, to drive it fr
 
 ### Basic usage {#basic-usage}
 
-Chatlas provides two ways to register MCP tools:
+[`.register_mcp_tools()`](../reference/Chat.qmd#register_mcp_tools) can reach an MCP server in two ways:
 
-1. Stdio ([`.register_mcp_tools_stdio_async()`](../reference/Chat.qmd#register_mcp_tools_stdio_async))
-2. Streamble HTTP [`.register_mcp_tools_http_stream_async()`](../reference/Chat.qmd#register_mcp_tools_http_stream_async).
+1. Stdio (`command` and `args`): chatlas runs a system command that starts the server locally.
+2. Streamable HTTP (`url`): chatlas connects to a server that's already running.
 
-The main difference is how they communicate with the MCP server: the former (Stdio) executes a system command to run the server locally, while the latter (HTTP) connects to an already running HTTP server.
-
-This makes the Stdio method more ergonomic for local development and testing. For instance, recall the example above, which runs `uvx mcp-server-fetch` locally to provide web fetching capabilities to the chat instance:
+Stdio is more ergonomic for local development and testing. For instance, recall the example above, which runs `uvx mcp-server-fetch` locally to provide web fetching capabilities to the chat instance:
 
 ```python
 # Run a server via uvx, npx, or any other command
-await chat.register_mcp_tools_stdio_async(
-    command="uvx",
-    args=["mcp-server-fetch"],
-)
+chat.register_mcp_tools(command="uvx", args=["mcp-server-fetch"])
 ```
 
-On the other hand, the HTTP method is better for production environments where the server is hosted remotely or in a longer-running process.
+On the other hand, HTTP is better for production environments where the server is hosted remotely or in a longer-running process.
 For example, if you have an MCP server already running at `http://localhost:8000/mcp`, you can connect to it as follows:
 
 ```python
 # Connect to a server already running at the specified URL
-await chat.register_mcp_tools_http_stream_async(
-    url="http://localhost:8000/mcp",
+chat.register_mcp_tools(url="http://localhost:8000/mcp")
+```
+
+If the server requires authentication, pass the headers it expects (e.g., an API token) with `headers`:
+
+```python
+import os
+
+chat.register_mcp_tools(
+    url="https://example.com/mcp",
+    headers={"Authorization": f"Bearer {os.environ['MY_MCP_TOKEN']}"},
 )
 ```
 
-::: callout-warning
-### Async methods
+Either way, chatlas asks the server for its tools once, when you register it.
+After that, each tool call is self-contained: chatlas connects to the server (or, with stdio, starts it) just for that call.
+So there's nothing left open, and nothing to clean up when you're done.
+The registered tools work in both synchronous (e.g., `.chat()`) and asynchronous (e.g., `.chat_async()`) chats.
 
-For performance, the methods for registering MCP tools are asynchronous, so you'll need to use `await` when calling them.
-In some environments, such as Jupyter notebooks and the [Positron IDE](https://positron.posit.co/) console, you can simply use `await` directly (as is done above).
-However, in other environments, you may need to wrap your code in an `async` function and use `asyncio.run()` to execute it.
-The examples below use `asyncio.run()` to run the asynchronous code, but you can adapt them to your environment as needed.
-:::
+### Async code and older servers {#async}
 
-Note that these methods work by:
+In async code, such as a [Shiny app](#advanced-example-code-execution), use [`.register_mcp_tools_async()`](../reference/Chat.qmd#register_mcp_tools_async), the async counterpart of `.register_mcp_tools()`:
 
-1. Opening a connection to the MCP server
-2. Requesting the available tools and making them available to the chat instance
-3. Keeping the connection open for tool calls during the chat session
+```python
+await chat.register_mcp_tools_async(command="uvx", args=["mcp-server-fetch"])
+```
 
-This means, when you no longer need the MCP tools, it's good practice to clean up the connection to the MCP server, as well `Chat`'s tool state.
-This is done by calling [`.cleanup_mcp_tools()`](../reference/Chat.qmd#cleanup_mcp_tools) at the end of your chat session (the examples demonstrate how to do this).
+It's also what you'll need in these cases:
+
+* **Servers on older MCP protocol revisions.** Self-contained tool calls require a server on MCP revision 2026-07-28 or later; `.register_mcp_tools()` raises an error for older servers.
+  `.register_mcp_tools_async()` works with them by keeping a connection to the server open.
+* **Stdio servers that are slow to start, or whose tools get called often.** With `.register_mcp_tools()`, each tool call starts a new server process, which adds the server's startup time to every call (about half a second for a Python server).
+  By default, `.register_mcp_tools_async()` keeps one server process running instead.
+* **HTTP servers that need a custom HTTP client**, e.g. with a proxy or custom authentication flow.
+  Pass one with `transport_kwargs={"http_client": httpx2.AsyncClient(...)}`.
+  `.register_mcp_tools()` doesn't support this, since each of its tool calls runs in its own event loop.
+
+The tools that `.register_mcp_tools_async()` registers can only be used in async chats (e.g., `.chat_async()` and `.stream_async()`).
+
+When `.register_mcp_tools_async()` keeps a connection or process open, close it, and remove the server's tools, with [`.cleanup_mcp_tools()`](../reference/Chat.qmd#cleanup_mcp_tools) once you're done:
+
+```python
+await chat.cleanup_mcp_tools()
+```
 
 ## Authoring tools
 
@@ -148,24 +157,24 @@ If existing MCP servers don't meet your needs, you can implement your own withou
 Below is a basic MCP server with a simple `add` tool to add two numbers together.
 
 ```python
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
-app = FastMCP("my_server")
+app = MCPServer("my_server")
 
 @app.tool(description="Add two numbers.")
 def add(x: int, y: int) -> int:
     return x + y
 ```
 
-That's it! You can now run this server through the streaming HTTP or Stdio protocols and connect its tools to chatlas.
+That's it! You can now run this server through the streamable HTTP or Stdio protocols and connect its tools to chatlas.
 
 ### HTTP Stream
 
 The `mcp` library provides a CLI tool to run the MCP server over HTTP transport.
-As long as you have `mcp` installed, and the [server above](#basic-server) saved as `my_mcp_server.py`, this can be done as follows:
+As long as you have `mcp` installed, and the [server above](#authoring-tools) saved as `my_mcp_server.py`, this can be done as follows:
 
 ```bash
-$ mcp run -t sse my_mcp_server.py
+$ mcp run -t streamable-http my_mcp_server.py
 INFO:     Started server process [19144]
 INFO:     Waiting for application startup.
 INFO:     Application startup complete.
@@ -175,22 +184,13 @@ INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
 With the server now running at `http://localhost:8000/mcp`, let's connect to it from chatlas and prompt it to use the `add` tool to demonstrate it's working.
 
 ```python
-import asyncio
 from chatlas import ChatOpenAI
 
-async def do_chat(prompt: str):
-    chat = ChatOpenAI(
-        system_prompt="Always use tools available to you, even if the answer is simple.",
-    )
-
-    await chat.register_mcp_tools_http_stream_async(
-        url="http://localhost:8000/mcp",
-    )
-
-    await chat.chat_async(prompt)
-    await chat.cleanup_mcp_tools()
-
-asyncio.run(do_chat("What is 5 - 3?"))
+chat = ChatOpenAI(
+    system_prompt="Always use tools available to you, even if the answer is simple.",
+)
+chat.register_mcp_tools(url="http://localhost:8000/mcp")
+chat.chat("What is 5 - 3?")
 ```
 
 ::: chatlas-response-container
@@ -215,27 +215,16 @@ add(x=5, y=-3)
 Another way to run the MCP server is to use the Stdio protocol, which allows you to run the server as a local process.
 The command used to run the server must be specified in the `command` argument, and any additional arguments can be passed in the `args` list.
 In our case, since we are using the `mcp` library, we can run the server using the `mcp` command with the `run` subcommand and the path to our server script.
-So, as long as you have `mcp` installed, and the [basic server](#basic-server) saved as `my_mcp_server.py`, you can run the MCP server and connect its tools to chatlas, as follows:
+So, as long as you have `mcp` installed, and the [basic server](#authoring-tools) saved as `my_mcp_server.py`, you can run the MCP server and connect its tools to chatlas, as follows:
 
 ```python
-import asyncio
 from chatlas import ChatOpenAI
 
 chat = ChatOpenAI(
     system_prompt="Always use tools available to you, even if the answer is simple.",
 )
-
-async def do_chat(prompt: str):
-    await chat.register_mcp_tools_stdio_async(
-        command="mcp",
-        args=["run", "my_mcp_server.py"],
-    )
-
-    await chat.chat_async(prompt)
-    await chat.cleanup_mcp_tools()
-
-
-asyncio.run(do_chat("What is 5 - 3?"))
+chat.register_mcp_tools(command="mcp", args=["run", "my_mcp_server.py"])
+chat.chat("What is 5 - 3?")
 ```
 
 ::: chatlas-response-container
@@ -279,7 +268,7 @@ chat_client = ChatOpenAI()
 
 @reactive.effect
 async def _():
-    await chat_client.register_mcp_tools_stdio_async(
+    await chat_client.register_mcp_tools_async(
         command="deno",
         args=["run", "-N", "-R=node_modules", "-W=node_modules", "--node-modules-dir=auto", "jsr:@pydantic/mcp-run-python", "stdio"],
     )

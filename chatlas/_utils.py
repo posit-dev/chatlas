@@ -1,11 +1,23 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
+import contextvars
 import functools
 import inspect
 import os
 import re
-from typing import Any, AsyncIterable, Awaitable, Callable, Iterable, TypeVar, cast
+from typing import (
+    Any,
+    AsyncIterable,
+    Awaitable,
+    Callable,
+    Coroutine,
+    Generic,
+    Iterable,
+    TypeVar,
+    cast,
+)
 
 import httpx
 import httpx2
@@ -226,3 +238,51 @@ def html_escape(text: str, attr: bool = True) -> str:
     for key, value in table.items():
         text = text.replace(key, value)
     return text
+
+
+def lone_exception(err: Exception) -> Exception:
+    """
+    The exception inside an exception group that holds just one (as anyio's
+    task groups raise, e.g. from the `mcp` package's transports), else `err`.
+    """
+    inner = getattr(err, "exceptions", None)
+    if isinstance(inner, tuple) and len(inner) == 1 and isinstance(inner[0], Exception):
+        return lone_exception(inner[0])
+    return err
+
+
+def run_coro_sync(coro: Coroutine[Any, Any, T]) -> T:
+    """Run a coroutine to completion from synchronous code.
+
+    Inside an already-running event loop (e.g. a Jupyter notebook cell), the
+    coroutine runs on a worker thread's own loop, and the caller blocks until
+    it's done.
+    """
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+
+    # copy_context() so contextvars (e.g. the active OTel span) carry over
+    ctx = contextvars.copy_context()
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    try:
+        return pool.submit(ctx.run, asyncio.run, coro).result()
+    finally:
+        # Don't wait on the worker if the caller was interrupted (e.g. Ctrl+C)
+        pool.shutdown(wait=False)
+
+
+class BlockingCall(Generic[T]):
+    """
+    A synchronous callable that blocks on an async function.
+
+    Async callers can await `.async_fn` directly instead, so they don't block
+    their event loop.
+    """
+
+    def __init__(self, async_fn: Callable[..., Coroutine[Any, Any, T]]):
+        self.async_fn = async_fn
+
+    def __call__(self, *args: Any, **kwargs: Any) -> T:
+        return run_coro_sync(self.async_fn(*args, **kwargs))

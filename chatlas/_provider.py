@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import re
+import warnings
 from abc import ABC, abstractmethod
 from datetime import date
 from typing import (
@@ -21,6 +23,7 @@ from pydantic import BaseModel
 
 from ._content import Content, ContentUploaded
 from ._files import FileMetadata
+from ._model import Model, StandardModelParamNames, StandardModelParams
 from ._tools import Tool, ToolBuiltIn
 from ._turn import AssistantTurn, Turn
 from ._typing_extensions import NotRequired, TypedDict
@@ -69,41 +72,14 @@ class ModelInfo(TypedDict):
     size: NotRequired[int]
     "The size of the model in bytes"
 
+    max_context_length: NotRequired[int | None]
+    "The maximum context length (in tokens) the provider reports for this model"
+
     provider: NotRequired[str]
     "The provider of the model"
 
     url: NotRequired[str]
     "A URL to learn more about the model"
-
-
-class StandardModelParams(TypedDict, total=False):
-    """
-    A TypedDict representing the standard model parameters that can be set
-    when using a [](`~chatlas.Chat`) instance.
-    """
-
-    temperature: float
-    top_p: float
-    top_k: int
-    frequency_penalty: float
-    presence_penalty: float
-    seed: int
-    max_tokens: int
-    log_probs: bool
-    stop_sequences: list[str]
-
-
-StandardModelParamNames = Literal[
-    "temperature",
-    "top_p",
-    "top_k",
-    "frequency_penalty",
-    "presence_penalty",
-    "seed",
-    "max_tokens",
-    "log_probs",
-    "stop_sequences",
-]
 
 
 # Provider-agnostic batch status info
@@ -152,9 +128,37 @@ class Provider(
     server-side tools, or naming a `Chat` constructor that can.
     """
 
-    def __init__(self, *, name: str, model: str):
+    def __init__(
+        self, *, name: str, model: Optional[str] = None, base_url: str | None = None
+    ):
         self._name = name
-        self._model = model
+        self._base_url = base_url
+        # The Model of the Chat using this provider, kept only to back the
+        # deprecated `model` property (and `Provider(model=)`).
+        self._chat_model: Optional[Model] = None
+        if model is not None:
+            warnings.warn(
+                "`Provider(model=)` is deprecated; pass `model=Model(...)` to "
+                "`Chat()` instead.",
+                DeprecationWarning,
+                stacklevel=3,
+            )
+            self._chat_model = Model(name=model)
+
+    @property
+    def base_url(self) -> str | None:
+        """
+        The base URL the provider sends requests to, if known.
+
+        Used for telemetry (e.g. the OpenTelemetry `server.address` and
+        `server.port` attributes). Providers that can't determine their
+        endpoint leave it as None.
+        """
+        return self._base_url
+
+    @base_url.setter
+    def base_url(self, value: str | None) -> None:
+        self._base_url = value
 
     def check_builtin_tool_support(self, tool: ToolBuiltIn) -> None:
         """
@@ -175,7 +179,7 @@ class Provider(
             f"The `{tool.name}` built-in tool is not supported by {self.name}."
             + (f" {hint}" if hint else "")
             + " Consider registering a custom tool, or an MCP server (see"
-            " `Chat.register_mcp_tools_stdio_async()`), with equivalent"
+            " `Chat.register_mcp_tools()`), with equivalent"
             " functionality instead."
         )
 
@@ -187,32 +191,36 @@ class Provider(
         return self._name
 
     @property
-    def model(self):
+    def model(self) -> Optional[str]:
         """
-        Get the model used by the provider
+        Deprecated: use [](`~chatlas.Chat.model`) instead.
         """
-        return self._model
+        warn_provider_model_deprecated()
+        return self._chat_model.name if self._chat_model is not None else None
 
     @model.setter
     def model(self, value: str):
-        self._model = value
+        warn_provider_model_deprecated()
+        if self._chat_model is None:
+            self._chat_model = Model(name=value)
+        else:
+            self._chat_model.name = value
 
     def set_model(self, value: str) -> "Provider[Any, Any, Any, Any]":
         """
-        Set the model used by the provider.
+        Get the provider to use after the chat's model changes to `value`.
 
-        The default implementation just updates the model name and returns
-        the provider unchanged. Providers that dispatch to a different API
-        flavor based on the model name (e.g., Posit AI) override this to
-        return a different provider instance when the new model belongs to
-        another flavor.
+        Called when [](`~chatlas.Chat.model`) is set. The default returns the
+        provider unchanged. Providers that dispatch to a different API flavor
+        based on the model name (e.g., Posit AI) override this to return a
+        different provider instance when the new model belongs to another
+        flavor. The chat keeps the model name; providers must not store it.
 
         Returns
         -------
         Provider
             The provider to use for subsequent requests (possibly `self`).
         """
-        self._model = value
         return self
 
     def close(self) -> None:
@@ -251,6 +259,7 @@ class Provider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -263,6 +272,7 @@ class Provider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -274,6 +284,7 @@ class Provider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -286,6 +297,7 @@ class Provider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -298,6 +310,7 @@ class Provider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -309,6 +322,7 @@ class Provider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -370,10 +384,41 @@ class Provider(
         completion: ChatCompletionT,
     ) -> tuple[int, int, int] | None: ...
 
+    def value_reasoning_tokens(
+        self,
+        completion: ChatCompletionT,
+    ) -> int | None:
+        """
+        Number of reasoning tokens in the completion, or None if the provider
+        does not report them separately.
+        """
+        return None
+
+    def value_reasoning_level(self, kwargs: SubmitInputArgsT) -> str | None:
+        """
+        The reasoning effort level that the request arguments `kwargs` send,
+        exactly as sent (e.g. "low", "high"), or None if they send no level
+        (a token budget isn't a level).
+        """
+        return None
+
+    def structured_output_tool(
+        self,
+        data_model: type[BaseModel],
+        model: Model,
+    ) -> "Tool | None":
+        """
+        The private tool added to the request to implement `data_model`, for
+        providers that implement structured output via tool calling.
+        """
+        return None
+
     def value_cost(
         self,
         completion: ChatCompletionT,
         tokens: tuple[int, int, int] | None = None,
+        *,
+        model: Model,
     ) -> float | None:
         """
         Compute the cost for a completion.
@@ -385,6 +430,8 @@ class Provider(
         tokens
             Optional pre-computed tokens tuple. If not provided, will be extracted
             from the completion.
+        model
+            The model the completion was requested from.
 
         Returns
         -------
@@ -398,13 +445,14 @@ class Provider(
         if tokens is None:
             return None
 
-        return get_token_cost(self.name, self.model, tokens)
+        return get_token_cost(self.name, model.name, tokens)
 
     @abstractmethod
     def token_count(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int: ...
@@ -414,6 +462,7 @@ class Provider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int: ...
@@ -437,6 +486,9 @@ class Provider(
         self,
         conversations: list[list[Turn]],
         data_model: Optional[type[BaseModel]] = None,
+        tools: Optional[dict[str, Tool | ToolBuiltIn]] = None,
+        *,
+        model: Model,
     ) -> dict[str, Any]:
         """
         Submit a batch of conversations for processing.
@@ -444,6 +496,11 @@ class Provider(
         Args:
             conversations: List of conversation histories (each is a list of Turns)
             data_model: Optional structured data model for responses
+            tools: Built-in (provider-executed) tools to include in each request.
+                Batches are a single round trip, so regular `Tool`s -- which
+                require running Python code and sending the result back --
+                aren't supported here; callers must filter those out first.
+            model: The model to send the conversations to
 
         Returns:
             BatchInfo containing batch job information
@@ -578,3 +635,44 @@ def no_file_management(cls: ProviderClassT) -> ProviderClassT:
         if name.startswith("file_"):
             setattr(cls, name, member)
     return cls
+
+
+def match_model_id(model: str, ids: Sequence[str]) -> int | None:
+    """
+    Find the index in `ids` that best identifies `model`, or `None`.
+
+    An exact match on `model` always wins. Otherwise: Ollama drops a model's
+    default `:latest` tag when listing it; Google (and OpenRouter) list a
+    model under a `<namespace>/<model>` resource name while callers pass the
+    bare model; and Anthropic lists older models only as dated snapshots
+    (e.g. `claude-sonnet-4-5` matching `claude-sonnet-4-5-20250929`, or the
+    most recent snapshot if there are several). A match against more than one
+    id is ambiguous, so it's treated as no match at all.
+    """
+    if model in ids:
+        return ids.index(model)
+
+    stripped = model.removesuffix(":latest")
+    if stripped != model and stripped in ids:
+        return ids.index(stripped)
+
+    prefixed = [i for i, id_ in enumerate(ids) if id_.endswith(f"/{stripped}")]
+    if len(prefixed) == 1:
+        return prefixed[0]
+
+    snapshot_re = re.compile(rf"^{re.escape(stripped)}-(\d{{8}})$")
+    snapshots = [
+        (m.group(1), i) for i, id_ in enumerate(ids) if (m := snapshot_re.match(id_))
+    ]
+    if not snapshots:
+        return None
+    return max(snapshots)[1]
+
+
+def warn_provider_model_deprecated() -> None:
+    warnings.warn(
+        "`Provider.model` is deprecated; use `Chat.model` or "
+        "`Chat.get_model_object()` instead.",
+        DeprecationWarning,
+        stacklevel=3,
+    )

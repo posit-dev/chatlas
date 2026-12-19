@@ -34,11 +34,15 @@ __all__ = (
 )
 
 if TYPE_CHECKING:
+    from contextlib import AbstractAsyncContextManager
+
     from mcp import Client as MCPClient
     from mcp import ClientSession as MCPClientSession
     from mcp import Tool as MCPTool
     from mcp.types import ContentBlock as MCPContentBlock
     from openai.types.chat import ChatCompletionToolParam
+
+    MCPClientFactory = Callable[[], AbstractAsyncContextManager["MCPClient"]]
 
 
 class Tool:
@@ -188,9 +192,50 @@ class Tool:
         `extra["content"]`. Errored results raise instead and never surface
         `_meta` or `structuredContent`.
         """
+        return cls._from_mcp(mcp_tool, session=session, name=name)
+
+    @classmethod
+    def _from_mcp(
+        cls: type["Tool"],
+        mcp_tool: "MCPTool",
+        *,
+        session: "MCPClient | MCPClientSession | None" = None,
+        client_factory: "MCPClientFactory | None" = None,
+        name: Optional[str] = None,
+        sync: bool = False,
+    ) -> "Tool":
+        """
+        Like `from_mcp()`, but can also call the tool through a fresh client
+        per call (`client_factory`, for stateless servers), and can give the
+        tool a synchronous func (`sync=True`, which requires `client_factory`
+        since a `session` is bound to the event loop that created it).
+        """
+        if (session is None) == (client_factory is None):
+            raise ValueError(
+                "Exactly one of `session` or `client_factory` must be provided."
+            )
+        if sync and client_factory is None:
+            raise ValueError(
+                "`sync=True` requires `client_factory`: a `session` belongs to "
+                "the event loop that created it, but a synchronous tool runs "
+                "each call in a fresh event loop."
+            )
 
         async def _call(**args: Any) -> ContentToolResult:
-            result = await session.call_tool(mcp_tool.name, args)
+            if client_factory is not None:
+                try:
+                    async with client_factory() as client:
+                        result = await client.call_tool(mcp_tool.name, args)
+                except Exception as err:
+                    # Surface e.g. a connection error, rather than the opaque
+                    # "unhandled errors in a TaskGroup" wrapping it
+                    inner = _utils.lone_exception(err)
+                    if inner is err:
+                        raise
+                    raise inner from None
+            else:
+                assert session is not None
+                result = await session.call_tool(mcp_tool.name, args)
 
             # Raise an error if the tool call resulted in an error. It doesn't seem to be
             # very well defined how to get at the error message, but it appears that it gets
@@ -261,8 +306,10 @@ class Tool:
                 mcp_tool.annotations.model_dump(by_alias=True, exclude_none=True),
             )
 
+        func: Callable[..., Any] = _utils.BlockingCall(_call) if sync else _call
+
         return cls(
-            func=_utils.wrap_async(_call),
+            func=func,
             name=name or mcp_tool.name,
             description=mcp_tool.description or "",
             parameters=params,

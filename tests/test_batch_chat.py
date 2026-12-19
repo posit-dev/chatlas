@@ -1,8 +1,11 @@
+import json
 import tempfile
+from typing import Any
 
 import pytest
 from chatlas import (
     AssistantTurn,
+    Chat,
     ChatAnthropic,
     ChatGoogle,
     ChatGroq,
@@ -11,6 +14,7 @@ from chatlas import (
     ContentToolRequest,
     ContentToolResult,
     UserTurn,
+    tool_web_search,
 )
 from chatlas._batch_chat import (
     BatchJob,
@@ -19,6 +23,7 @@ from chatlas._batch_chat import (
     batch_chat_structured,
     batch_chat_text,
 )
+from chatlas._model import Model
 from chatlas._provider import BatchStatus
 from chatlas._turn import Turn
 from chatlas.types import ContentImageInline
@@ -158,7 +163,11 @@ def test_batch_normalizes_rich_tool_results_for_provider():
     provider_conversations: list[list[Turn]] | None = None
 
     def batch_submit_mock(
-        conversations: list[list[Turn]], _data_model: type[BaseModel] | None = None
+        conversations: list[list[Turn]],
+        data_model: type[BaseModel] | None = None,
+        tools: dict[str, Any] | None = None,
+        *,
+        model: Model,
     ) -> dict[str, str]:
         nonlocal provider_conversations
         provider_conversations = conversations
@@ -174,6 +183,95 @@ def test_batch_normalizes_rich_tool_results_for_provider():
     assert isinstance(provider_result_turn, UserTurn)
     assert any(isinstance(x, ContentImageInline) for x in provider_result_turn.contents)
     assert chat.get_turns()[2].contents == [result]
+
+
+def test_builtin_tools_are_passed_to_batch_submit():
+    chat = ChatOpenAI(model="gpt-4o-mini", api_key="dummy")
+    chat.register_tool(tool_web_search())
+
+    submitted_tools: dict[str, Any] | None = None
+
+    def batch_submit_mock(
+        conversations: list[list[Turn]],
+        data_model: type[BaseModel] | None = None,
+        tools: dict[str, Any] | None = None,
+        *,
+        model: Model,
+    ) -> dict[str, str]:
+        nonlocal submitted_tools
+        submitted_tools = tools
+        return {"id": "123"}
+
+    with tempfile.NamedTemporaryFile() as temp_file:
+        job = BatchJob(chat, ["What's your name?"], temp_file.name, wait=False)
+        job.provider.batch_submit = batch_submit_mock
+        job.step()
+
+    assert submitted_tools is not None
+    assert list(submitted_tools.values()) == chat.get_tools()
+
+
+def test_errors_if_chat_has_non_builtin_tools():
+    def one() -> int:
+        """Returns one."""
+        return 1
+
+    chat = ChatOpenAI(model="gpt-4o-mini", api_key="dummy")
+    chat.register_tool(one)
+
+    with tempfile.NamedTemporaryFile() as temp_file:
+        with pytest.raises(ValueError, match="built-in tools"):
+            BatchJob(chat, ["a"], temp_file.name, wait=False)
+
+
+def test_tools_hash_detects_changed_builtin_tool_options():
+    """A `ToolWebSearch`/`ToolWebFetch` always reports the same placeholder
+    `.definition` (the real, provider-specific definition is computed lazily
+    by `.get_definition()`), so the state hash must cover each tool's actual
+    configuration, not just its definition, or a changed option would go
+    undetected and silently reuse a stale batch."""
+
+    def make_chat(**tool_kwargs: Any) -> Chat:
+        chat = ChatOpenAI(model="gpt-4o-mini", api_key="dummy")
+        chat.register_tool(tool_web_search(**tool_kwargs))
+        chat.provider.batch_submit = lambda *args, **kwargs: {"id": "123"}
+        return chat
+
+    with tempfile.NamedTemporaryFile() as temp_file:
+        job = BatchJob(
+            make_chat(allowed_domains=["nytimes.com"]),
+            ["hi"],
+            temp_file.name,
+            wait=False,
+        )
+        job.step()
+
+        with pytest.raises(ValueError, match="tools doesn't match stored value"):
+            BatchJob(
+                make_chat(allowed_domains=["bbc.com"]),
+                ["hi"],
+                temp_file.name,
+                wait=False,
+            )
+
+
+def test_legacy_state_file_without_tools_hash_loads_successfully():
+    """State files written before built-in tools were hashed have no "tools"
+    key. They must keep loading (as an empty-tools submission) instead of
+    failing validation and stranding in-flight jobs after an upgrade."""
+    with tempfile.NamedTemporaryFile(suffix=".json") as temp_file:
+        chat = ChatOpenAIMockBatchSubmit()
+        job = BatchJob(chat, ["What's your name?"], temp_file.name)
+        job.step()
+
+        with open(temp_file.name) as f:
+            state = json.load(f)
+        del state["hash"]["tools"]
+        with open(temp_file.name, "w") as f:
+            json.dump(state, f)
+
+        reloaded = BatchJob(chat, ["What's your name?"], temp_file.name, wait=False)
+        assert reloaded.stage == "waiting"
 
 
 def test_groq_batch_support_via_inheritance():
@@ -197,7 +295,7 @@ def test_groq_batch_support_via_inheritance():
 @pytest.mark.vcr
 def test_can_submit_google_batch():
     with tempfile.NamedTemporaryFile() as temp_file:
-        chat = ChatGoogle()
+        chat = ChatGoogle(model="gemini-3.5-flash")
         prompts = ["What's the capital of France?", "What's the capital of Germany?"]
         job = BatchJob(chat, prompts, temp_file.name, wait=False)
         assert job.stage == "submitting"

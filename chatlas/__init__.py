@@ -38,8 +38,10 @@ from ._provider_perplexity import ChatPerplexity
 from ._provider_portkey import ChatPortkey
 from ._provider_posit import ChatPosit
 from ._provider_snowflake import ChatSnowflake
+from ._round import Round
 from ._stream_controller import StreamController
 from ._tokens import token_usage
+from ._tool_context import tool_context, with_tool_context
 from ._tools import Tool, ToolBuiltIn, ToolRejectError
 from ._tools_builtin import tool_web_fetch, tool_web_search
 from ._turn import AssistantTurn, SystemTurn, Turn, UserTurn
@@ -95,11 +97,14 @@ __all__ = (
     "interpolate",
     "interpolate_file",
     "Provider",
+    "Round",
     "StreamController",
     "token_usage",
     "Tool",
     "ToolBuiltIn",
     "ToolRejectError",
+    "tool_context",
+    "with_tool_context",
     "tool_web_fetch",
     "tool_web_search",
     "Turn",

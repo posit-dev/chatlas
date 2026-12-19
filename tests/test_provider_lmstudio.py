@@ -1,3 +1,7 @@
+import io
+import urllib.request
+
+import orjson
 import pytest
 from chatlas import ChatLMStudio
 from chatlas._provider_lmstudio import has_lmstudio, lmstudio_model_info
@@ -78,6 +82,32 @@ def test_lmstudio_error_model_not_loaded():
     skip_if_no_lmstudio()
     with pytest.raises(ValueError, match="not available in LM Studio"):
         ChatLMStudio(model="this-model-does-not-exist/fake-v1")
+
+
+def test_lmstudio_model_info_reports_max_context_length(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """LM Studio's context length comes from its native `/api/v1/models`
+    endpoint, keyed by `key` rather than the OpenAI-compatible `id` (#1089)."""
+
+    def fake_urlopen(req: urllib.request.Request, *args, **kwargs):
+        if req.full_url.endswith("/api/v1/models"):
+            body = {
+                "models": [
+                    {"key": "zai-org/glm-4.7-flash", "max_context_length": 131072}
+                ]
+            }
+        else:
+            body = {"data": [{"id": "zai-org/glm-4.7-flash", "object": "model"}]}
+        return io.BytesIO(orjson.dumps(body))
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+
+    models = lmstudio_model_info("http://localhost:1234")
+
+    assert models == [
+        {"id": "zai-org/glm-4.7-flash", "max_context_length": 131072},
+    ]
 
 
 def test_lmstudio_no_server():

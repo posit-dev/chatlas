@@ -1,8 +1,8 @@
 import pytest
 from chatlas import ChatDeepSeek
+from openai.types import Model
 
 from .conftest import (
-    assert_list_models,
     assert_tools_async,
     assert_tools_simple,
     assert_turns_existing,
@@ -64,4 +64,30 @@ async def test_deepseek_tool_variations_async():
 
 @pytest.mark.vcr
 def test_deepseek_list_models():
-    assert_list_models(ChatDeepSeek)
+    models = ChatDeepSeek().list_models()
+    assert models is not None
+    assert len(models) > 0
+    assert "id" in models[0]
+    assert all(isinstance(m.get("max_context_length"), int) for m in models)
+
+
+def test_deepseek_list_models_reports_context_window(monkeypatch: pytest.MonkeyPatch):
+    """DeepSeek reports a model's context length as `context_window` (#1089)."""
+    chat = ChatDeepSeek(api_key="fake_key")
+    monkeypatch.setattr(
+        chat.provider._client.models,
+        "list",
+        lambda: [
+            Model(
+                id="deepseek-v4-flash",
+                created=1700000000,
+                object="model",
+                owned_by="deepseek",
+                context_window=65536,
+            )
+        ],
+    )
+
+    models = chat.list_models()
+
+    assert models[0]["max_context_length"] == 65536

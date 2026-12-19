@@ -2,14 +2,18 @@ from __future__ import annotations
 
 import re
 import urllib.request
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional
 from urllib.parse import urlparse
 
 import orjson
+from pydantic import BaseModel
 
 from ._chat import Chat
+from ._model import Model
 from ._provider import ModelInfo
 from ._provider_openai_completions import OpenAICompletionsProvider
+from ._tools import Tool, ToolBuiltIn
+from ._turn import Turn
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
 if TYPE_CHECKING:
@@ -20,7 +24,7 @@ if TYPE_CHECKING:
 
 
 def ChatOllama(
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     *,
     system_prompt: Optional[str] = None,
     base_url: str = "http://localhost:11434",
@@ -104,20 +108,22 @@ def ChatOllama(
             raise RuntimeError("Can't find locally running ollama.")
         raise RuntimeError(f"Can't connect to ollama at {base_url}.")
 
-    model_ids = [m["id"] for m in ollama_model_info(base_url)]
+    model_ids = ollama_model_ids(base_url)
 
+    if isinstance(model, str):
+        model = Model(name=model)
     if model is None:
         # Allowed so that `ChatOllama().list_models()` works; chatting requires a model.
-        model = ""
-    elif re.sub(":latest$", "", model) not in model_ids:
+        model = Model(name="")
+    elif re.sub(":latest$", "", model.name) not in model_ids:
         if is_local:
             raise ValueError(
-                f"Model {model!r} is not installed locally. "
-                f"Run `ollama pull {model}` to install it. "
+                f"Model {model.name!r} is not installed locally. "
+                f"Run `ollama pull {model.name}` to install it. "
                 f"Available models: {', '.join(model_ids)}"
             )
         raise ValueError(
-            f"Model {model!r} is not available on {base_url}. "
+            f"Model {model.name!r} is not available on {base_url}. "
             f"Available models: {', '.join(model_ids)}"
         )
     if isinstance(seed, MISSING_TYPE):
@@ -130,57 +136,127 @@ def ChatOllama(
     return Chat(
         provider=OllamaProvider(
             api_key="ollama",  # ignored
-            model=model,
             base_url=base_url,
             seed=seed,
             name="Ollama",
             kwargs=kwargs,
         ),
+        model=model,
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
 
 
 class OllamaProvider(OpenAICompletionsProvider):
-    def __init__(self, *, api_key, model, base_url, seed, name, kwargs):
+    def __init__(self, *, api_key, base_url, seed, name, kwargs):
         super().__init__(
             api_key=api_key,
-            model=model,
             base_url=f"{base_url}/v1",
             seed=seed,
             name=name,
             kwargs=kwargs,
         )
-        self.base_url = base_url
+        # Model discovery uses the server root, not the `/v1` chat endpoint.
+        self._discovery_base_url = base_url
 
     def list_models(self):
-        return ollama_model_info(self.base_url)
+        return ollama_model_info(self._discovery_base_url)
 
-    def _chat_perform_args(self, *args, **kwargs):
-        if not self.model:
-            model_ids = ", ".join(m["id"] for m in ollama_model_info(self.base_url))
+    def _chat_perform_args(
+        self,
+        stream: bool,
+        turns: list[Turn],
+        tools: dict[str, Tool | ToolBuiltIn],
+        data_model: Optional[type[BaseModel]] = None,
+        kwargs: Optional["SubmitInputArgs"] = None,
+        *,
+        model: Model,
+    ) -> "SubmitInputArgs":
+        if not model.name:
+            model_ids = ", ".join(ollama_model_ids(self._discovery_base_url))
             raise ValueError(f"Must specify model. Available models: {model_ids}")
-        return super()._chat_perform_args(*args, **kwargs)
+        return super()._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
 
 
-def ollama_model_info(base_url: str) -> list[ModelInfo]:
+def ollama_tags(base_url: str) -> list[dict[str, Any]]:
+    """The `/api/tags` listing, with each model's `:latest` tag dropped."""
     response = urllib.request.urlopen(url=f"{base_url}/api/tags")
     data = orjson.loads(response.read())
-    models = data.get("models", [])
-    if not models:
-        return []
-
-    res: list[ModelInfo] = []
-    for model in models:
-        # TODO: add capabilities
-        info: ModelInfo = {
+    return [
+        {
             "id": re.sub(":latest$", "", model["name"]),
             "created_at": model["modified_at"],
             "size": model["size"],
         }
+        for model in data.get("models", [])
+    ]
+
+
+def ollama_model_ids(base_url: str) -> list[str]:
+    """The installed model ids, for constructor/chat-time validation.
+
+    Only hits `/api/tags`, unlike `ollama_model_info()`, so validating a
+    model name doesn't also fetch every installed model's `/api/show`
+    details.
+    """
+    return [m["id"] for m in ollama_tags(base_url)]
+
+
+def ollama_model_info(base_url: str) -> list[ModelInfo]:
+    res: list[ModelInfo] = []
+    for tag in ollama_tags(base_url):
+        # TODO: add capabilities
+        info: ModelInfo = {
+            "id": tag["id"],
+            "created_at": tag["created_at"],
+            "size": tag["size"],
+            "max_context_length": ollama_max_context_length(base_url, tag["id"]),
+        }
         res.append(info)
 
     return res
+
+
+# Very unlikely to change during a session, and `/api/show` is a per-model
+# request, so a model listing with many models doesn't refetch each one.
+ollama_model_details_cache: dict[tuple[str, str], Any] = {}
+
+
+def ollama_model_details(base_url: str, model: str) -> Any:
+    """Raw `/api/show` response for `model`.
+
+    See https://github.com/ollama/ollama/blob/main/docs/api.md#show-model-information
+    """
+    key = (base_url, model)
+    if key in ollama_model_details_cache:
+        return ollama_model_details_cache[key]
+
+    req = urllib.request.Request(
+        url=f"{base_url}/api/show",
+        data=orjson.dumps({"model": model, "verbose": False}),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    response = urllib.request.urlopen(req)
+    details = orjson.loads(response.read())
+
+    ollama_model_details_cache[key] = details
+    return details
+
+
+def ollama_max_context_length(base_url: str, model: str) -> int | None:
+    try:
+        details = ollama_model_details(base_url, model)
+    except Exception:
+        return None
+
+    info = details.get("model_info", {})
+    arch = info.get("general.architecture")
+    if arch is None:
+        return None
+    return info.get(f"{arch}.context_length")
 
 
 def has_ollama(base_url):
