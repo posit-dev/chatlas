@@ -398,6 +398,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#required-vs-optional" id="toc-required-vs-optional" class="nav-link" data-scroll-target="#required-vs-optional">Required vs optional</a></li>
   <li><a href="#unknown-keys" id="toc-unknown-keys" class="nav-link" data-scroll-target="#unknown-keys">Unknown keys</a></li>
   </ul></li>
+  <li><a href="#streaming-structured-data" id="toc-streaming-structured-data" class="nav-link" data-scroll-target="#streaming-structured-data">Streaming structured data</a></li>
+  <li><a href="#native-output-or-a-tool-call" id="toc-native-output-or-a-tool-call" class="nav-link" data-scroll-target="#native-output-or-a-tool-call">Native output or a tool call</a></li>
   </ul>
 <div class="toc-actions"><ul><li><a href="https://github.com/posit-dev/chatlas/issues/new" class="toc-action"><i class="bi bi-github"></i>Report an issue</a></li><li><a href="https://github.com/posit-dev/chatlas/edit/main/docs/get-started/structured-data.qmd" class="toc-action"><i class="bi empty"></i>Edit this page</a></li></ul></div></nav>
     </div>
@@ -483,7 +485,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <p>Some providers don’t accept tools and structured output in the same request. If yours rejects the request, pass <code>include_tools=False</code> to leave the tools out of that call (they stay registered on the chat):</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>chat.chat_structured(<span class="st">"Paris is 21 degrees today."</span>, data_model<span class="op">=</span>CityWeather, include_tools<span class="op">=</span><span class="va">False</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Not every structured output mode can call tools. With <code>ChatAnthropic(structured_output_mode="tool")</code> (and older Claude models that use it automatically), and when <code>ChatBedrock()</code> uses the Converse API, the tools are sent, but the model has to answer with the data straight away.</p>
+<p>Not every structured output mode can call tools. When chatlas extracts the data with a forced tool call (<code>structured_output_mode="tool"</code>, older Claude models, and Bedrock models without native structured output), the tools are sent, but the model has to answer with the data straight away.</p>
 </section>
 <section id="add-descriptions" class="level2">
 <h2 class="anchored" data-anchor-id="add-descriptions">Add descriptions</h2>
@@ -609,9 +611,36 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>That said, you could prompt an LLM to suggest a <code>BaseModel</code> for you from the unstructured input, and then use that to extract the data. This is a bit more work, but it can be done.</p>
 </div>
 </div>
-
-
 </section>
+</section>
+<section id="streaming-structured-data" class="level2">
+<h2 class="anchored" data-anchor-id="streaming-structured-data">Streaming structured data</h2>
+<p>To see structured data as it’s generated, pass <code>data_model</code> to <a href="../reference/Chat.html#stream"><code>.stream()</code></a> (or <code>.stream_async()</code>). Each chunk is a fragment of JSON, so join the chunks and parse once at the end:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> chatlas <span class="im">as</span> ctl</span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pydantic <span class="im">import</span> BaseModel</span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Person(BaseModel):</span>
+<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a>    name: <span class="bu">str</span></span>
+<span id="cb17-6"><a href="#cb17-6" aria-hidden="true" tabindex="-1"></a>    age: <span class="bu">int</span></span>
+<span id="cb17-7"><a href="#cb17-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb17-8"><a href="#cb17-8" aria-hidden="true" tabindex="-1"></a>chat <span class="op">=</span> ctl.ChatOpenAI()</span>
+<span id="cb17-9"><a href="#cb17-9" aria-hidden="true" tabindex="-1"></a>chunks <span class="op">=</span> <span class="bu">list</span>(chat.stream(<span class="st">"John, age 15, won first prize"</span>, data_model<span class="op">=</span>Person))</span>
+<span id="cb17-10"><a href="#cb17-10" aria-hidden="true" tabindex="-1"></a>person <span class="op">=</span> Person.model_validate_json(<span class="st">""</span>.join(chunks))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Some models can’t stream structured data, for example when chatlas extracts it with a tool call because the model doesn’t support native structured output for that schema. In that case, chatlas warns and yields the complete JSON as a single chunk, so the same code still works.</p>
+</section>
+<section id="native-output-or-a-tool-call" class="level2">
+<h2 class="anchored" data-anchor-id="native-output-or-a-tool-call">Native output or a tool call</h2>
+<p>With Claude models, and with <code>ChatBedrock()</code>, chatlas can extract the data in two ways: the model’s native structured output, or a tool call that takes the data as its arguments. By default it uses native output, which streams, and falls back to the tool call when the model or the schema isn’t supported (e.g., Claude’s native output rejects a recursive model).</p>
+<p>You rarely need to choose, but you can by setting <code>structured_output_mode</code> on the <a href="../reference/types.Model.html"><code>Model</code></a>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> chatlas <span class="im">as</span> ctl</span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> chatlas.types <span class="im">import</span> Model</span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a>chat <span class="op">=</span> ctl.ChatBedrock(</span>
+<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a>    model<span class="op">=</span>Model(name<span class="op">=</span><span class="st">"us.anthropic.claude-sonnet-5-5"</span>, structured_output_mode<span class="op">=</span><span class="st">"tool"</span>)</span>
+<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><code>"native"</code> uses only native output, so an unsupported model or schema is an error; <code>"tool"</code> uses only the tool call.</p>
+
+
 </section>
 
 </main> <!-- /main -->

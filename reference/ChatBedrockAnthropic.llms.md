@@ -69,7 +69,7 @@ chat.chat("What is the capital of France?")
 
 | Name | Type | Description | Default |
 |----|----|----|----|
-| model | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | The model to use for the chat. | `None` |
+| model | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str) \| [Model](https://posit-dev.github.io/chatlas/reference/types.Model.html#chatlas.types.Model)\] | The model to use for the chat. | `None` |
 | max_tokens | [int](https://docs.python.org/3/builtins/functions.html#int) | Maximum number of tokens to generate before stopping. | `32000` |
 | reasoning | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\['int \| ReasoningEffort \| ThinkingConfigEnabledParam'\] | Controls Claude’s extended thinking, as in `ChatAnthropic`. Pass a string effort level (`"low"`, `"medium"`, `"high"`, `"xhigh"`, or `"max"`) to enable adaptive thinking. Alternatively, pass an integer to set a fixed thinking budget (must be ≥1024 and less than `max_tokens`). Fixed budgets are deprecated on Claude Opus 4.6 / Sonnet 4.6 and rejected by later models (including the default, Claude Sonnet 5). See [extended thinking](https://docs.claude.com/en/docs/build-with-claude/extended-thinking) for details. | `None` |
 | cache | [Literal](https://docs.python.org/3/library/typing.html#typing.Literal)\['5m', 'none'\] | How long to cache inputs? Defaults to “5m” (5-minute TTL), matching `ChatAnthropic`. Set to “none” to disable caching. Note that Bedrock only supports a 5-minute TTL (unlike the direct Anthropic API which also offers “1h”). | `'5m'` |

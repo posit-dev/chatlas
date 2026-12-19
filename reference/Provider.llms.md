@@ -180,7 +180,7 @@ Content to yield for `chunk`.
 ### structured_output_tool
 
 ``` python
-Provider.structured_output_tool(data_model, model_name)
+Provider.structured_output_tool(data_model, model)
 ```
 
 The private tool added to the request to implement `data_model`, for providers that implement structured output via tool calling.

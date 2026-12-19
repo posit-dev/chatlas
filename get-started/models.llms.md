@@ -63,6 +63,19 @@ Screenshot of model autocompletion
 >
 > If the provider doesn’t provide these type hints, try using the `.list_models()` method (mentioned below) to find available models.
 
+### Model settings
+
+`model` also accepts a [`Model`](../reference/types.Model.llms.md) object, which pairs the model’s name with its settings. This is handy for settings that have no argument of their own in the `Chat*()` function:
+
+``` python
+from chatlas import ChatAnthropic
+from chatlas.types import Model
+
+chat = ChatAnthropic(
+    model=Model(name="claude-sonnet-5-5", params={"temperature": 0})
+)
+```
+
 ### Auto provider
 
 [`ChatAuto()`](../reference/ChatAuto.llms.md) provides access to any provider/model combination through one simple string. This makes for a nice interactive/prototyping experience, where you can quickly switch between different models and providers, and leverage `chatlas`’ smart defaults:

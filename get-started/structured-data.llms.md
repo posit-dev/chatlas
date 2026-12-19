@@ -78,7 +78,7 @@ Some providers don’t accept tools and structured output in the same request. I
 chat.chat_structured("Paris is 21 degrees today.", data_model=CityWeather, include_tools=False)
 ```
 
-Not every structured output mode can call tools. With `ChatAnthropic(structured_output_mode="tool")` (and older Claude models that use it automatically), and when `ChatBedrock()` uses the Converse API, the tools are sent, but the model has to answer with the data straight away.
+Not every structured output mode can call tools. When chatlas extracts the data with a forced tool call (`structured_output_mode="tool"`, older Claude models, and Bedrock models without native structured output), the tools are sent, but the model has to answer with the data straight away.
 
 ## Add descriptions
 
@@ -213,3 +213,39 @@ height='tall' facial_hair='beard' scars='scar on left cheek' voice='deep voice' 
 > This example only works with Claude, not GPT or Gemini, because only Claude supports adding arbitrary additional properties.
 >
 > That said, you could prompt an LLM to suggest a `BaseModel` for you from the unstructured input, and then use that to extract the data. This is a bit more work, but it can be done.
+
+## Streaming structured data
+
+To see structured data as it’s generated, pass `data_model` to [`.stream()`](../reference/Chat.llms.md#stream) (or `.stream_async()`). Each chunk is a fragment of JSON, so join the chunks and parse once at the end:
+
+``` python
+import chatlas as ctl
+from pydantic import BaseModel
+
+class Person(BaseModel):
+    name: str
+    age: int
+
+chat = ctl.ChatOpenAI()
+chunks = list(chat.stream("John, age 15, won first prize", data_model=Person))
+person = Person.model_validate_json("".join(chunks))
+```
+
+Some models can’t stream structured data, for example when chatlas extracts it with a tool call because the model doesn’t support native structured output for that schema. In that case, chatlas warns and yields the complete JSON as a single chunk, so the same code still works.
+
+## Native output or a tool call
+
+With Claude models, and with `ChatBedrock()`, chatlas can extract the data in two ways: the model’s native structured output, or a tool call that takes the data as its arguments. By default it uses native output, which streams, and falls back to the tool call when the model or the schema isn’t supported (e.g., Claude’s native output rejects a recursive model).
+
+You rarely need to choose, but you can by setting `structured_output_mode` on the [`Model`](../reference/types.Model.llms.md):
+
+``` python
+import chatlas as ctl
+from chatlas.types import Model
+
+chat = ctl.ChatBedrock(
+    model=Model(name="us.anthropic.claude-sonnet-5-5", structured_output_mode="tool")
+)
+```
+
+`"native"` uses only native output, so an unsupported model or schema is an error; `"tool"` uses only the tool call.

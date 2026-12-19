@@ -6,7 +6,7 @@ Round()
 
 A logical round of conversation.
 
-A `Round` groups a user [`Turn`](https://posit-dev.github.io/chatlas/reference/Turn.html#chatlas.Turn) with the assistant and tool-result turns that follow it – i.e., everything that happens in response to one user message, including any tool-calling loop. Rounds are an alternative, read-only view of a [`Chat`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat)’s flat turn history: use [`get_rounds`](../reference/Chat.llms.md#chatlas.Chat.get_rounds) and [`get_last_round`](../reference/Chat.llms.md#chatlas.Chat.get_last_round) to retrieve them. Nothing is duplicated or re-derived – a `Round`’s turns are the same `Turn` objects held by the chat.
+A `Round` groups a user [`Turn`](https://posit-dev.github.io/chatlas/reference/Turn.html#chatlas.Turn) with the assistant and tool-result turns that follow it – i.e., everything that happens in response to one user message, including any tool-calling loop. Rounds are an alternative, read-only view of a [`Chat`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat)’s flat turn history: use [`get_rounds`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.get_rounds) and [`get_last_round`](https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.get_last_round) to retrieve them. Nothing is duplicated or re-derived – a `Round`’s turns are the same `Turn` objects held by the chat.
 
 ## Parameters
 

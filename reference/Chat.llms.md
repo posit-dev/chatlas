@@ -40,11 +40,11 @@ You should generally not create this object yourself, but instead call [`ChatOpe
 | [extract_data](#chatlas.Chat.extract_data) | Deprecated: use `.chat_structured()` instead. |
 | [extract_data_async](#chatlas.Chat.extract_data_async) | Deprecated: use `.chat_structured_async()` instead. |
 | [get_cost](#chatlas.Chat.get_cost) | Estimate the cost of the chat. |
-| [get_last_round](#chatlas.Chat.get_last_round) | Get the last [`Round`](../reference/Round.llms.md#chatlas.Round) of conversation. |
+| [get_last_round](#chatlas.Chat.get_last_round) | Get the last [`Round`](https://posit-dev.github.io/chatlas/reference/Round.html#chatlas.Round) of conversation. |
 | [get_last_turn](#chatlas.Chat.get_last_turn) | Get the last turn in the chat with a specific role. |
 | [get_max_context_length](#chatlas.Chat.get_max_context_length) | The maximum context length (in tokens) for the chat’s current model, |
 | [get_model_object](#chatlas.Chat.get_model_object) | Get the chat’s [`Model`](https://posit-dev.github.io/chatlas/reference/types.Model.html#chatlas.types.Model). |
-| [get_rounds](#chatlas.Chat.get_rounds) | Get the conversation grouped into logical [`Round`](../reference/Round.llms.md#chatlas.Round)s. |
+| [get_rounds](#chatlas.Chat.get_rounds) | Get the conversation grouped into logical [`Round`](https://posit-dev.github.io/chatlas/reference/Round.html#chatlas.Round)s. |
 | [get_tokens](#chatlas.Chat.get_tokens) | Get the tokens for each turn in the chat. |
 | [get_tools](#chatlas.Chat.get_tools) | Get the list of registered tools. |
 | [get_turns](#chatlas.Chat.get_turns) | Get all the turns (i.e., message contents) in the chat. |
@@ -456,7 +456,7 @@ This is a rough estimate, treat it as such. Providers may change their pricing f
 Chat.get_last_round(include_system_prompt=True)
 ```
 
-Get the last [`Round`](../reference/Round.llms.md#chatlas.Round) of conversation.
+Get the last [`Round`](https://posit-dev.github.io/chatlas/reference/Round.html#chatlas.Round) of conversation.
 
 Note that, by default, system prompt turns are included: this is equivalent to the last item of `.get_rounds(include_system_prompt=True)`.
 
@@ -470,7 +470,7 @@ Note that, by default, system prompt turns are included: this is equivalent to t
 
 | Name | Type | Description |
 |----|----|----|
-|  | [Round](../reference/Round.llms.md#chatlas.Round) \| None | The last round, or `None` if no rounds have occurred. |
+|  | [Round](https://posit-dev.github.io/chatlas/reference/Round.html#chatlas.Round) \| None | The last round, or `None` if no rounds have occurred. |
 
 ### get_last_turn
 
@@ -531,7 +531,7 @@ This is for expert use: most of the time, [`model`](https://posit-dev.github.io/
 Chat.get_rounds(include_system_prompt=False)
 ```
 
-Get the conversation grouped into logical [`Round`](../reference/Round.llms.md#chatlas.Round)s.
+Get the conversation grouped into logical [`Round`](https://posit-dev.github.io/chatlas/reference/Round.html#chatlas.Round)s.
 
 Each `Round` pairs a user turn with the assistant and tool-result turns it produced, including any tool-calling loop. This is a read-only view derived from `.get_turns()`: it doesn’t change how turns are stored or submitted to the provider.
 

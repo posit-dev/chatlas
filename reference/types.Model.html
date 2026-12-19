@@ -870,10 +870,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="chatlas.types.Model" class="level1">
 <h1>types.Model</h1>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>types.Model(name, params<span class="op">=</span>StandardModelParams(), extra_args<span class="op">=</span><span class="bu">dict</span>())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>types.Model(</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    name,</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    params<span class="op">=</span>StandardModelParams(),</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    extra_args<span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    structured_output_mode<span class="op">=</span><span class="st">'auto'</span>,</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A model configuration.</p>
 <p>A <code>Model</code> captures the details of a specific model: its name, standard parameters, and any extra arguments to include in the API request body. It’s paired with a <a href="https://posit-dev.github.io/chatlas/reference/Provider.html#chatlas.Provider"><code>Provider</code></a>, which captures <em>who</em> you’re talking to, while the <code>Model</code> captures <em>what</em> you’re asking for.</p>
-<p>You generally don’t need to create <code>Model</code> objects directly; they’re created for you by <code>Chat*()</code> functions like <a href="https://posit-dev.github.io/chatlas/reference/ChatOpenAI.html#chatlas.ChatOpenAI"><code>ChatOpenAI</code></a> and <a href="https://posit-dev.github.io/chatlas/reference/ChatAnthropic.html#chatlas.ChatAnthropic"><code>ChatAnthropic</code></a>. Use <a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.get_model_object"><code>get_model_object</code></a> to get the one a chat is using.</p>
+<p>You generally don’t need to create <code>Model</code> objects directly: <code>Chat*()</code> functions like <a href="https://posit-dev.github.io/chatlas/reference/ChatOpenAI.html#chatlas.ChatOpenAI"><code>ChatOpenAI</code></a> and <a href="https://posit-dev.github.io/chatlas/reference/ChatAnthropic.html#chatlas.ChatAnthropic"><code>ChatAnthropic</code></a> create one from the model name you give them. To choose a model’s other settings up front, pass a <code>Model</code> wherever those functions accept a model name. Use <a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.get_model_object"><code>get_model_object</code></a> to get the one a chat is using.</p>
 <section id="parameters" class="level2 doc-section doc-section-parameters">
 <h2 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters">Parameters</h2>
 <table class="caption-top table">
@@ -904,6 +909,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>Extra arguments to include in every request body (the same as <code>Chat(kwargs_chat=)</code>).</td>
 <td><code>dict()</code></td>
 </tr>
+<tr class="even">
+<td>structured_output_mode</td>
+<td><code>StructuredOutputMode</code></td>
+<td>How to extract structured data (<code>data_model=</code>) from a model that offers more than one way: Claude models, and any model on <a href="https://posit-dev.github.io/chatlas/reference/ChatBedrock.html#chatlas.ChatBedrock"><code>ChatBedrock</code></a>. <code>"auto"</code> (the default) uses the model’s native structured output, which streams, and falls back to a tool call when the model or the schema isn’t supported (e.g., a recursive model with Claude). <code>"native"</code> uses only native structured output; <code>"tool"</code> uses only the tool call, which doesn’t stream. Models with a single way ignore this.</td>
+<td><code>'auto'</code></td>
+</tr>
 </tbody>
 </table>
 </section>
@@ -913,6 +924,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>Model(name<span class="op">=</span><span class="st">"gpt-4.1"</span>)</span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>Model(name<span class="op">=</span><span class="st">"claude-sonnet-4-6"</span>, params<span class="op">=</span>{<span class="st">"temperature"</span>: <span class="dv">0</span>})</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> chatlas <span class="im">import</span> ChatAnthropic</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>chat <span class="op">=</span> ChatAnthropic(</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    model<span class="op">=</span>Model(name<span class="op">=</span><span class="st">"claude-sonnet-4-6"</span>, params<span class="op">=</span>{<span class="st">"temperature"</span>: <span class="dv">0</span>})</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 
 
 </section>

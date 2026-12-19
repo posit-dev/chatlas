@@ -41,7 +41,7 @@ The direct Converse client uses raw HTTPX plus AWS libraries. The `bedrock` extr
 | Name | Type | Description | Default |
 |----|----|----|----|
 | system_prompt | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | A system prompt to set the behavior of the assistant. | `None` |
-| model | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | The model to use for the chat. Defaults to `"us.anthropic.claude-sonnet-5-5"`. | `None` |
+| model | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str) \| [Model](https://posit-dev.github.io/chatlas/reference/types.Model.html#chatlas.types.Model)\] | The model to use for the chat. Defaults to `"us.anthropic.claude-sonnet-5-5"`. | `None` |
 | api | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[`BedrockAPI`\] | Which Bedrock API to use. The default, `None`, picks the API from `model`. | `None` |
 | aws_profile | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | The AWS profile to use. Defaults to botocore’s default profile. | `None` |
 | aws_region | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | The AWS region to use. Defaults to the region from your AWS config. | `None` |

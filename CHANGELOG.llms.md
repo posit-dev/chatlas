@@ -8,6 +8,7 @@
 - A tool function can now call `tool_context()` to access the `ContentToolRequest` that triggered it and the conversation history so far, without needing the `Chat` object passed in as an argument. `with_tool_context()` provides a context for testing such a tool in isolation. (#510)
 - `Chat` gains `.on_request_start()` and `.on_request_end()` callbacks, which fire before and after each model request, including each round of the tool loop. Use `.on_request_start()` to compact the conversation with `.set_turns()` as it grows, or `.on_request_end()` to track latency or cost per request. (#507)
 - `Chat` gains `.get_rounds()` and `.get_last_round()`, which group the turn history into `Round`s: a user message plus the tool calls, tool results, and reply it triggered. (#506)
+- `Chat*()` functions now accept a `chatlas.types.Model` in place of a model name, so you can set the model’s parameters when you create the chat, e.g. `ChatOpenAI(model=Model("gpt-5.6-terra", params={"temperature": 0}))`. (#532)
 - New `chat.get_model_object()` returns the chat’s model name and settings (from `set_model_params()` and `kwargs_chat`) together, as a `chatlas.types.Model`. (#502)
 - Files uploaded with `chat.files` can now be reused later from their id alone: pass the result of `chat.files.get()` (or an item from `chat.files.list()`) straight to `.chat()`, e.g. `chat.chat("Summarize this.", chat.files.get("file_011CRabc..."))`. More generally, any object with a `to_content()` method is now accepted as chat input, so other packages can make their own objects usable in a chat. (#417)
 - `.chat_structured()` can now call registered tools before returning the data (previously, a tool call made extraction fail). If your provider doesn’t support tools with structured output, pass `include_tools=False`.
@@ -17,6 +18,7 @@
 
 ### Improvements
 
+- `ChatBedrock().stream(data_model=)` now streams the JSON as it’s generated for models that support Bedrock’s native structured output (Claude, GPT, Grok, Kimi, GLM, DeepSeek, Qwen and more). To use a tool call instead, pass `model=Model("...", structured_output_mode="tool")`. (#463)
 - OpenTelemetry chat spans now record more of what you need to debug a request: the server address, request parameters (temperature, max tokens, reasoning level, streaming, etc.), the finish reason, and cache-read/reasoning token counts; with content capture enabled, they also include the tool definitions sent. (#470)
 - `pip install "chatlas[snowflake]"` no longer installs torch, so it’s much lighter and now works on Python 3.13+.
 - `ChatBedrockAnthropic(reasoning=)` now accepts an effort level such as `"high"`, as `ChatAnthropic()` does. Before, there was no way to enable thinking with its default model.
@@ -47,7 +49,12 @@
 - `ChatBedrockAnthropic()` and `ChatBedrock(api="messages")` now work with anthropic SDK 2.0, which had caused `400 Invalid API version` errors for Claude models older than 4.7. (#493)
 - `ChatBedrockAnthropic()` structured output (`data_model=`) no longer fails with a 400 on Claude Opus 5.5 and Sonnet 5.5.
 - A tool that returns `Content` objects (as MCP adapters do) no longer makes the next request fail with a 400. (#494)
+- `.stream(data_model=)` and `.stream_async(data_model=)` no longer crash or yield nothing when the data is extracted with a tool call, as with `ChatAnthropic(structured_output_mode="tool")`, older Claude models, and `ChatBedrock()`. They now warn and yield the complete JSON as a single chunk. (#317)
+- `ChatBedrock()` structured output (`data_model=`) no longer fails with a 400 on its default model, Claude Sonnet 5.5. (#463)
+- Structured output (`data_model=`) with Claude no longer fails with a 400 for schemas that Claude’s native structured output rejects, such as a recursive model (`subsections: list["Section"]`) or one with many optional fields. chatlas now retries with a tool call. (#535)
+- `batch_chat()` and `batch_chat_structured()` with `ChatAnthropic()` no longer ignore the system prompt. (#535)
 - `chat.app()` no longer fails on startup with shinychat 0.8.0 or later when the chat already has turns, and those earlier turns now appear in the app. To show them, `.app()` turns off shinychat’s own conversation history; pass `history=True` to keep it instead. (#512)
+- `ChatBedrock()` no longer fails with a 400 when earlier turns contain tool calls but no tools are registered, such as in a restored chat. (#536)
 - Resuming a chat that ended with an unanswered tool request no longer fails on providers built on Chat Completions (`ChatOpenAICompletions()`, `ChatOpenRouter()`, `ChatGroq()`, etc.). (#476)
 - Token usage and cost are no longer under-reported for `ChatGoogle()`/`ChatVertex()` with built-in tools such as URL context and search, or for streamed `ChatAnthropic()`/`ChatBedrockAnthropic()` turns that use server tools such as web search. (#485, \#466)
 - `.get_tokens()` now includes cache reads in totals and counts cache writes correctly for Claude and Bedrock. `ChatOpenAI()`, `ChatAzureOpenAI()`, and `ChatBedrock()` now include GPT-5.6+ cache-write premiums in cost estimates. (#517, \#520, \#521)
@@ -77,6 +84,7 @@
 - `ChatGoogle()` now reports the same `finish_reason` values as other providers (e.g. `"content_filter"` and `"tool_use"`) instead of raw Gemini values. (#473)
 - `content_image_url()` no longer ignores `detail` for `data:` URLs. (#467)
 - `content_image_file(resize="200x200!")` no longer errors on images larger than the target size. (#433)
+- `echo="all"` no longer shows structured-output JSON twice. (#317)
 - `ChatCloudflare()` no longer errors when a response is just a number.
 - `params(top_k=)` is no longer sent as `top_logprobs` to OpenAI-based providers. (#412)
 
