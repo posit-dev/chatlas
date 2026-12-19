@@ -405,7 +405,7 @@ class Provider(
     def structured_output_tool(
         self,
         data_model: type[BaseModel],
-        model_name: str,
+        model: Model,
     ) -> "Tool | None":
         """
         The private tool added to the request to implement `data_model`, for

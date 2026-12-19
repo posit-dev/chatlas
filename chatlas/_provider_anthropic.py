@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import re
 import warnings
+from dataclasses import replace
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -45,8 +46,7 @@ from ._content import (
 )
 from ._content_file import ensure_bytes, materialize_url_content
 from ._files import FileMetadata, maybe_write, open_binary
-from ._logging import log_model_default
-from ._model import Model
+from ._model import Model, StructuredOutputMode, as_model
 from ._provider import (
     BatchStatus,
     ModelInfo,
@@ -130,8 +130,6 @@ def supports_structured_outputs(model_name: str) -> bool:
     return bool(re.search(r"claude-[a-z]+-(4-[5-9]|[5-9]|[1-9]\d)(-|$)", model_name))
 
 
-StructuredOutputMode = Literal["auto", "native", "tool"]
-
 ReasoningEffort = Literal["low", "medium", "high", "xhigh", "max"]
 
 
@@ -152,7 +150,7 @@ def reasoning_kwargs(
 def ChatAnthropic(
     *,
     system_prompt: Optional[str] = None,
-    model: "Optional[ModelParam]" = None,
+    model: "Optional[ModelParam | Model]" = None,
     max_tokens: int = 32000,
     reasoning: Optional["int | ReasoningEffort | ThinkingConfigEnabledParam"] = None,
     cache: Literal["5m", "1h", "none"] = "5m",
@@ -293,8 +291,9 @@ def ChatAnthropic(
     for minimum prompt lengths and pricing.
     """
 
-    if model is None:
-        model = log_model_default("claude-sonnet-5-5")
+    model = as_model(model, default="claude-sonnet-5-5")
+    if structured_output_mode != "auto":
+        model = replace(model, structured_output_mode=structured_output_mode)
 
     kwargs_chat = reasoning_kwargs(reasoning)
 
@@ -303,10 +302,9 @@ def ChatAnthropic(
             api_key=api_key,
             max_tokens=max_tokens,
             cache=cache,
-            structured_output_mode=structured_output_mode,
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
@@ -375,7 +373,6 @@ class AnthropicProvider(
         api_key: Optional[str] = None,
         name: str = "Anthropic",
         cache: Literal["5m", "1h", "none"] = "5m",
-        structured_output_mode: StructuredOutputMode = "auto",
         kwargs: Optional["ChatClientArgs"] = None,
     ):
         super().__init__(name=name)
@@ -388,7 +385,6 @@ class AnthropicProvider(
             )
         self._max_tokens = max_tokens
         self._cache: Literal["5m", "1h", "none"] = cache
-        self._structured_output_mode = structured_output_mode
 
         kwargs_full: "ChatClientArgs" = {
             "api_key": api_key,
@@ -515,7 +511,7 @@ class AnthropicProvider(
         return await self._async_client.messages.create(**kwargs)  # type: ignore
 
     def _use_native_structured_output(self, model: Model) -> bool:
-        mode = self._structured_output_mode
+        mode = model.structured_output_mode
         return mode == "native" or (
             mode == "auto" and supports_structured_outputs(model.name)
         )
@@ -595,9 +591,9 @@ class AnthropicProvider(
         return kwargs_full
 
     def structured_output_tool(
-        self, data_model: type[BaseModel], model_name: str
+        self, data_model: type[BaseModel], model: Model
     ) -> "Tool | None":
-        if self._use_native_structured_output(Model(name=model_name)):
+        if self._use_native_structured_output(model):
             return None
         return self.create_data_model_tool(data_model)
 
@@ -1415,7 +1411,7 @@ def anthropic_meta(obj: "AnthropicFileMetadata") -> FileMetadata:
 
 def ChatBedrockAnthropic(
     *,
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     max_tokens: int = 32000,
     reasoning: Optional["int | ReasoningEffort | ThinkingConfigEnabledParam"] = None,
     cache: Literal["5m", "none"] = "5m",
@@ -1596,8 +1592,9 @@ def ChatBedrockAnthropic(
         A Chat object.
     """
 
-    if model is None:
-        model = log_model_default("us.anthropic.claude-sonnet-5-5")
+    model = as_model(model, default="us.anthropic.claude-sonnet-5-5")
+    if structured_output_mode != "auto":
+        model = replace(model, structured_output_mode=structured_output_mode)
 
     kwargs_chat = reasoning_kwargs(reasoning)
 
@@ -1605,7 +1602,6 @@ def ChatBedrockAnthropic(
         provider=AnthropicBedrockProvider(
             max_tokens=max_tokens,
             cache=cache,
-            structured_output_mode=structured_output_mode,
             aws_secret_key=aws_secret_key,
             aws_access_key=aws_access_key,
             aws_region=aws_region,
@@ -1614,7 +1610,7 @@ def ChatBedrockAnthropic(
             base_url=base_url,
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
@@ -1648,7 +1644,6 @@ class AnthropicBedrockProvider(AnthropicProvider):
         aws_session_token: str | None,
         max_tokens: int = 32000,
         cache: Literal["5m", "none"] = "5m",
-        structured_output_mode: StructuredOutputMode = "auto",
         base_url: str | None,
         name: str = "AWS/Bedrock",
         kwargs: Optional["ChatBedrockClientArgs"] = None,
@@ -1657,7 +1652,6 @@ class AnthropicBedrockProvider(AnthropicProvider):
             name=name,
             max_tokens=max_tokens,
             cache=cache,
-            structured_output_mode=structured_output_mode,
         )
 
         try:

@@ -4,8 +4,7 @@ import os
 from typing import TYPE_CHECKING, Optional
 
 from ._chat import Chat
-from ._logging import log_model_default
-from ._model import Model
+from ._model import Model, as_model
 from ._provider_openai_completions import OpenAICompletionsProvider
 
 if TYPE_CHECKING:
@@ -17,7 +16,7 @@ if TYPE_CHECKING:
 def ChatHuggingFace(
     *,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     api_key: Optional[str] = None,
     strict: bool = False,
     kwargs: Optional["ChatClientArgs"] = None,
@@ -130,8 +129,7 @@ def ChatHuggingFace(
     if api_key is None:
         api_key = os.getenv("HUGGINGFACE_API_KEY")
 
-    if model is None:
-        model = log_model_default("Qwen/Qwen3-235B-A22B-Instruct-2507")
+    model = as_model(model, default="Qwen/Qwen3-235B-A22B-Instruct-2507")
 
     return Chat(
         provider=HuggingFaceProvider(
@@ -139,7 +137,7 @@ def ChatHuggingFace(
             strict=strict,
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
     )
 

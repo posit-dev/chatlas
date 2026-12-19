@@ -6,8 +6,7 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING, Optional
 
 from ._chat import Chat
-from ._logging import log_model_default
-from ._model import Model
+from ._model import Model, as_model
 from ._provider import ModelInfo
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._utils import MISSING, MISSING_TYPE, is_testing
@@ -20,7 +19,7 @@ if TYPE_CHECKING:
 def ChatOpenRouter(
     *,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     api_key: Optional[str] = None,
     base_url: str = "https://openrouter.ai/api/v1",
     seed: Optional[int] | MISSING_TYPE = MISSING,
@@ -126,8 +125,7 @@ def ChatOpenRouter(
     export OPENROUTER_API_KEY=...
     ```
     """
-    if model is None:
-        model = log_model_default("gpt-6.1-terra")
+    model = as_model(model, default="gpt-6.1-terra")
 
     if api_key is None:
         api_key = os.getenv("OPENROUTER_API_KEY")
@@ -147,7 +145,7 @@ def ChatOpenRouter(
             strict=strict,
             kwargs=kwargs2,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
     )
 

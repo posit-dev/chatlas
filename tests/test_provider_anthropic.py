@@ -1468,9 +1468,7 @@ def test_anthropic_adaptive_effort_merges_with_structured_output():
     class Person(BaseModel):
         name: str
 
-    provider = AnthropicProvider(
-        structured_output_mode="native"
-    )
+    provider = AnthropicProvider()
     args = provider._chat_perform_args(
         stream=False,
         turns=[],
@@ -1480,7 +1478,7 @@ def test_anthropic_adaptive_effort_merges_with_structured_output():
             "thinking": {"type": "adaptive"},
             "output_config": {"effort": "high"},
         },
-        model=Model(name="claude-sonnet-4-6"),
+        model=Model(name="claude-sonnet-4-6", structured_output_mode="native"),
     )
     output_config = args["output_config"]
     assert output_config["effort"] == "high"

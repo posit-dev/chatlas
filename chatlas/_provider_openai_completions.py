@@ -37,9 +37,8 @@ from ._content import (
     check_image_content_type_supported,
 )
 from ._content_file import ensure_bytes
-from ._logging import log_model_default
 from ._merge import merge_dicts
-from ._model import Model
+from ._model import Model, as_model
 from ._provider import StandardModelParamNames, StandardModelParams
 from ._provider_openai_generic import (
     BatchResult,
@@ -79,7 +78,7 @@ def ChatOpenAICompletions(
     *,
     base_url: Optional[str] = None,
     system_prompt: Optional[str] = None,
-    model: "Optional[ChatModel | str]" = None,
+    model: "Optional[ChatModel | str | Model]" = None,
     api_key: Optional[str] = None,
     seed: int | None | MISSING_TYPE = MISSING,
     preserve_thinking: bool = False,
@@ -133,8 +132,7 @@ def ChatOpenAICompletions(
 
     base_url, _ = resolve_openai_base_url(base_url, kwargs)
 
-    if model is None:
-        model = log_model_default("gpt-6.1-terra")
+    model = as_model(model, default="gpt-6.1-terra")
 
     if strict is None:
         strict = urlparse(base_url).hostname == "api.openai.com"
@@ -148,7 +146,7 @@ def ChatOpenAICompletions(
             strict=strict,
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
     )
 

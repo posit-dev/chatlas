@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 
 def ChatOllama(
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     *,
     system_prompt: Optional[str] = None,
     base_url: str = "http://localhost:11434",
@@ -110,18 +110,20 @@ def ChatOllama(
 
     model_ids = ollama_model_ids(base_url)
 
+    if isinstance(model, str):
+        model = Model(name=model)
     if model is None:
         # Allowed so that `ChatOllama().list_models()` works; chatting requires a model.
-        model = ""
-    elif re.sub(":latest$", "", model) not in model_ids:
+        model = Model(name="")
+    elif re.sub(":latest$", "", model.name) not in model_ids:
         if is_local:
             raise ValueError(
-                f"Model {model!r} is not installed locally. "
-                f"Run `ollama pull {model}` to install it. "
+                f"Model {model.name!r} is not installed locally. "
+                f"Run `ollama pull {model.name}` to install it. "
                 f"Available models: {', '.join(model_ids)}"
             )
         raise ValueError(
-            f"Model {model!r} is not available on {base_url}. "
+            f"Model {model.name!r} is not available on {base_url}. "
             f"Available models: {', '.join(model_ids)}"
         )
     if isinstance(seed, MISSING_TYPE):
@@ -139,7 +141,7 @@ def ChatOllama(
             name="Ollama",
             kwargs=kwargs,
         ),
-        model=Model(name=model or ""),
+        model=model,
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )

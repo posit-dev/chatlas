@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from dataclasses import replace
 from importlib import resources
 from typing import TYPE_CHECKING, Any, Literal, Optional, cast
 
@@ -10,8 +11,7 @@ import httpx
 
 from ._chat import Chat
 from ._content_file import materialize_url_content
-from ._logging import log_model_default
-from ._model import Model
+from ._model import Model, as_model
 from ._provider import ModelInfo, no_file_management
 from ._provider_anthropic import AnthropicProvider, bedrock_anthropic_version
 from ._provider_openai import OpenAIProvider
@@ -45,7 +45,7 @@ CROSS_REGION_PREFIX = re.compile(r"^(us|us-gov|eu|apac|au|jp|ca|in|global)\.")
 def ChatBedrock(
     *,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     api: Optional[BedrockAPI] = None,
     aws_profile: Optional[str] = None,
     aws_region: Optional[str] = None,
@@ -159,11 +159,10 @@ def ChatBedrock(
     chat = ChatBedrock(model="anthropic.claude-haiku-4-5", api="messages")
     ```
     """
-    if model is None:
-        model = log_model_default(DEFAULT_MODEL)
+    model = as_model(model, default=DEFAULT_MODEL)
 
     region = bedrock_region(aws_profile, aws_region)
-    api = api or bedrock_api_for_model(model, region)
+    api = api or bedrock_api_for_model(model.name, region)
     if api not in ("converse", "messages", "responses"):
         raise ValueError(
             f'Invalid `api` value "{api}". '
@@ -198,7 +197,7 @@ def ChatBedrock(
                 # runtime branch.
                 kwargs=cast("Optional[OpenAIClientArgs]", kwargs),
             ),
-            model=Model(name=bedrock_strip_region_prefix(model)),
+            model=replace(model, name=bedrock_strip_region_prefix(model.name)),
             system_prompt=system_prompt,
         )
 
@@ -216,7 +215,7 @@ def ChatBedrock(
                 cache=cache,
                 kwargs=cast("Optional[ConverseClientArgs]", kwargs),
             ),
-            model=Model(name=model),
+            model=model,
             system_prompt=system_prompt,
         )
 
@@ -231,7 +230,7 @@ def ChatBedrock(
             cache="5m" if cache == "auto" else cache,
             kwargs=cast("Optional[AnthropicClientArgs]", kwargs),
         ),
-        model=Model(name=bedrock_strip_region_prefix(model)),
+        model=replace(model, name=bedrock_strip_region_prefix(model.name)),
         system_prompt=system_prompt,
     )
 
