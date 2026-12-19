@@ -1873,6 +1873,25 @@ def test_anthropic_legacy_structured_tool_rejects_string_encoded_data():
         provider._as_turn(msg, has_data_model=True)
 
 
+def test_anthropic_structured_tool_with_unparsed_input_is_structured_error():
+    provider = AnthropicProvider(api_key="dummy")
+    msg = structured_message(
+        [
+            ToolUseBlock.model_construct(
+                type="tool_use",
+                id="tool_1",
+                name="_structured_tool_call",
+                input='{"data": {"name": "Al',
+            )
+        ],
+        stop_reason="tool_use",
+    )
+
+    with pytest.raises(StructuredOutputError) as exc_info:
+        provider._as_turn(msg, has_data_model=True)
+    assert exc_info.value.reply == '{"data": {"name": "Al'
+
+
 class Section(BaseModel):
     title: str
     subsections: list["Section"] = []

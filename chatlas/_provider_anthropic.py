@@ -1234,9 +1234,17 @@ class AnthropicProvider(
             elif content.type == "tool_use":
                 # Typed as a dict, but `stream_merge_chunks()` can leave a string.
                 raw_input = cast(object, content.input)
+                is_extraction = (
+                    uses_old_tool_approach and content.name == "_structured_tool_call"
+                )
                 if isinstance(raw_input, str):
+                    if is_extraction:
+                        raise StructuredOutputError(
+                            "The model didn't return data in the expected shape.",
+                            reply=raw_input[:200],
+                        )
                     raise ValueError(f"Invalid JSON input: {raw_input[:200]!r}")
-                if uses_old_tool_approach and content.name == "_structured_tool_call":
+                if is_extraction:
                     if not isinstance(content.input, dict):
                         raise StructuredOutputError(
                             "Expected data extraction tool to return a dictionary."
