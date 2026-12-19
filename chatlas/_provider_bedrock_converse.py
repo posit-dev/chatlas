@@ -645,14 +645,13 @@ class BedrockConverseProvider(
             block = blocks.get(chunk["contentBlockStop"]["contentBlockIndex"])
             if block is not None and "toolUseId" in block:
                 raw_arguments = "".join(block.get("input", []))
-                tool_name = block.get("name", "<unknown>")
                 try:
                     arguments = json.loads(raw_arguments) if raw_arguments else {}
-                except json.JSONDecodeError as exc:
-                    raise ValueError(
-                        f'Invalid JSON streamed for tool "{tool_name}".'
-                    ) from exc
-                block["arguments"] = cast(dict[str, Any], arguments)
+                    block["arguments"] = cast(dict[str, Any], arguments)
+                except json.JSONDecodeError:
+                    # Reported by `stream_turn()`, once the stop reason has
+                    # arrived to say whether the response was cut short.
+                    block["invalid_input"] = True
         elif "messageStop" in chunk:
             merged["stopReason"] = chunk["messageStop"]["stopReason"]
         elif "metadata" in chunk:
@@ -678,6 +677,13 @@ class BedrockConverseProvider(
                     cast("ContentBlockOutputTypeDef", {"text": block["text"]})
                 )
             elif "toolUseId" in block and "name" in block:
+                if block.get("invalid_input"):
+                    if has_data_model:
+                        stop_reason = completion.get("stopReason", "")
+                        check_finish_reason(converse_stop_reason(stop_reason), "error")
+                    raise ValueError(
+                        f'Invalid JSON streamed for tool "{block["name"]}".'
+                    )
                 content_blocks.append(
                     cast(
                         "ContentBlockOutputTypeDef",
@@ -1219,6 +1225,7 @@ class ConverseStreamBlock(TypedDict, total=False):
     name: str
     input: list[str]
     arguments: dict[str, Any]
+    invalid_input: bool
     reasoningText: str
     reasoningSignature: str
     redactedContent: bytes

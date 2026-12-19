@@ -1537,6 +1537,64 @@ def test_anthropic_truncated_plain_text_still_returns_a_turn():
     assert turn.finish_reason == "max_tokens"
 
 
+def truncated_tool_stream() -> list:
+    """A streamed tool call cut short by the `max_tokens` limit."""
+    message = Message(
+        id="msg_1",
+        type="message",
+        role="assistant",
+        model="claude-haiku-5-5",
+        content=[],
+        stop_reason=None,
+        stop_sequence=None,
+        usage=Usage(input_tokens=1, output_tokens=1),
+    )
+    tool_use = ToolUseBlock(
+        type="tool_use", id="toolu_1", name="_structured_tool_call", input={}
+    )
+    return [
+        RawMessageStartEvent(type="message_start", message=message),
+        RawContentBlockStartEvent(
+            type="content_block_start", index=0, content_block=tool_use
+        ),
+        RawContentBlockDeltaEvent.model_validate(
+            {
+                "type": "content_block_delta",
+                "index": 0,
+                "delta": {"type": "input_json_delta", "partial_json": '{"data": {"na'},
+            }
+        ),
+        RawContentBlockStopEvent(type="content_block_stop", index=0),
+        RawMessageDeltaEvent.model_validate(
+            {
+                "type": "message_delta",
+                "delta": {"stop_reason": "max_tokens", "stop_sequence": None},
+                "usage": {"output_tokens": 5},
+            }
+        ),
+    ]
+
+
+def test_anthropic_truncated_streamed_tool_extraction_errors_helpfully():
+    provider = cast(AnthropicProvider, chat_func().provider)
+    completion = None
+    for event in truncated_tool_stream():
+        completion = provider.stream_merge_chunks(completion, event)
+
+    with pytest.raises(ValueError, match="max_tokens"):
+        provider.stream_turn(completion, has_data_model=True)
+
+
+def test_anthropic_truncated_streamed_tool_call_still_errors():
+    provider = cast(AnthropicProvider, chat_func().provider)
+    completion = None
+    for event in truncated_tool_stream():
+        completion = provider.stream_merge_chunks(completion, event)
+
+    with pytest.raises(ValueError, match="Invalid JSON input"):
+        provider.stream_turn(completion, has_data_model=False)
+
+
 def fallback_message(
     *, requested_model: str = "claude-fable-5", served_model: str = "claude-opus-4-8"
 ) -> "Message":

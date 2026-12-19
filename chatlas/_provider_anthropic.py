@@ -707,10 +707,12 @@ class AnthropicProvider(
         elif chunk.type == "content_block_stop":
             this_content = completion.content[chunk.index]
             if this_content.type == "tool_use" and isinstance(this_content.input, str):
+                # Input that doesn't parse stays a string for `_as_turn()`, which
+                # first checks the finish reason (e.g. a `max_tokens` cutoff).
                 try:
                     this_content.input = orjson.loads(this_content.input or "{}")
-                except orjson.JSONDecodeError as e:
-                    raise ValueError(f"Invalid JSON input: {e}")
+                except orjson.JSONDecodeError:
+                    pass
         elif chunk.type == "message_delta":
             completion.stop_reason = chunk.delta.stop_reason
             completion.stop_sequence = chunk.delta.stop_sequence
@@ -1203,6 +1205,10 @@ class AnthropicProvider(
                     contents.append(ContentText(text=content.text))
                     contents.extend(anthropic_citations(content, fetch_sources))
             elif content.type == "tool_use":
+                # Typed as a dict, but `stream_merge_chunks()` can leave a string.
+                raw_input = cast(object, content.input)
+                if isinstance(raw_input, str):
+                    raise ValueError(f"Invalid JSON input: {raw_input[:200]!r}")
                 if uses_old_tool_approach and content.name == "_structured_tool_call":
                     if not isinstance(content.input, dict):
                         raise ValueError(
