@@ -20,4 +20,4 @@ Batch requests can use built-in tools that the provider runs, like `tool_web_sea
 
 ## Return
 
-List of structured data objects (or None for failed requests), or None if wait=False and incomplete.
+List of structured data objects (or None for a failed request, or one whose response couldn’t be converted to `data_model`), or None if wait=False and incomplete.

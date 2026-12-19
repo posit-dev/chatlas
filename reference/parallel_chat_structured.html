@@ -930,7 +930,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="even">
 <td>on_error</td>
 <td><a href="https://docs.python.org/3/library/typing.html#typing.Literal">Literal</a>['return', 'continue', 'stop']</td>
-<td>What to do when a request fails. One of: * <code>"return"</code> (the default): stop processing new requests, wait for in-flight requests to finish, then return. * <code>"continue"</code>: keep going, performing every request. * <code>"stop"</code>: stop processing and throw an error.</td>
+<td>What to do when a request fails. One of: * <code>"return"</code> (the default): stop processing new requests, wait for in-flight requests to finish, then return. * <code>"continue"</code>: keep going, performing every request. * <code>"stop"</code>: stop processing and throw an error. A response that arrives but can’t be converted to <code>data_model</code> (e.g., it was truncated) isn’t a failed request: whatever <code>on_error</code> is, it’s returned as an error in that prompt’s slot.</td>
 <td><code>'return'</code></td>
 </tr>
 <tr class="odd">
@@ -952,9 +952,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="doc-section doc-section-returns anchored" data-anchor-id="returns">Returns</h2>
 <table class="caption-top table">
 <colgroup>
-<col style="width: 7%">
-<col style="width: 77%">
-<col style="width: 14%">
+<col style="width: 8%">
+<col style="width: 76%">
+<col style="width: 15%">
 </colgroup>
 <thead>
 <tr class="header">
@@ -976,17 +976,27 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td></td>
-<td>request wasn't submitted), or an error object (if it failed). Note that the</td>
+<td>request wasn't submitted), or an error object (if the request failed, or</td>
 <td></td>
 </tr>
 <tr class="even">
 <td></td>
-<td><code>StructuredChatResult</code> contains both the extracted data (for convenience)</td>
+<td>if the response arrived but structured data couldn't be extracted from</td>
 <td></td>
 </tr>
 <tr class="odd">
 <td></td>
-<td>and the full Chat object (for completeness).</td>
+<td>it, e.g.&nbsp;because it was truncated or didn't match <code>data_model</code>). Note</td>
+<td></td>
+</tr>
+<tr class="even">
+<td></td>
+<td>that the <code>StructuredChatResult</code> contains both the extracted data (for</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td></td>
+<td>convenience) and the full Chat object (for completeness).</td>
 <td></td>
 </tr>
 </tbody>

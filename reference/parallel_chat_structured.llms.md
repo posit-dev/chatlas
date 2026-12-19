@@ -27,7 +27,7 @@ This function processes multiple prompts concurrently and extracts structured da
 | data_model | [type](https://docs.python.org/3/builtins/functions.html#type)\[`BaseModelT`\] | A Pydantic model class defining the structure to extract. | *required* |
 | max_active | [int](https://docs.python.org/3/builtins/functions.html#int) | The maximum number of simultaneous requests to send. | `10` |
 | rpm | [int](https://docs.python.org/3/builtins/functions.html#int) | Maximum number of requests per minute. Default is 500. | `500` |
-| on_error | [Literal](https://docs.python.org/3/library/typing.html#typing.Literal)\['return', 'continue', 'stop'\] | What to do when a request fails. One of: \* `"return"` (the default): stop processing new requests, wait for in-flight requests to finish, then return. \* `"continue"`: keep going, performing every request. \* `"stop"`: stop processing and throw an error. | `'return'` |
+| on_error | [Literal](https://docs.python.org/3/library/typing.html#typing.Literal)\['return', 'continue', 'stop'\] | What to do when a request fails. One of: \* `"return"` (the default): stop processing new requests, wait for in-flight requests to finish, then return. \* `"continue"`: keep going, performing every request. \* `"stop"`: stop processing and throw an error. A response that arrives but can’t be converted to `data_model` (e.g., it was truncated) isn’t a failed request: whatever `on_error` is, it’s returned as an error in that prompt’s slot. | `'return'` |
 | include_tools | [bool](https://docs.python.org/3/builtins/functions.html#bool) | Whether the model can call the chat’s registered tools. Set to `False` if the provider doesn’t support tools with structured output. | `True` |
 | kwargs | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[dict](https://docs.python.org/3/builtins/stdtypes.html#dict)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [Any](https://docs.python.org/3/library/typing.html#typing.Any)\]\] | Additional keyword arguments to pass to the chat method. | `None` |
 
@@ -37,9 +37,11 @@ This function processes multiple prompts concurrently and extracts structured da
 |----|----|----|
 |  | A list with one element for each prompt. Each element is either a |  |
 |  | `~chatlas.types.StructuredChatResult` (if successful), `None` (if the |  |
-|  | request wasn't submitted), or an error object (if it failed). Note that the |  |
-|  | `StructuredChatResult` contains both the extracted data (for convenience) |  |
-|  | and the full Chat object (for completeness). |  |
+|  | request wasn't submitted), or an error object (if the request failed, or |  |
+|  | if the response arrived but structured data couldn't be extracted from |  |
+|  | it, e.g. because it was truncated or didn't match `data_model`). Note |  |
+|  | that the `StructuredChatResult` contains both the extracted data (for |  |
+|  | convenience) and the full Chat object (for completeness). |  |
 
 ## Examples
 

@@ -496,7 +496,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>name<span class="op">=</span><span class="st">'Li Wei'</span> age<span class="op">=</span><span class="dv">19</span></span>
 <span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>name<span class="op">=</span><span class="st">'Fatima'</span> age<span class="op">=</span><span class="dv">35</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
-<p>Each result holds both the extracted data (<code>.data</code>) and the full <code>Chat</code> object (<code>.chat</code>), in case you also want to inspect the conversation that produced it.</p>
+<p>Each successful result holds both the extracted data (<code>.data</code>) and the full <code>Chat</code> object (<code>.chat</code>), in case you also want to inspect the conversation that produced it.</p>
 </section>
 <section id="tool-calling" class="level3">
 <h3 class="anchored" data-anchor-id="tool-calling">Tool calling</h3>
@@ -529,26 +529,30 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><code>"stop"</code>: stop processing and raise an error.</li>
 </ul>
 <p>With <code>"return"</code> and <code>"continue"</code>, the returned list has one element per prompt: a successful result, an <code>Exception</code> (if the request failed), or <code>None</code> (if the request was never submitted).</p>
+<p>With <code>parallel_chat_structured()</code>, a response that can’t be converted to the data model (for example, because it was truncated) is returned as an <code>Exception</code> in that prompt’s slot, whatever <code>on_error</code> is set to, and a warning lists which prompts failed. So, before reading <code>.data</code>, skip any results that aren’t successful:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> res <span class="kw">in</span> results:</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="bu">isinstance</span>(res, ctl.types.StructuredChatResult):</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span>(res.data)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
 <section id="batch-requests" class="level2">
 <h2 class="anchored" data-anchor-id="batch-requests">Batch requests</h2>
 <p>If you can wait up to 24 hours for results, batch requests cost 50% less than regular requests. <a href="reference/batch_chat.qmd"><code>batch_chat()</code></a> submits prompts through a provider’s batch API (currently supported for OpenAI, Anthropic, Google (Gemini), and Groq):</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> chatlas <span class="im">as</span> ctl</span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>chat <span class="op">=</span> ctl.ChatOpenAI()</span>
-<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>countries <span class="op">=</span> [<span class="st">"Canada"</span>, <span class="st">"New Zealand"</span>, <span class="st">"Jamaica"</span>, <span class="st">"United States"</span>]</span>
-<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>prompts <span class="op">=</span> [<span class="ss">f"What's the capital of </span><span class="sc">{</span>country<span class="sc">}</span><span class="ss">?"</span> <span class="cf">for</span> country <span class="kw">in</span> countries]</span>
-<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>chats <span class="op">=</span> ctl.batch_chat(chat, prompts, path<span class="op">=</span><span class="st">"capitals.json"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> chatlas <span class="im">as</span> ctl</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>chat <span class="op">=</span> ctl.ChatOpenAI()</span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>countries <span class="op">=</span> [<span class="st">"Canada"</span>, <span class="st">"New Zealand"</span>, <span class="st">"Jamaica"</span>, <span class="st">"United States"</span>]</span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>prompts <span class="op">=</span> [<span class="ss">f"What's the capital of </span><span class="sc">{</span>country<span class="sc">}</span><span class="ss">?"</span> <span class="cf">for</span> country <span class="kw">in</span> countries]</span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a>chats <span class="op">=</span> ctl.batch_chat(chat, prompts, path<span class="op">=</span><span class="st">"capitals.json"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Since batches can take a long time to complete, <code>batch_chat()</code> requires a <code>path</code> to a JSON file where it stores the state of the job, so you never lose any work. You can interrupt the waiting process (or set <code>wait=False</code>) and, later on, re-run <code>batch_chat()</code> with the same arguments to pick up where you left off:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Submit the batch and return immediately (`None` if not finished)</span></span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>chats <span class="op">=</span> ctl.batch_chat(chat, prompts, path<span class="op">=</span><span class="st">"capitals.json"</span>, wait<span class="op">=</span><span class="va">False</span>)</span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Sometime later... check whether the results are ready</span></span>
-<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> ctl.batch_chat_completed(chat, prompts, path<span class="op">=</span><span class="st">"capitals.json"</span>):</span>
-<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>    chats <span class="op">=</span> ctl.batch_chat(chat, prompts, path<span class="op">=</span><span class="st">"capitals.json"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Submit the batch and return immediately (`None` if not finished)</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>chats <span class="op">=</span> ctl.batch_chat(chat, prompts, path<span class="op">=</span><span class="st">"capitals.json"</span>, wait<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Sometime later... check whether the results are ready</span></span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> ctl.batch_chat_completed(chat, prompts, path<span class="op">=</span><span class="st">"capitals.json"</span>):</span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a>    chats <span class="op">=</span> ctl.batch_chat(chat, prompts, path<span class="op">=</span><span class="st">"capitals.json"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Once the job completes, the responses are stored in the state file, so you can keep it around to cache the results, or delete it to free up disk space.</p>
 <div class="callout callout-style-simple callout-note callout-titled">
 <div class="callout-header d-flex align-content-center">
@@ -564,27 +568,27 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 </div>
 <p>Like their parallel counterparts, <a href="reference/batch_chat_text.qmd"><code>batch_chat_text()</code></a> returns just the text of each response, and <a href="reference/batch_chat_structured.qmd"><code>batch_chat_structured()</code></a> extracts structured data:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pydantic <span class="im">import</span> BaseModel</span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Person(BaseModel):</span>
-<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>    name: <span class="bu">str</span></span>
-<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a>    age: <span class="bu">int</span></span>
-<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a>prompts <span class="op">=</span> [</span>
-<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a>    <span class="st">"I go by Alex. 42 years on this planet and counting."</span>,</span>
-<span id="cb11-9"><a href="#cb11-9" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Pleased to meet you! I'm Jamal, age 27."</span>,</span>
-<span id="cb11-10"><a href="#cb11-10" aria-hidden="true" tabindex="-1"></a>    <span class="st">"They call me Li Wei. Nineteen years young."</span>,</span>
-<span id="cb11-11"><a href="#cb11-11" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Fatima here. Just celebrated my 35th birthday last week."</span>,</span>
-<span id="cb11-12"><a href="#cb11-12" aria-hidden="true" tabindex="-1"></a>]</span>
-<span id="cb11-13"><a href="#cb11-13" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb11-14"><a href="#cb11-14" aria-hidden="true" tabindex="-1"></a>people <span class="op">=</span> ctl.batch_chat_structured(chat, prompts, path<span class="op">=</span><span class="st">"people.json"</span>, data_model<span class="op">=</span>Person)</span>
-<span id="cb11-15"><a href="#cb11-15" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> person <span class="kw">in</span> people:</span>
-<span id="cb11-16"><a href="#cb11-16" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(person)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pydantic <span class="im">import</span> BaseModel</span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Person(BaseModel):</span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>    name: <span class="bu">str</span></span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>    age: <span class="bu">int</span></span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a>prompts <span class="op">=</span> [</span>
+<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a>    <span class="st">"I go by Alex. 42 years on this planet and counting."</span>,</span>
+<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Pleased to meet you! I'm Jamal, age 27."</span>,</span>
+<span id="cb12-10"><a href="#cb12-10" aria-hidden="true" tabindex="-1"></a>    <span class="st">"They call me Li Wei. Nineteen years young."</span>,</span>
+<span id="cb12-11"><a href="#cb12-11" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Fatima here. Just celebrated my 35th birthday last week."</span>,</span>
+<span id="cb12-12"><a href="#cb12-12" aria-hidden="true" tabindex="-1"></a>]</span>
+<span id="cb12-13"><a href="#cb12-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-14"><a href="#cb12-14" aria-hidden="true" tabindex="-1"></a>people <span class="op">=</span> ctl.batch_chat_structured(chat, prompts, path<span class="op">=</span><span class="st">"people.json"</span>, data_model<span class="op">=</span>Person)</span>
+<span id="cb12-15"><a href="#cb12-15" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> person <span class="kw">in</span> people:</span>
+<span id="cb12-16"><a href="#cb12-16" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(person)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="chatlas-response-container">
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>name<span class="op">=</span><span class="st">'Alex'</span> age<span class="op">=</span><span class="dv">42</span></span>
-<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>name<span class="op">=</span><span class="st">'Jamal'</span> age<span class="op">=</span><span class="dv">27</span></span>
-<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>name<span class="op">=</span><span class="st">'Li Wei'</span> age<span class="op">=</span><span class="dv">19</span></span>
-<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>name<span class="op">=</span><span class="st">'Fatima'</span> age<span class="op">=</span><span class="dv">35</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>name<span class="op">=</span><span class="st">'Alex'</span> age<span class="op">=</span><span class="dv">42</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>name<span class="op">=</span><span class="st">'Jamal'</span> age<span class="op">=</span><span class="dv">27</span></span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>name<span class="op">=</span><span class="st">'Li Wei'</span> age<span class="op">=</span><span class="dv">19</span></span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>name<span class="op">=</span><span class="st">'Fatima'</span> age<span class="op">=</span><span class="dv">35</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <p>Note that a request within a batch can fail even when the batch as a whole succeeds; in that case, the corresponding element of the result is <code>None</code>.</p>
 
