@@ -223,8 +223,16 @@ class Tool:
 
         async def _call(**args: Any) -> ContentToolResult:
             if client_factory is not None:
-                async with client_factory() as client:
-                    result = await client.call_tool(mcp_tool.name, args)
+                try:
+                    async with client_factory() as client:
+                        result = await client.call_tool(mcp_tool.name, args)
+                except Exception as err:
+                    # Surface e.g. a connection error, rather than the opaque
+                    # "unhandled errors in a TaskGroup" wrapping it
+                    inner = _utils.lone_exception(err)
+                    if inner is err:
+                        raise
+                    raise inner from None
             else:
                 assert session is not None
                 result = await session.call_tool(mcp_tool.name, args)

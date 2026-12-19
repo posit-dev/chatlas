@@ -8,9 +8,11 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Optional, Sequence
 
 from ._tools import Tool, ToolBuiltIn
+from ._utils import lone_exception
 
 if TYPE_CHECKING:
     from mcp import Client, ClientSession
+    from mcp.types import DiscoverResult
 
     from ._tools import MCPClientFactory
 
@@ -35,7 +37,7 @@ class SessionInfo(ABC):
 
     # Stateless registration state (modern, per-request protocol revisions)
     protocol_version: str | None = None
-    discover_result: Any | None = None
+    discover_result: DiscoverResult | None = None
 
     # Background task management
     ready_event: asyncio.Event = field(default_factory=asyncio.Event)
@@ -47,6 +49,12 @@ class SessionInfo(ABC):
     @abstractmethod
     def make_transport(self) -> Any:
         """Create a fresh (un-entered) transport for a new client connection."""
+        ...
+
+    @property
+    @abstractmethod
+    def location(self) -> str:
+        """Where the server is, for error messages (e.g. "at URL '...'")."""
         ...
 
     async def open_session(self) -> None:
@@ -186,6 +194,10 @@ class HTTPSessionInfo(SessionInfo):
 
         return streamable_http_client(self.url, **self.transport_kwargs)
 
+    @property
+    def location(self) -> str:
+        return f"at URL '{self.url}'"
+
 
 @dataclass
 class STDIOSessionInfo(SessionInfo):
@@ -204,6 +216,10 @@ class STDIOSessionInfo(SessionInfo):
         )
         return stdio_client(server_params)
 
+    @property
+    def location(self) -> str:
+        return f"with command '{' '.join([self.command, *self.args])}'"
+
 
 class MCPSessionManager:
     """Manages MCP (Model Context Protocol) server connections and tools."""
@@ -218,6 +234,11 @@ class MCPSessionManager:
     def has_open_sessions(self) -> bool:
         """Whether any MCP server sessions with held resources exist."""
         return bool(self._mcp_sessions)
+
+    @property
+    def open_session_names(self) -> list[str]:
+        """Names of the MCP server sessions with held resources."""
+        return list(self._mcp_sessions)
 
     @property
     def has_registrations(self) -> bool:
@@ -235,9 +256,11 @@ class MCPSessionManager:
         # this runs inline in the caller's task, so CancelledError must
         # propagate (e.g. for asyncio.wait_for() timeouts to work).
         except Exception as err:
+            name = f" '{session_info.name}'" if session_info.name else ""
             raise RuntimeError(
-                f"Failed to register tools from MCP server '{session_info.name}'"
-            ) from err
+                f"Failed to register tools from MCP server{name} "
+                f"{session_info.location}"
+            ) from lone_exception(err)
         self.add_registration(session_info)
         return session_info
 

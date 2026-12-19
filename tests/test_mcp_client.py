@@ -773,6 +773,21 @@ class TestRegisterMCPToolsAsync:
             assert not chat._mcp_manager.has_registrations
 
     @pytest.mark.asyncio
+    async def test_close_async_keeps_stateless_registrations(self):
+        # Nothing is held open for them, and their tools stay registered, so
+        # cleanup_mcp_tools() must still be able to remove them afterwards
+        chat = ChatOpenAI()
+        async with http_mcp_server("http_add.py") as url:
+            await chat.register_mcp_tools_async(url=url)
+            await chat.close_async()
+
+            res = await chat._tools["add"].func(x=1, y=2)
+            assert res.value == {"result": 3}
+
+            await chat.cleanup_mcp_tools()
+            assert "add" not in chat._tools
+
+    @pytest.mark.asyncio
     async def test_http_legacy_falls_back_to_persistent(self):
         chat = ChatOpenAI()
         async with http_mcp_server("http_legacy_stub.py"):
@@ -869,6 +884,22 @@ class TestRegisterMCPToolsSync:
         assert not chat._mcp_manager.has_open_sessions
         res = chat._tools["multiply"].func(a=2, b=3)
         assert res.value == "6"
+
+    def test_unreachable_server_error_names_the_url(self):
+        url = f"http://localhost:{_free_port()}/mcp"
+        with pytest.raises(RuntimeError, match=f"at URL '{url}'") as excinfo:
+            ChatOpenAI().register_mcp_tools(url=url)
+        # The cause is the connection error itself, not an exception group
+        assert not hasattr(excinfo.value.__cause__, "exceptions")
+
+    def test_tool_call_to_stopped_server_raises_the_connection_error(self):
+        chat = ChatOpenAI()
+        with sync_http_mcp_server("http_add.py") as url:
+            chat.register_mcp_tools(url=url)
+        with pytest.raises(Exception) as excinfo:
+            chat._tools["add"].func(x=1, y=2)
+        assert not hasattr(excinfo.value, "exceptions")
+        assert "connect" in str(excinfo.value).lower()
 
     def test_legacy_server_errors(self):
         chat = ChatOpenAI()
