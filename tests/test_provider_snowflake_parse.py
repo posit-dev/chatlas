@@ -128,32 +128,69 @@ def test_stream_merge_concatenates_thinking_and_signature_fragments():
     }
 
 
-def test_stream_merge_keeps_separate_thinking_blocks_apart():
+def test_stream_merge_keeps_interleaved_blocks_apart():
     chunks = [
+        text_chunk("text "),
+        text_chunk("A"),
         thinking_chunk({"thinking": "thought A", "signature": "sig-A"}),
-        make_chunk(
-            {
-                "type": "text",
-                "text": "answer",
-                "content_list": [{"type": "text", "text": "answer"}],
-            }
-        ),
+        text_chunk("text B"),
         thinking_chunk({"thinking": "thought B", "signature": "sig-B"}),
     ]
 
     content_list = merge_chunks(chunks)
 
-    thinking = [c["anthropic"]["thinking"] for c in content_list if "anthropic" in c]
-    assert thinking == [
-        {"thinking": "thought A", "signature": "sig-A"},
-        {"thinking": "thought B", "signature": "sig-B"},
+    assert content_list == [
+        {"type": "text", "text": "text A"},
+        {
+            "type": "anthropic",
+            "anthropic": {"thinking": {"thinking": "thought A", "signature": "sig-A"}},
+        },
+        {"type": "text", "text": "text B"},
+        {
+            "type": "anthropic",
+            "anthropic": {"thinking": {"thinking": "thought B", "signature": "sig-B"}},
+        },
     ]
+
+
+def test_stream_merge_ignores_trailing_empty_text():
+    chunks = [
+        text_chunk("Let me check."),
+        make_chunk(
+            {
+                "type": "tool_use",
+                "tool_use_id": "toolu_1",
+                "name": "get_weather",
+                "content_list": [{"tool_use_id": "toolu_1", "name": "get_weather"}],
+                "text": "",
+            }
+        ),
+        make_chunk(
+            {
+                "type": "tool_use",
+                "input": "{}",
+                "content_list": [{"input": "{}"}],
+                "text": "",
+            }
+        ),
+        text_chunk(""),
+    ]
+
+    content_list = merge_chunks(chunks)
+
+    assert [c.get("type") for c in content_list] == ["text", "tool_use"]
 
 
 def make_chunk(delta: dict[str, Any]) -> Any:
     # stream_merge_chunks only reads .choices[0].delta, so a SimpleNamespace
     # stands in for snowflake-core's (hard to construct) streaming model.
     return SimpleNamespace(choices=[SimpleNamespace(delta=delta)])
+
+
+def text_chunk(text: str) -> Any:
+    return make_chunk(
+        {"type": "text", "text": text, "content_list": [{"type": "text", "text": text}]}
+    )
 
 
 def thinking_chunk(thinking: dict[str, str]) -> Any:

@@ -480,22 +480,20 @@ class SnowflakeProvider(
                 raise ValueError(
                     f"Unexpected tool_use delta: {new_delta}. Please report this issue."
                 )
+        # Text and thinking deltas carry no block-boundary marker, so only the
+        # item at the tail of content_list can still be open: a delta of the same
+        # type extends it, anything else starts a new block.
         elif new_delta["type"] == "text":
             text = new_delta["text"]
-            # find most recent content with type: "text" and append to that
-            for i in range(len(content_list) - 1, -1, -1):
-                if content_list[i].get("type") == "text":
-                    content_list[i]["text"] += text
-                    break
-            else:
-                # if we don't find it, just append to the end
-                # this shouldn't happen, but just in case
+            last = content_list[-1] if content_list else None
+            if last is not None and last.get("type") == "text":
+                last["text"] += text
+            # Snowflake ends every stream with an empty text delta.
+            elif text:
                 content_list.append({"type": "text", "text": text})
         elif new_delta["type"] == "anthropic":
             # A thinking block streams as "thinking" fragments, then "signature"
-            # fragments. With no block-boundary marker, only an "anthropic" item
-            # at the tail of content_list can still be open; anything else means
-            # a new block has started.
+            # fragments.
             new_thinking = new_content_list[-1]["anthropic"]["thinking"]
             last = content_list[-1] if content_list else None
             if last is not None and last.get("type") == "anthropic":
