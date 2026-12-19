@@ -592,6 +592,7 @@ class AnthropicProvider(
                 kwargs_full["system"] = [sys_param]
 
         if rung == "unforced_tool":
+            kwargs_full.pop("tool_choice", None)
             system = kwargs_full.get("system") or []
             if isinstance(system, str):
                 system = [cast("TextBlockParam", {"type": "text", "text": system})]
@@ -1315,6 +1316,9 @@ class AnthropicProvider(
             tool_params = kwargs.get("tools")
             tool_choice = kwargs.get("tool_choice")
             output_config = kwargs.get("output_config")
+            system = kwargs.get("system")
+            if system and not isinstance(system, NotGiven):
+                params["system"] = system
             if tool_params and not isinstance(tool_params, NotGiven):
                 params["tools"] = tool_params
             if tool_choice and not isinstance(tool_choice, NotGiven):

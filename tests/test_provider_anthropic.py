@@ -58,7 +58,7 @@ from chatlas._provider_anthropic import (
 from chatlas._provider_anthropic import (
     normalize_finish_reason as anthropic_normalize_finish_reason,
 )
-from chatlas._structured_output import supports_structured_outputs
+from chatlas._structured_output import fallback_instruction, supports_structured_outputs
 from chatlas._tokens import get_token_cost, token_usage, tokens_reset
 from chatlas.types import (
     ContentCitation,
@@ -1966,6 +1966,41 @@ def test_unforced_instruction_with_string_system_kwarg():
     assert args["system"] == [
         {"type": "text", "text": "Be terse."},
         {"type": "text", "text": instruction},
+    ]
+
+
+def test_unforced_rung_drops_a_tool_choice_kwarg():
+    provider = cast(AnthropicProvider, ChatAnthropic(model="claude-sonnet-5-5").provider)
+    model = Model(name="claude-sonnet-5-5", structured_output_mode="tool")
+    provider._structured_output.fall_back(
+        "forced_tool", model, Person, FORCED_TOOL_ERROR
+    )
+    args = provider._chat_perform_args(
+        stream=False,
+        turns=[UserTurn(["John, 42"])],
+        tools={},
+        data_model=Person,
+        kwargs={"tool_choice": {"type": "any"}},
+        model=model,
+    )
+    assert "tool_choice" not in args
+
+
+def test_batch_requests_carry_the_system_prompt():
+    chat = ChatAnthropic(model="claude-sonnet-5-5", system_prompt="Be terse.")
+    provider = cast(AnthropicProvider, chat.provider)
+    model = Model(name="claude-sonnet-5-5", structured_output_mode="tool")
+    provider._structured_output.fall_back(
+        "forced_tool", model, Person, FORCED_TOOL_ERROR
+    )
+    turns = [*chat.get_turns(include_system_prompt=True), UserTurn(["John, 42"])]
+    with patch.object(provider._client.messages.batches, "create") as create:
+        provider.batch_submit([turns], data_model=Person, model=model)
+    (request,) = create.call_args.kwargs["requests"]
+    system = request["params"]["system"]
+    assert [block["text"] for block in system] == [
+        "Be terse.",
+        fallback_instruction("_structured_tool_call"),
     ]
 
 
