@@ -1,3 +1,5 @@
+from typing import cast
+
 import pytest
 from chatlas import ChatOpenRouter
 from chatlas._provider_openrouter import OpenRouterProvider, openrouter_rate
@@ -185,6 +187,12 @@ def test_openrouter_cost_prefers_reported_value():
         provider.value_cost(_completion_with_cost(0.00123456), model=MODEL)
         == 0.00123456
     )
+
+
+def test_openrouter_cost_reads_streamed_completion_dict():
+    provider = OpenRouterProvider(api_key="fake")
+    completion = cast(ChatCompletion, _completion_with_cost(0.00123456).model_dump())
+    assert provider.value_cost(completion, model=MODEL) == 0.00123456
 
 
 def test_openrouter_cost_zero_is_preserved():

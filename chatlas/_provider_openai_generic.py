@@ -343,7 +343,7 @@ class OpenAIAbstractProvider(
             failed = counts.failed
 
         return BatchStatus(
-            working=batch.status not in ["completed", "failed", "cancelled"],
+            working=batch.status not in ["completed", "failed", "cancelled", "expired"],
             n_processing=total - completed - failed,
             n_succeeded=completed,
             n_failed=failed,

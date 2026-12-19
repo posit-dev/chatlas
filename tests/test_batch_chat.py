@@ -672,4 +672,5 @@ def test_openai_batch_retrieve_when_every_request_failed(monkeypatch):
         "error_file_id": "file-err",
     }
 
+    assert not provider.batch_status(batch).working
     assert provider.batch_retrieve(batch) == [error_line]
