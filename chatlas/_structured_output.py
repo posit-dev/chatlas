@@ -7,7 +7,7 @@ native output can't handle the model or the schema.
 from __future__ import annotations
 
 import re
-from typing import Any, Literal, Optional
+from typing import Any, Callable, Literal, Optional
 
 import orjson
 from pydantic import BaseModel
@@ -21,6 +21,8 @@ from ._model import Model
 Rung = Literal["native", "forced_tool", "unforced_tool"]
 
 NATIVE_UNSUPPORTED_FOR_MODEL = (
+    # Bedrock Converse
+    "doesn't support the outputConfig field",
     # Bedrock's Messages API (e.g. Claude Haiku 4.5)
     "output_config.format: Extra inputs are not permitted",
 )
@@ -30,6 +32,10 @@ NATIVE_UNSUPPORTED_FOR_SCHEMA = (
     "too many parameters with union types",
     "Schema is too complex",
 )
+# Models that accept native output but don't honor it (gpt-oss on Bedrock
+# writes prose before the JSON), so "auto" starts them at the tool call.
+IGNORES_NATIVE_OUTPUT = ("gpt-oss",)
+
 FORCED_TOOL_UNSUPPORTED_FOR_MODEL = (
     'tool_choice: type "tool" and "any" are not supported',
 )
@@ -54,7 +60,13 @@ class StructuredOutputLadder:
     failed rung is paid for once.
     """
 
-    def __init__(self):
+    def __init__(self, starts_native: Callable[[str], bool] | None = None):
+        """
+        `starts_native` says whether `"auto"` tries native output first for a
+        model name; by default, every model except older Claude and models in
+        `IGNORES_NATIVE_OUTPUT`.
+        """
+        self._starts_native = starts_native or starts_native_by_default
         self._native_unsupported: set[str] = set()
         self._forced_unsupported: set[str] = set()
         self._rejected_schemas: set[tuple[str, type[BaseModel]]] = set()
@@ -69,7 +81,7 @@ class StructuredOutputLadder:
         if mode == "native":
             return "native"
         if mode == "auto" and not (
-            not supports_structured_outputs(model.name)
+            not self._starts_native(model.name)
             or model.name in self._native_unsupported
             or (model.name, data_model) in self._rejected_schemas
         ):
@@ -120,6 +132,12 @@ def parse_structured_text(text: str) -> Any:
         raise ValueError(
             f"The model didn't return structured data. It replied: {text[:200]!r}"
         ) from None
+
+
+def starts_native_by_default(model_name: str) -> bool:
+    if "claude" in model_name:
+        return supports_structured_outputs(model_name)
+    return not mentions(model_name, IGNORES_NATIVE_OUTPUT)
 
 
 def mentions(message: str, needles: tuple[str, ...]) -> bool:

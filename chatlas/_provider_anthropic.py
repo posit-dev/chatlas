@@ -59,6 +59,7 @@ from ._structured_output import (
     StructuredOutputLadder,
     fallback_instruction,
     parse_structured_text,
+    supports_structured_outputs,
 )
 from ._tokens import get_price_info
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
@@ -384,7 +385,11 @@ class AnthropicProvider(
             )
         self._max_tokens = max_tokens
         self._cache: Literal["5m", "1h", "none"] = cache
-        self._structured_output = StructuredOutputLadder()
+        # Unlike Converse, only Claude names known to support native output
+        # start there, since an Anthropic-compatible endpoint may ignore it.
+        self._structured_output = StructuredOutputLadder(
+            starts_native=supports_structured_outputs
+        )
 
         kwargs_full: "ChatClientArgs" = {
             "api_key": api_key,

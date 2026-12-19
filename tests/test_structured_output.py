@@ -3,6 +3,7 @@ from chatlas._structured_output import (
     StructuredOutputLadder,
     fallback_instruction,
     parse_structured_text,
+    supports_structured_outputs,
 )
 from chatlas.types import Model, StructuredOutputMode
 from pydantic import BaseModel
@@ -12,6 +13,10 @@ CIRCULAR = (
     "in schema definitions: Section -> Section."
 )
 TOO_COMPLEX = "The model returned the following errors: compilation exceeded limits: Schema is too complex."
+NO_OUTPUT_CONFIG = (
+    "This model doesn't support the outputConfig field. "
+    "Remove outputConfig and try again."
+)
 NO_FORCED_TOOL = 'tool_choice: type "tool" and "any" are not supported for this model.'
 
 
@@ -38,7 +43,7 @@ def test_no_rung_without_a_data_model():
 
 
 @pytest.mark.parametrize(
-    "name", ["claude-sonnet-5-5", "us.anthropic.claude-opus-5-5-v1:0"]
+    "name", ["claude-sonnet-5-5", "us.openai.gpt-5-5", "moonshotai.kimi-k3"]
 )
 def test_auto_starts_native(name):
     assert StructuredOutputLadder().rung(model(name), Person) == "native"
@@ -71,6 +76,13 @@ def test_slow_schema_rejection_is_per_schema():
     assert ladder.fall_back("native", sonnet, Person, TOO_COMPLEX)
     assert ladder.rung(sonnet, Person) == "forced_tool"
     assert ladder.rung(sonnet, Section) == "native"
+
+
+def test_unsupported_output_config_is_per_model():
+    ladder = StructuredOutputLadder()
+    llama = model("us.meta.llama4")
+    assert ladder.fall_back("native", llama, Person, NO_OUTPUT_CONFIG)
+    assert ladder.rung(llama, Section) == "forced_tool"
 
 
 def test_forced_rejection_moves_to_unforced():
@@ -134,12 +146,20 @@ def test_fallback_instruction_names_the_tool():
     assert "`structured_tool_call__`" in fallback_instruction("structured_tool_call__")
 
 
+@pytest.mark.parametrize("name", ["openai.gpt-oss-20b-1:0", "openai.gpt-oss-120b-1:0"])
+def test_auto_skips_native_for_models_that_ignore_it(name):
+    # gpt-oss accepts native output on Bedrock but writes prose before the JSON.
+    ladder = StructuredOutputLadder()
+    assert ladder.rung(model(name), Person) == "forced_tool"
+    assert ladder.rung(model(name, "native"), Person) == "native"
+
+
 @pytest.mark.parametrize(
     "name",
     ["deepseek-chat", "arn:aws:bedrock:us-east-1:1:application-inference-profile/x"],
 )
-def test_non_claude_names_start_at_tool(name):
-    ladder = StructuredOutputLadder()
+def test_claude_only_ladder_starts_other_names_at_tool(name):
+    ladder = StructuredOutputLadder(starts_native=supports_structured_outputs)
     assert ladder.rung(model(name), Person) == "forced_tool"
     assert ladder.rung(SONNET, Person) == "native"
 
