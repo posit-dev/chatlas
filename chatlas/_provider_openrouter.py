@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import os
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from ._chat import Chat
 from ._model import Model, as_model
@@ -218,7 +218,9 @@ class OpenRouterProvider(OpenAICompletionsProvider):
         return res
 
 
-def openrouter_actual_cost(completion: "ChatCompletion") -> float | None:
+def openrouter_actual_cost(
+    completion: "ChatCompletion | dict[str, Any]",
+) -> float | None:
     """The charge OpenRouter reports for `completion`, if any.
 
     A scalar finite number always takes precedence over the static price
@@ -226,11 +228,13 @@ def openrouter_actual_cost(completion: "ChatCompletion") -> float | None:
     (non-numeric, `NaN`, infinite) returns `None` so an unknown cost stays
     unknown instead of becoming a fabricated charge.
     """
-    usage = completion.usage
-    if usage is None:
-        return None
-
-    cost = getattr(usage, "cost", None)
+    # A streamed response is still the dict that `stream_merge_chunks()`
+    # accumulates when an unusable structured response logs its tokens.
+    if isinstance(completion, dict):
+        usage = completion.get("usage") or {}
+        cost = usage.get("cost")
+    else:
+        cost = getattr(completion.usage, "cost", None)
     if isinstance(cost, bool) or not isinstance(cost, (int, float)):
         return None
     if not math.isfinite(cost):

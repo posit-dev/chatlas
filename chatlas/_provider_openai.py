@@ -52,8 +52,8 @@ from ._model import Model, as_model
 from ._provider import StandardModelParamNames, StandardModelParams
 from ._provider_openai_completions import load_tool_request_args
 from ._provider_openai_generic import (
-    BatchResult,
     OpenAIAbstractProvider,
+    batch_result_body,
     resolve_openai_base_url,
 )
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
@@ -547,13 +547,11 @@ class OpenAIProvider(
         )
 
     def batch_result_turn(self, result, has_data_model: bool = False):
-        response = BatchResult.model_validate(result).response
-        if response.status_code != 200:
-            # TODO: offer advice on what to do?
-            warnings.warn(f"Batch request failed: {response.body}")
+        body = batch_result_body(result)
+        if body is None:
             return None
 
-        completion = Response.construct(**response.body)
+        completion = Response.construct(**body)
         return self._response_as_turn(completion, has_data_model)
 
     @staticmethod

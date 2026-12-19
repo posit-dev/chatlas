@@ -82,6 +82,7 @@ from ._tool_context import ToolContext, with_tool_context
 from ._tools import Tool, ToolBuiltIn, ToolRejectError
 from ._turn import (
     AssistantTurn,
+    StructuredOutputError,
     SystemTurn,
     Turn,
     UserTurn,
@@ -3296,8 +3297,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     otel.record_response(result)
 
                     if not controller.cancelled:
-                        turn = self.provider.stream_turn(
+                        turn = build_assistant_turn(
+                            self.provider,
+                            self._model,
                             result,
+                            stream=True,
                             has_data_model=data_model is not None,
                             turns=provider_turns,
                         )
@@ -3335,8 +3339,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
                 otel.record_response(response)
 
-                turn = self.provider.value_turn(
+                turn = build_assistant_turn(
+                    self.provider,
+                    self._model,
                     response,
+                    stream=False,
                     has_data_model=data_model is not None,
                     turns=provider_turns,
                 )
@@ -3491,8 +3498,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                     otel.record_response(result)
 
                     if not controller.cancelled:
-                        turn = self.provider.stream_turn(
+                        turn = build_assistant_turn(
+                            self.provider,
+                            self._model,
                             result,
+                            stream=True,
                             has_data_model=data_model is not None,
                             turns=provider_turns,
                         )
@@ -3530,8 +3540,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
                 otel.record_response(response)
 
-                turn = self.provider.value_turn(
+                turn = build_assistant_turn(
+                    self.provider,
+                    self._model,
                     response,
+                    stream=False,
                     has_data_model=data_model is not None,
                     turns=provider_turns,
                 )
@@ -4122,6 +4135,27 @@ async def aclose_response(response: Any) -> None:
             await response.close()
         else:
             response.close()
+
+
+def build_assistant_turn(
+    provider: Provider,
+    model: Model,
+    completion: Any,
+    *,
+    stream: bool,
+    has_data_model: bool,
+    turns: Sequence[Turn],
+) -> AssistantTurn:
+    build = provider.stream_turn if stream else provider.value_turn
+    try:
+        return build(completion, has_data_model=has_data_model, turns=turns)
+    except StructuredOutputError:
+        # No turn will carry this response's usage, but it was still billed.
+        tokens = provider.value_tokens(completion)
+        if tokens is not None:
+            cost = provider.value_cost(completion, tokens, model=model)
+            tokens_log(provider, model.name, tokens, cost)
+        raise
 
 
 def nonstream_yield_text(turn: Turn, data_model: type[BaseModel] | None) -> str:
