@@ -39,6 +39,46 @@ def test_ollama_no_reasoning_effort_by_default(monkeypatch):
 
 
 @pytest.mark.parametrize(
+    "env_url,base_url,expected",
+    [
+        (None, None, "http://localhost:11434"),
+        ("", None, "http://localhost:11434"),
+        ("http://remote:11434/", None, "http://remote:11434"),
+        ("http://remote:11434", "http://127.0.0.1:11434", "http://127.0.0.1:11434"),
+    ],
+    ids=["default", "empty-env-var", "env-var", "argument-beats-env-var"],
+)
+def test_ollama_base_url_from_env_var(monkeypatch, env_url, base_url, expected):
+    if env_url is None:
+        monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    else:
+        monkeypatch.setenv("OLLAMA_BASE_URL", env_url)
+    monkeypatch.setattr("chatlas._provider_ollama.has_ollama", lambda base_url: True)
+    monkeypatch.setattr(
+        "chatlas._provider_ollama.ollama_model_ids", lambda base_url: _MODEL_IDS
+    )
+
+    chat = ChatOllama(model="llama3.2", base_url=base_url)
+    # The openai client adds a trailing slash to the URL it's given
+    assert chat.provider.base_url == f"{expected}/v1/"
+
+
+def test_ollama_base_url_from_env_var_is_not_logged(monkeypatch, caplog):
+    """Using the env var is logged, but not the URL, which may hold credentials."""
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://user:secret@remote:11434")
+    monkeypatch.setattr("chatlas._provider_ollama.has_ollama", lambda base_url: True)
+    monkeypatch.setattr(
+        "chatlas._provider_ollama.ollama_model_ids", lambda base_url: _MODEL_IDS
+    )
+
+    with caplog.at_level("INFO", logger="chatlas"):
+        ChatOllama(model="llama3.2")
+
+    assert "OLLAMA_BASE_URL" in caplog.text
+    assert "secret" not in caplog.text
+
+
+@pytest.mark.parametrize(
     "base_url,expected",
     [
         ("http://localhost:11434", True),
