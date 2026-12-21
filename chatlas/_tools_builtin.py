@@ -634,9 +634,9 @@ def tool_web_fetch(
     ```python
     from chatlas import ChatOpenAI
 
-    chat = ChatOpenAI()
-    chat.register_mcp_tools(command="uvx", args=["mcp-server-fetch"])
-    chat.chat("Summarize the content at https://www.python.org")
+    with ChatOpenAI() as chat:
+        chat.register_mcp_tools(command="uvx", args=["mcp-server-fetch"])
+        chat.chat("Summarize the content at https://www.python.org")
     ```
 
     This approach works with any provider, making it useful for consistent

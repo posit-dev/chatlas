@@ -2172,7 +2172,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             timeout (e.g., `timeout=httpx2.Timeout(30, read=300)`).
         name
             A unique name for this MCP server, for removing its tools with
-            `.cleanup_mcp_tools()`. Defaults to the name the server reports,
+            `.unregister_mcp_tools_async()`. Defaults to the name the server reports,
             or `"mcp"`.
         include_tools
             Names of the server's tools to register. By default, all of them
@@ -2201,14 +2201,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         --------
         * `.register_mcp_tools()` : Register tools from an MCP server from
           synchronous code.
-        * `.cleanup_mcp_tools()` : Remove registered MCP tools, and close any
+        * `.unregister_mcp_tools_async()` : Remove registered MCP tools, and close any
           connections to their servers.
-
-        Note
-        ----
-        With an HTTP server on MCP revision 2026-07-28 or later, each tool call
-        makes its own connection, so nothing is held open. With an older HTTP
-        server, one connection is held open until the chat is closed.
 
         Examples
         --------
@@ -2223,13 +2217,14 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
 
         async def main():
-            chat = ChatOpenAI()
-            await chat.register_mcp_tools_async(
-                command="uvx",
-                args=["mcp-server-fetch"],
-            )
-            await chat.chat_async("Summarize the content at https://www.python.org")
-            await chat.cleanup_mcp_tools()
+            async with ChatOpenAI() as chat:
+                await chat.register_mcp_tools_async(
+                    command="uvx",
+                    args=["mcp-server-fetch"],
+                )
+                await chat.chat_async(
+                    "Summarize the content at https://www.python.org"
+                )
 
 
         asyncio.run(main())
@@ -2303,8 +2298,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         Register tools from an MCP server.
 
         Registers the tools of an MCP server: one already running at a `url`
-        (streamable HTTP), or one that chatlas launches with `command` and
-        `args` (stdio). The tools work in both synchronous (e.g., `.chat()`)
+        (streamable HTTP), or one that chatlas launches with a `command`
+        (stdio). The tools work in both synchronous (e.g., `.chat()`)
         and asynchronous (e.g., `.chat_async()`) chats.
 
         A stdio server keeps one process for all its tool calls, so anything it
@@ -2353,7 +2348,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             timeout (e.g., `timeout=httpx2.Timeout(30, read=300)`).
         name
             A unique name for this MCP server, for removing its tools with
-            `.cleanup_mcp_tools()`. Defaults to the name the server reports,
+            `.unregister_mcp_tools()`. Defaults to the name the server reports,
             or `"mcp"`.
         include_tools
             Names of the server's tools to register. By default, all of them
@@ -2382,14 +2377,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         --------
         * `.register_mcp_tools_async()` : Register tools from an MCP server
           from async code.
-        * `.cleanup_mcp_tools()` : Remove registered MCP tools, and close any
+        * `.unregister_mcp_tools()` : Remove registered MCP tools, and close any
           connections to their servers.
-
-        Note
-        ----
-        With an HTTP server on MCP revision 2026-07-28 or later, each tool call
-        makes its own connection, so nothing is held open. With an older HTTP
-        server, one connection is held open until the chat is closed.
 
         Examples
         --------
@@ -2547,7 +2536,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
         See Also
         --------
-        * `.cleanup_mcp_tools_async()` : Cleanup registered MCP tools.
+        * `.unregister_mcp_tools_async()` : Remove registered MCP tools.
         * `.register_mcp_tools_stdio_async()` : Register tools from an MCP server using stdio transport.
 
         Note
@@ -2693,7 +2682,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
         See Also
         --------
-        * `.cleanup_mcp_tools_async()` : Cleanup registered MCP tools.
+        * `.unregister_mcp_tools_async()` : Remove registered MCP tools.
         * `.register_mcp_tools_http_stream_async()` : Register tools from an MCP server using streamable HTTP transport.
 
         Examples

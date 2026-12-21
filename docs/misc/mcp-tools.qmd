@@ -33,11 +33,11 @@ The [`.register_mcp_tools()`](../reference/Chat.qmd#register_mcp_tools) method r
 ```python
 from chatlas import ChatOpenAI
 
-chat = ChatOpenAI()
-chat.register_mcp_tools(command="uvx", args=["mcp-server-fetch"])
-chat.chat(
-    "Summarize the first paragraph of https://en.wikipedia.org/wiki/Python_(programming_language)"
-)
+with ChatOpenAI() as chat:
+    chat.register_mcp_tools(command="uvx", args=["mcp-server-fetch"])
+    chat.chat(
+        "Summarize the first paragraph of https://en.wikipedia.org/wiki/Python_(programming_language)"
+    )
 ```
 
 ::: chatlas-response-container
@@ -48,6 +48,9 @@ fetch(url="https://en.wikipedia.org/wiki/Python_(programming_language)")
 
 Python is a high-level, general-purpose programming language known for its emphasis on code readability through significant indentation. It supports multiple programming paradigms including structured, object-oriented, and functional programming, and is dynamically typed with garbage collection.
 :::
+
+The `with` block stops the server when you're done.
+To keep chatting (e.g., in a notebook), skip the `with` block and call `chat.close()` at the end.
 
 ::: callout-tip
 ### Built-in fetch/search tools
@@ -61,7 +64,7 @@ Similarly, [`tool_web_search()`](../reference/tool_web_search.qmd) provides nati
 
 [`.register_mcp_tools()`](../reference/Chat.qmd#register_mcp_tools) can reach an MCP server in two ways:
 
-1. Stdio (`command` and `args`): chatlas runs a system command that starts the server locally.
+1. Stdio (`command`): chatlas runs a system command that starts the server locally.
 2. Streamable HTTP (`url`): chatlas connects to a server that's already running.
 
 Stdio is more ergonomic for local development and testing. For instance, recall the example above, which runs `uvx mcp-server-fetch` locally to provide web fetching capabilities to the chat instance:
@@ -69,6 +72,18 @@ Stdio is more ergonomic for local development and testing. For instance, recall 
 ```python
 # Run a server via uvx, npx, or any other command
 chat.register_mcp_tools(command="uvx", args=["mcp-server-fetch"])
+```
+
+The server doesn't see your own environment variables, other than a few basics like `PATH`.
+If it needs one, such as an API key, pass it with `env`:
+
+```python
+import os
+
+chat.register_mcp_tools(
+    command="my-mcp-server",
+    env={"MY_API_KEY": os.environ["MY_API_KEY"]},
+)
 ```
 
 On the other hand, HTTP is better for production environments where the server is hosted remotely or in a longer-running process.
@@ -90,47 +105,76 @@ chat.register_mcp_tools(
 )
 ```
 
-Either way, chatlas asks the server for its tools once, when you register it.
-With an HTTP server on MCP revision 2026-07-28 or later, each tool call after that is self-contained, so nothing is held open.
-With an older HTTP server, chatlas holds one connection open.
-A stdio server keeps one process for all its tool calls, so anything it holds in memory (e.g., loaded data or a browser session) carries over from one call to the next.
-Close whatever is held open when you're done with `chat.close()`, or by using the chat in a `with` block:
+For anything else, such as OAuth or a proxy, pass `http_client` a function that returns your own HTTP client:
 
 ```python
-with ChatOpenAI() as chat:
-    chat.register_mcp_tools(command="uvx", args=["mcp-server-fetch"])
-    chat.chat("Summarize the content at https://www.python.org")
+import httpx2
+
+chat.register_mcp_tools(
+    url="https://example.com/mcp",
+    http_client=lambda: httpx2.AsyncClient(
+        proxy="http://localhost:3128",
+        timeout=httpx2.Timeout(30, read=300),
+    ),
+)
 ```
 
-::: callout-warning
-### Copies of a chat share its servers
-
-Copying a chat, as `parallel_chat()` does for each prompt, doesn't start new servers: the copies use the same ones, including anything they hold in memory.
-In a multi-user app, create a chat and register its MCP servers separately for each user session, so that one user's state isn't visible to another.
-:::
+Set a generous read timeout, as above, since `httpx2` gives up after 5 seconds by default and some tools take longer.
 
 The registered tools work in both synchronous (e.g., `.chat()`) and asynchronous (e.g., `.chat_async()`) chats.
+
+### Closing servers {#closing}
+
+Close the chat when you're done with it, using `chat.close()` or a `with` block.
+This stops any server that chatlas started, and closes any open connections.[^connections]
+
+Until then, a stdio server keeps running, so anything it holds in memory (e.g., loaded data or a browser session) carries over from one tool call to the next.
+
+To remove a server's tools but keep using the chat, use [`.unregister_mcp_tools()`](../reference/Chat.qmd#unregister_mcp_tools):
+
+```python
+chat.register_mcp_tools(command="uvx", args=["mcp-server-fetch"], name="fetch")
+chat.unregister_mcp_tools("fetch")
+```
+
+[^connections]: With an HTTP server on MCP revision 2026-07-28 or later, each tool call makes its own connection, so there's nothing to close. With an older HTTP server, chatlas holds one connection open.
 
 ### Async code {#async}
 
 In async code, such as a [Shiny app](#advanced-example-code-execution), `.register_mcp_tools()` blocks the event loop while it contacts the server, which stalls every session of the app in the meantime.
-Use [`.register_mcp_tools_async()`](../reference/Chat.qmd#register_mcp_tools_async), its async counterpart, instead:
+Use the async counterparts instead:
 
 ```python
 await chat.register_mcp_tools_async(command="uvx", args=["mcp-server-fetch"])
+await chat.unregister_mcp_tools_async()
+await chat.close_async()  # or use `async with`
 ```
 
-Close the chat, and any servers it keeps open, with `await chat.close_async()` (or `async with`).
+### Sharing a server between chats {#sharing}
 
-`.register_mcp_tools_async()` also takes a custom HTTP client for an HTTP server on MCP revision 2026-07-28 or later, e.g. with a proxy or a custom authentication flow.
-Pass one with `transport_kwargs={"http_client": httpx2.AsyncClient(...)}`.
-`.register_mcp_tools()` doesn't support this, since each of its tool calls runs in its own event loop.
-
-To close one server and remove its tools while you keep using the chat, use [`.cleanup_mcp_tools()`](../reference/Chat.qmd#cleanup_mcp_tools):
+To avoid starting a server for every chat (e.g., for every user of an app), register it with one chat and give its tools to the others:
 
 ```python
-await chat.cleanup_mcp_tools()
+server_chat = ChatOpenAI()
+server_chat.register_mcp_tools(command="uvx", args=["mcp-server-fetch"])
+
+def new_chat():
+    chat = ChatOpenAI()
+    chat.set_tools(server_chat.get_tools())
+    return chat
 ```
+
+Keep the first chat open for as long as the others need the tools.
+
+::: callout-warning
+### Only share servers that don't hold user data
+
+Chats that share a server also share anything it holds in memory, so one user's state could be visible to another.
+For a server that holds state, register it separately for each user session.
+
+Copies of a chat, such as those `parallel_chat()` makes for each prompt, share its servers too.
+Closing a copy closes the original's servers.
+:::
 
 ## Authoring tools
 
@@ -202,11 +246,11 @@ So, as long as you have `mcp` installed, and the [basic server](#authoring-tools
 ```python
 from chatlas import ChatOpenAI
 
-chat = ChatOpenAI(
+with ChatOpenAI(
     system_prompt="Always use tools available to you, even if the answer is simple.",
-)
-chat.register_mcp_tools(command="mcp", args=["run", "my_mcp_server.py"])
-chat.chat("What is 5 - 3?")
+) as chat:
+    chat.register_mcp_tools(command="mcp", args=["run", "my_mcp_server.py"])
+    chat.chat("What is 5 - 3?")
 ```
 
 ::: chatlas-response-container
