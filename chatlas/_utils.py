@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import atexit
 import concurrent.futures
 import contextvars
 import functools
 import inspect
 import os
 import re
+import threading
+import weakref
 from typing import (
     Any,
     AsyncIterable,
@@ -286,3 +289,102 @@ class BlockingCall(Generic[T]):
 
     def __call__(self, *args: Any, **kwargs: Any) -> T:
         return run_coro_sync(self.async_fn(*args, **kwargs))
+
+
+class LoopThread:
+    """
+    An event loop running on its own daemon thread, for one held MCP session.
+
+    An MCP session only works on the loop that opened it, so a session that
+    outlives a single call needs a loop of its own. Sync callers block on it
+    with `.run()`, and async callers await `.run_async()`, which leaves their
+    own loop free.
+    """
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self._closed = False
+        self._lock = threading.Lock()
+        self._loop = asyncio.new_event_loop()
+        self._thread = threading.Thread(
+            target=self._loop.run_forever, name=name, daemon=True
+        )
+        self._thread.start()
+        open_loop_threads.add(self)
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
+    def run(self, coro: Coroutine[Any, Any, T]) -> T:
+        future = self._submit(coro)
+        try:
+            return future.result()
+        except concurrent.futures.CancelledError:
+            if self._closed:
+                raise self._closed_error() from None
+            raise
+        except BaseException:
+            # e.g. Ctrl+C while waiting: don't leave the call running
+            future.cancel()
+            raise
+
+    async def run_async(self, coro: Coroutine[Any, Any, T]) -> T:
+        future = self._submit(coro)
+        try:
+            return await asyncio.wrap_future(future)
+        except asyncio.CancelledError:
+            # Cancelled by close(), not by our caller
+            if self._closed and future.cancelled():
+                raise self._closed_error() from None
+            raise
+
+    def close(self, timeout: float = 5.0) -> None:
+        """Cancel everything on the loop, then stop it and its thread."""
+        if threading.current_thread() is self._thread:
+            raise RuntimeError(f"{self.name} can't be closed from its own thread.")
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+        open_loop_threads.discard(self)
+
+        cancelled = asyncio.run_coroutine_threadsafe(self._cancel_all(), self._loop)
+        try:
+            cancelled.result(timeout)
+        except concurrent.futures.TimeoutError:
+            pass
+        finally:
+            self._loop.call_soon_threadsafe(self._loop.stop)
+            self._thread.join(timeout)
+        if not self._thread.is_alive():
+            self._loop.close()
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> LoopThread:
+        return self
+
+    def _submit(self, coro: Coroutine[Any, Any, T]) -> concurrent.futures.Future[T]:
+        with self._lock:
+            if self._closed:
+                coro.close()
+                raise self._closed_error()
+            return asyncio.run_coroutine_threadsafe(coro, self._loop)
+
+    def _closed_error(self) -> RuntimeError:
+        return RuntimeError(f"{self.name} is closed")
+
+    @staticmethod
+    async def _cancel_all() -> None:
+        tasks = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+open_loop_threads: weakref.WeakSet[LoopThread] = weakref.WeakSet()
+
+
+@atexit.register
+def close_open_loop_threads() -> None:
+    for loop_thread in list(open_loop_threads):
+        loop_thread.close(timeout=2.0)
