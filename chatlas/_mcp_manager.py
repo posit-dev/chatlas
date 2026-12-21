@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, AsyncIterator, Optional, Sequence
 import httpx2
 
 from ._tools import Tool, ToolBuiltIn
-from ._utils import lone_exception
+from ._utils import LoopThread, lone_exception
 
 if TYPE_CHECKING:
     from mcp import Client, ClientSession
@@ -41,9 +41,10 @@ class SessionInfo(ABC):
     protocol_version: str | None = None
     discover_result: DiscoverResult | None = None
 
-    # Background task management
+    # Held session management. The session opens, serves and closes on
+    # `loop_thread`, in `task`.
+    loop_thread: LoopThread | None = None
     ready_event: asyncio.Event = field(default_factory=asyncio.Event)
-    shutdown_event: asyncio.Event = field(default_factory=asyncio.Event)
     exit_stack: AsyncExitStack = field(default_factory=AsyncExitStack)
     task: asyncio.Task | None = None
     error: asyncio.CancelledError | Exception | None = None
@@ -174,6 +175,8 @@ class SessionInfo(ABC):
                 tool,
                 session=client if client_factory is None else None,
                 client_factory=client_factory,
+                loop=self.loop_thread if client_factory is None else None,
+                location=self.location,
                 name=name,
             )
 
@@ -297,111 +300,58 @@ class MCPSessionManager:
             return None
         return self._registrations.pop(name)
 
-    async def register_http_stream_tools(
-        self,
-        *,
-        url: str,
-        name: str | None,
-        include_tools: Sequence[str],
-        exclude_tools: Sequence[str],
-        namespace: str | None,
-        transport_kwargs: dict[str, Any],
-        headers: dict[str, str] | None = None,
-    ):
-        session_info = HTTPSessionInfo(
-            name=name or "",
-            url=url,
-            include_tools=include_tools,
-            exclude_tools=exclude_tools,
-            namespace=namespace,
-            transport_kwargs=transport_kwargs or {},
-            headers=headers,
-        )
-
-        # Launch background task that runs until MCP session is *shutdown*
-        # N.B. this is needed since mcp sessions must be opened and closed in the same task
-        asyncio.create_task(self.open_session(session_info))
-
-        # Wait for a ready event from the task (signals that tools are registered)
-        await session_info.ready_event.wait()
-
-        # An error might have been caught in the background task
-        if session_info.error:
-            raise RuntimeError(
-                f"Failed to register tools from MCP server '{name}' at URL '{url}'"
-            ) from session_info.error
-
-        return session_info
-
-    async def register_stdio_tools(
-        self,
-        *,
-        command: str,
-        args: list[str],
-        name: str | None,
-        include_tools: Sequence[str],
-        exclude_tools: Sequence[str],
-        namespace: str | None,
-        transport_kwargs: dict[str, Any],
-    ):
-        session_info = STDIOSessionInfo(
-            name=name or "",
-            command=command,
-            args=args,
-            include_tools=include_tools,
-            exclude_tools=exclude_tools,
-            namespace=namespace,
-            transport_kwargs=transport_kwargs or {},
-        )
-
-        # Launch a background task to initialize the MCP server
-        # N.B. this is needed since mcp sessions must be opened and closed in the same task
-        asyncio.create_task(self.open_session(session_info))
-
-        # Wait for a ready event from the task (signals that tools are registered)
-        await session_info.ready_event.wait()
-
-        # An error might have been caught in the background task
-        if session_info.error:
-            raise RuntimeError(
-                f"Failed to register tools from MCP server '{name}' with command '{command} {args}'"
-            ) from session_info.error
-
-        return session_info
-
-    async def open_session(self, session_info: "SessionInfo"):
-        session_info.task = asyncio.current_task()
-
+    def register_held_tools(self, session_info: SessionInfo) -> SessionInfo:
+        loop_thread = LoopThread(f"MCP server {session_info.location}")
+        session_info.loop_thread = loop_thread
         try:
-            # Open the MCP session
-            await session_info.open_session()
-            # Request the tools
-            await session_info.request_tools()
-            # Make sure session can be added to the manager
+            loop_thread.run(self.start_session(session_info))
             self.add_session(session_info)
+        except BaseException:
+            loop_thread.close()
+            raise
+        return session_info
+
+    async def register_held_tools_async(self, session_info: SessionInfo) -> SessionInfo:
+        loop_thread = LoopThread(f"MCP server {session_info.location}")
+        session_info.loop_thread = loop_thread
+        try:
+            await loop_thread.run_async(self.start_session(session_info))
+            self.add_session(session_info)
+        except BaseException:
+            await asyncio.to_thread(loop_thread.close)
+            raise
+        return session_info
+
+    async def start_session(self, session_info: SessionInfo) -> None:
+        # The session must be opened and closed in the same task, so it lives
+        # in a task of its own on the session's loop
+        session_info.task = asyncio.create_task(self.open_session(session_info))
+        await session_info.ready_event.wait()
+        err = session_info.error
+        if err is not None:
+            name = f" '{session_info.name}'" if session_info.name else ""
+            raise RuntimeError(
+                f"Failed to register tools from MCP server{name} "
+                f"{session_info.location}"
+            ) from (lone_exception(err) if isinstance(err, Exception) else err)
+
+    async def open_session(self, session_info: SessionInfo) -> None:
+        try:
+            await session_info.open_session()
+            await session_info.request_tools()
         except (asyncio.CancelledError, Exception) as err:
-            # Keep the error so we can handle in the main task
             session_info.error = err
-            # Make sure the session is closed
             try:
                 await session_info.close_session()
             except Exception:
                 pass
             return
         finally:
-            # Whether successful or not, set ready state to prevent deadlock
             session_info.ready_event.set()
 
-        # If successful, wait for shutdown signal. This task may also be
-        # cancelled without a clean shutdown (e.g. the caller errors before
-        # calling cleanup, or the event loop is closing) -- close_session()
-        # must still run in that case, since it's the only thing that can
-        # close the underlying subprocess/transport, and it must run in this
-        # same task (that's the whole reason this is a background task).
-        # Leaving it unclosed leaks the subprocess and can deadlock the event
-        # loop's shutdown_asyncgens() pass trying to finalize it elsewhere.
+        # Serve until cancelled, by LoopThread.close()
         try:
-            await session_info.shutdown_event.wait()
+            await asyncio.Event().wait()
         finally:
             await session_info.close_session()
 
@@ -419,23 +369,19 @@ class MCPSessionManager:
                 if removed is not None:
                     closed_sessions.append(removed)
                 continue
-            session = await self.close_background_session(x)
+            session = await asyncio.to_thread(self.close_held_session, x)
             if session is None:
                 continue
             closed_sessions.append(session)
 
         return closed_sessions
 
-    async def close_background_session(self, name: str) -> SessionInfo | None:
+    def close_held_session(self, name: str) -> SessionInfo | None:
         session = self.remove_session(name)
         if session is None:
             return None
-
-        # Signal shutdown and wait for the task to finish
-        session.shutdown_event.set()
-        if session.task is not None:
-            await session.task
-
+        if session.loop_thread is not None:
+            session.loop_thread.close()
         return session
 
     def add_session(self, session_info: SessionInfo) -> None:

@@ -1,9 +1,11 @@
 import asyncio
 import contextlib
 import os
+import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -15,6 +17,7 @@ import httpx
 import pytest
 from chatlas import ChatOpenAI
 from chatlas._content import ContentToolRequest
+from chatlas._mcp_manager import MCPSessionManager, STDIOSessionInfo
 from chatlas._tools import Tool
 
 try:
@@ -119,6 +122,24 @@ async def http_mcp_server(server_file: str):
     finally:
         process.kill()
         process.wait()
+
+
+STATEFUL = [str(MCP_SERVER_DIR / "stdio_stateful.py")]
+
+
+def wait_for_exit(pid: int, timeout: float = 5.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def thread_names() -> list[str]:
+    return [t.name for t in threading.enumerate()]
 
 
 @pytest.mark.asyncio
@@ -1051,3 +1072,82 @@ def test_chat_sync_with_mcp_tools():
         chat.register_mcp_tools(url=url, name="test")
         response = chat.chat("What's the current date in YYYY-MM-DD format?")
         assert "2024-01-01" in response.get_content()
+
+
+class TestHeldSessions:
+    """A held stdio session keeps one server process, on its own loop thread."""
+
+    def stateful_info(self, name: str = "", **env: str) -> STDIOSessionInfo:
+        return STDIOSessionInfo(
+            name=name,
+            command=sys.executable,
+            args=STATEFUL,
+            transport_kwargs={"env": {**os.environ, **env}} if env else {},
+        )
+
+    def test_held_session_keeps_state(self):
+        manager = MCPSessionManager()
+        info = manager.register_held_tools(self.stateful_info())
+        try:
+            info.tools["set_value"].func(value=41)
+            assert info.tools["get_value"].func().value == {"result": 41}
+        finally:
+            manager.close_held_session(info.name)
+
+    def test_close_held_session_stops_process_and_thread(self):
+        manager = MCPSessionManager()
+        info = manager.register_held_tools(self.stateful_info())
+        pid = info.tools["get_pid"].func().value["result"]
+        assert info.loop_thread is not None
+        thread_name = info.loop_thread.name
+        assert thread_name in thread_names()
+
+        manager.close_held_session(info.name)
+
+        assert wait_for_exit(pid)
+        assert thread_name not in thread_names()
+        assert not manager.has_open_sessions
+
+    def test_held_bad_command_leaves_no_thread(self):
+        manager = MCPSessionManager()
+        info = STDIOSessionInfo(name="", command="definitely-not-a-command-xyz")
+        with pytest.raises(
+            RuntimeError, match="with command 'definitely-not-a-command-xyz'"
+        ):
+            manager.register_held_tools(info)
+        assert not any("definitely-not-a-command-xyz" in n for n in thread_names())
+        assert not manager.has_open_sessions
+
+    def test_held_duplicate_name_closes_second_process(self, tmp_path):
+        manager = MCPSessionManager()
+        manager.register_held_tools(self.stateful_info("s"))
+        try:
+            pid_file = tmp_path / "pid"
+            with pytest.raises(ValueError, match="Already connected"):
+                manager.register_held_tools(
+                    self.stateful_info("s", MCP_PID_FILE=str(pid_file))
+                )
+            assert wait_for_exit(int(pid_file.read_text()))
+            assert manager.open_session_names == ["s"]
+        finally:
+            manager.close_held_session("s")
+
+    @pytest.mark.asyncio
+    async def test_cancelled_registration_leaves_no_process(self, tmp_path):
+        manager = MCPSessionManager()
+        pid_file = tmp_path / "pid"
+        info = self.stateful_info(MCP_PID_FILE=str(pid_file), MCP_STARTUP_DELAY="3")
+        with pytest.raises(asyncio.TimeoutError):
+            await asyncio.wait_for(manager.register_held_tools_async(info), 1.0)
+        assert wait_for_exit(int(pid_file.read_text()))
+        assert not manager.has_open_sessions
+
+    def test_interrupted_registration_leaves_no_process(self, tmp_path):
+        manager = MCPSessionManager()
+        pid_file = tmp_path / "pid"
+        info = self.stateful_info(MCP_PID_FILE=str(pid_file), MCP_STARTUP_DELAY="3")
+        threading.Timer(1.0, os.kill, (os.getpid(), signal.SIGINT)).start()
+        with pytest.raises(KeyboardInterrupt):
+            manager.register_held_tools(info)
+        assert wait_for_exit(int(pid_file.read_text()))
+        assert not manager.has_open_sessions
