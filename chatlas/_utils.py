@@ -316,6 +316,9 @@ class LoopThread:
         self.name = name
         self._closed = False
         self._lock = threading.Lock()
+        self._futures: weakref.WeakSet[concurrent.futures.Future[Any]] = (
+            weakref.WeakSet()
+        )
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(
             target=self._loop.run_forever, name=name, daemon=True
@@ -365,11 +368,18 @@ class LoopThread:
             cancelled.result(timeout)
         except concurrent.futures.TimeoutError:
             pass
+        except BaseException:
+            # e.g. Ctrl+C: finish cleaning up first, since there's no second try
+            concurrent.futures.wait([cancelled], timeout)
+            raise
         finally:
             self._loop.call_soon_threadsafe(self._loop.stop)
             self._thread.join(timeout)
-        if not self._thread.is_alive():
-            self._loop.close()
+            # Whatever is still pending never finishes, so release its callers
+            for future in list(self._futures):
+                future.cancel()
+            if not self._thread.is_alive():
+                self._loop.close()
 
     def __deepcopy__(self, memo: dict[int, Any]) -> LoopThread:
         return self
@@ -379,7 +389,9 @@ class LoopThread:
             if self._closed:
                 coro.close()
                 raise self._closed_error()
-            return asyncio.run_coroutine_threadsafe(coro, self._loop)
+            future = asyncio.run_coroutine_threadsafe(coro, self._loop)
+            self._futures.add(future)
+            return future
 
     def _closed_error(self) -> RuntimeError:
         return RuntimeError(f"{self.name} is closed")

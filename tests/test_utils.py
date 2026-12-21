@@ -170,6 +170,56 @@ def test_loop_thread_interrupt_cancels_remote():
         lt.close()
 
 
+def test_loop_thread_interrupted_close_finishes_cleanup():
+    lt = LoopThread("test loop")
+    cleaned_up = threading.Event()
+
+    async def slow_cleanup():
+        try:
+            await asyncio.sleep(10)
+        finally:
+            await asyncio.sleep(0.5)
+            cleaned_up.set()
+
+    t = threading.Thread(
+        target=lambda: pytest.raises(RuntimeError, lt.run, slow_cleanup()),
+        daemon=True,
+    )
+    t.start()
+    time.sleep(0.2)
+    threading.Timer(0.1, os.kill, (os.getpid(), signal.SIGINT)).start()
+    with pytest.raises(KeyboardInterrupt):
+        lt.close()
+    assert cleaned_up.is_set()
+    t.join(3)
+    assert not t.is_alive()
+
+
+def test_loop_thread_close_timeout_fails_in_flight_run():
+    lt = LoopThread("test loop")
+    errors: list[BaseException] = []
+
+    async def slow_cleanup():
+        try:
+            await asyncio.sleep(10)
+        finally:
+            await asyncio.sleep(10)
+
+    def worker():
+        try:
+            lt.run(slow_cleanup())
+        except BaseException as e:
+            errors.append(e)
+
+    t = threading.Thread(target=worker, daemon=True)
+    t.start()
+    time.sleep(0.2)
+    lt.close(timeout=0.2)
+    t.join(3)
+    assert not t.is_alive()
+    assert "test loop is closed" in str(errors[0])
+
+
 def test_loop_thread_close_fails_in_flight_run():
     lt = LoopThread("test loop")
     errors: list[BaseException] = []
