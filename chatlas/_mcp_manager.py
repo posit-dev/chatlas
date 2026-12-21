@@ -301,6 +301,7 @@ class MCPSessionManager:
         return self._registrations.pop(name)
 
     def register_held_tools(self, session_info: SessionInfo) -> SessionInfo:
+        check_held_transport(session_info)
         loop_thread = LoopThread(f"MCP server {session_info.location}")
         session_info.loop_thread = loop_thread
         try:
@@ -312,6 +313,7 @@ class MCPSessionManager:
         return session_info
 
     async def register_held_tools_async(self, session_info: SessionInfo) -> SessionInfo:
+        check_held_transport(session_info)
         loop_thread = LoopThread(f"MCP server {session_info.location}")
         session_info.loop_thread = loop_thread
         try:
@@ -400,6 +402,21 @@ class MCPSessionManager:
         session = self._mcp_sessions[name]
         del self._mcp_sessions[name]
         return session
+
+
+def check_held_transport(session_info: SessionInfo) -> None:
+    if (
+        isinstance(session_info, HTTPSessionInfo)
+        and "http_client" in session_info.transport_kwargs
+    ):
+        raise ValueError(
+            "`transport_kwargs['http_client']` can't be used with an MCP server "
+            "that chatlas keeps a connection open to (one on a protocol "
+            "revision older than 2026-07-28, or one registered with "
+            "`.register_mcp_tools_http_stream_async()`): the connection runs "
+            "on chatlas's own event loop, and an HTTP client belongs to the "
+            "loop that created it. To authenticate, use `headers=` instead."
+        )
 
 
 def try_import_mcp():

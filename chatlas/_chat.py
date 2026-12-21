@@ -245,17 +245,16 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
     def close(self) -> None:
         """
         Release resources held by this chat's provider (e.g., HTTP connection
-        pools, database sessions).
+        pools, database sessions), and close any MCP servers that chatlas keeps
+        open (e.g., a stdio server registered with `.register_mcp_tools()`).
 
         This is useful in long-lived applications (e.g., Shiny, FastAPI) that
         create a `Chat` per session and need to release resources when the
-        session ends. Note that MCP server sessions can only be closed
-        asynchronously -- use `close_async()` if MCP tools are registered.
+        session ends.
 
         Safe to call multiple times. Providers only close resources they
         created themselves; clients or connections supplied by the caller are
-        left open. Emits a warning if MCP server sessions are still open,
-        since those can only be closed asynchronously.
+        left open.
 
         Examples
         --------
@@ -268,23 +267,16 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         session.on_ended(chat.close)
         ```
         """
-        if self._mcp_manager.has_open_sessions:
-            warnings.warn(
-                "Chat.close() cannot close MCP server sessions (that requires "
-                "close_async()); MCP sessions are still open. Use "
-                "`await chat.close_async()` instead, or close them first with "
-                "`await chat.cleanup_mcp_tools()`.",
-                stacklevel=2,
-            )
+        for name in self._mcp_manager.open_session_names:
+            self._mcp_manager.close_held_session(name)
         self.provider.close()
 
     async def close_async(self) -> None:
         """
         Asynchronous variant of `close()`.
 
-        In addition to releasing the provider's resources, this also closes
-        any MCP server connections that `register_mcp_tools_async()` keeps
-        open.
+        Like `close()`, this releases the provider's resources and closes any
+        MCP servers that chatlas keeps open.
         """
         await self._mcp_manager.close_sessions(self._mcp_manager.open_session_names)
         await self.provider.close_async()
@@ -2135,11 +2127,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         Register tools from an MCP server (async).
 
         The async counterpart of `.register_mcp_tools()`, for async code (e.g.,
-        a Shiny app). It also works with servers on MCP protocol revisions
-        older than 2026-07-28 (which includes many existing servers), by
-        keeping a connection to them open. Close it with
-        `.cleanup_mcp_tools()` when you're done. The tools it registers can
-        only be used in async chats (e.g., `.chat_async()`).
+        a Shiny app). The tools work in both synchronous (e.g., `.chat()`) and
+        asynchronous (e.g., `.chat_async()`) chats.
 
         Pre-requisites
         --------------
@@ -2190,11 +2179,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             `mcp.client.streamable_http.streamable_http_client` for `url`, or
             `mcp.StdioServerParameters` for `command`, e.g. `env` or `cwd`).
         persistent
-            Only for `command`. Whether to keep the server process running
-            between tool calls, until `.cleanup_mcp_tools()` closes it (the
-            default). With `persistent=False`, each tool call launches a new
-            server process, which only works with servers on MCP revision
-            2026-07-28 or later.
+            Only for `command`. Whether to keep one server process running for
+            all tool calls (the default), until `.close_async()` or
+            `.cleanup_mcp_tools()` closes it. With `persistent=False`, each
+            tool call launches a new server process, which only suits servers
+            that keep no state, on MCP revision 2026-07-28 or later.
 
         Returns
         -------
@@ -2211,7 +2200,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         ----
         With an HTTP server on MCP revision 2026-07-28 or later, each tool call
         makes its own connection, so nothing is held open. With an older HTTP
-        server, one connection is held open until `.cleanup_mcp_tools()`.
+        server, one connection is held open until the chat is closed.
 
         Examples
         --------
@@ -2244,12 +2233,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         await chat.register_mcp_tools_async(url="http://localhost:8000/mcp")
         ```
         """
-        if (url is None) == (command is None):
-            raise ValueError(
-                "Exactly one of `url` or `command` (with `args`) must be provided."
-            )
-        if command is not None and args is None:
-            raise ValueError("`args` is required when `command` is provided.")
+        check_mcp_args(url=url, command=command, args=args, persistent=persistent)
         check_mcp_headers(headers, command=command, transport_kwargs=transport_kwargs)
         await self._register_mcp_tools_async_impl(
             url=url,
@@ -2288,6 +2272,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         exclude_tools: Sequence[str] = (),
         namespace: Optional[str] = None,
         transport_kwargs: Optional[dict[str, Any]] = None,
+        persistent: bool = True,
     ) -> None: ...
 
     def register_mcp_tools(
@@ -2302,6 +2287,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         exclude_tools: Sequence[str] = (),
         namespace: Optional[str] = None,
         transport_kwargs: Optional[dict[str, Any]] = None,
+        persistent: bool = True,
     ):
         """
         Register tools from an MCP server.
@@ -2311,10 +2297,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         `args` (stdio). The tools work in both synchronous (e.g., `.chat()`)
         and asynchronous (e.g., `.chat_async()`) chats.
 
-        Each tool call is self-contained, so nothing is held open, and there's
-        nothing to clean up afterwards. This requires a server on MCP protocol
-        revision 2026-07-28 or later; for older servers, use
-        `.register_mcp_tools_async()`.
+        A stdio server keeps one process for all its tool calls, so anything it
+        keeps in memory (e.g., loaded data) carries over between calls. Close
+        it with `.close()` (or use the chat in a `with` block) when you're done.
 
         In async code, such as a Shiny app, use `.register_mcp_tools_async()`
         instead: `.register_mcp_tools()` blocks the event loop while it
@@ -2370,30 +2355,29 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             `mcp.StdioServerParameters` for `command`, e.g. `env` or `cwd`). An `http_client`
             isn't supported here, since each call runs in its own event loop;
             use `.register_mcp_tools_async()` to provide one.
+        persistent
+            Only for `command`. Whether to keep one server process running for
+            all tool calls (the default), until `.close()` or
+            `.cleanup_mcp_tools()` closes it. With `persistent=False`, each
+            tool call launches a new server process, which only suits servers
+            that keep no state, on MCP revision 2026-07-28 or later.
 
         Returns
         -------
         None
 
-        Raises
-        ------
-        RuntimeError
-            If the server is on an MCP protocol revision older than 2026-07-28.
-
         See Also
         --------
         * `.register_mcp_tools_async()` : Register tools from an MCP server
-          from async code, or from a server on an older MCP protocol revision.
-        * `.cleanup_mcp_tools()` : Remove registered MCP tools.
+          from async code.
+        * `.cleanup_mcp_tools()` : Remove registered MCP tools, and close any
+          connections to their servers.
 
         Note
         ----
-        With `command`, each tool call launches a new server process. Anything
-        the server keeps in memory (e.g., a browser session or a database
-        connection) is lost between calls, and the server's startup time is
-        added to every call (about half a second for a Python server). For a
-        server that keeps state, is slow to start, or gets called often,
-        `.register_mcp_tools_async()` can keep one process running instead.
+        With an HTTP server on MCP revision 2026-07-28 or later, each tool call
+        makes its own connection, so nothing is held open. With an older HTTP
+        server, one connection is held open until the chat is closed.
 
         Examples
         --------
@@ -2420,9 +2404,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         ```python
         from chatlas import ChatOpenAI
 
-        chat = ChatOpenAI()
-        chat.register_mcp_tools(command="python", args=["my_mcp_server.py"])
-        chat.chat("What is 2 + 3?")
+        with ChatOpenAI() as chat:
+            chat.register_mcp_tools(command="python", args=["my_mcp_server.py"])
+            chat.chat("What is 2 + 3?")
         ```
 
         Or, if the server is already running over HTTP (e.g., with
@@ -2432,28 +2416,22 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         chat.register_mcp_tools(url="http://localhost:8000/mcp")
         ```
         """
-        if (url is None) == (command is None):
-            raise ValueError(
-                "Exactly one of `url` or `command` (with `args`) must be provided."
-            )
-        if command is not None and args is None:
-            raise ValueError("`args` is required when `command` is provided.")
+        check_mcp_args(url=url, command=command, args=args, persistent=persistent)
         check_mcp_headers(headers, command=command, transport_kwargs=transport_kwargs)
-        run_coro_sync(
-            self._register_mcp_tools_sync_impl(
-                url=url,
-                command=command,
-                args=args,
-                headers=headers,
-                name=name,
-                include_tools=include_tools,
-                exclude_tools=exclude_tools,
-                namespace=namespace,
-                transport_kwargs=transport_kwargs,
-            )
+        self._register_mcp_tools_sync_impl(
+            url=url,
+            command=command,
+            args=args,
+            headers=headers,
+            name=name,
+            include_tools=include_tools,
+            exclude_tools=exclude_tools,
+            namespace=namespace,
+            transport_kwargs=transport_kwargs,
+            persistent=persistent,
         )
 
-    async def _register_mcp_tools_sync_impl(
+    def _register_mcp_tools_sync_impl(
         self,
         *,
         url: Optional[str],
@@ -2465,55 +2443,48 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         exclude_tools: Sequence[str],
         namespace: Optional[str],
         transport_kwargs: Optional[dict[str, Any]],
+        persistent: bool,
     ) -> None:
-        if isinstance(include_tools, str):
-            include_tools = [include_tools]
-        if isinstance(exclude_tools, str):
-            exclude_tools = [exclude_tools]
+        if url is not None and transport_kwargs and "http_client" in transport_kwargs:
+            raise ValueError(
+                "`transport_kwargs['http_client']` is not supported by "
+                "`.register_mcp_tools()`: a shared async HTTP client is "
+                "bound to the event loop that created it, but the sync API "
+                "runs each call in a fresh loop. To send headers (e.g. for "
+                "auth), use `headers=`; for other client settings, use "
+                "`.register_mcp_tools_async()`."
+            )
+        info = mcp_session_info(
+            url=url,
+            command=command,
+            args=args,
+            headers=headers,
+            name=name,
+            include_tools=include_tools,
+            exclude_tools=exclude_tools,
+            namespace=namespace,
+            transport_kwargs=transport_kwargs,
+        )
+        manager = self._mcp_manager
 
         if url is not None:
-            if transport_kwargs and "http_client" in transport_kwargs:
-                raise ValueError(
-                    "`transport_kwargs['http_client']` is not supported by "
-                    "`.register_mcp_tools()`: a shared async HTTP client is "
-                    "bound to the event loop that created it, but the sync API "
-                    "runs each call in a fresh loop. To send headers (e.g. for "
-                    "auth), use `headers=`; for other client settings, use "
-                    "`.register_mcp_tools_async()`."
-                )
-            info: SessionInfo = HTTPSessionInfo(
-                name=name or "",
-                url=url,
-                headers=headers,
-                include_tools=include_tools,
-                exclude_tools=exclude_tools,
-                namespace=namespace,
-                transport_kwargs=transport_kwargs or {},
-            )
+            try:
+                session_info = run_coro_sync(manager.register_stateless_tools(info))
+            except LegacyMCPServerError:
+                # Handshake-era servers need a held session
+                session_info = manager.register_held_tools(info)
+        elif persistent:
+            session_info = manager.register_held_tools(info)
         else:
-            assert command is not None and args is not None
-            info = STDIOSessionInfo(
-                name=name or "",
-                command=command,
-                args=args,
-                include_tools=include_tools,
-                exclude_tools=exclude_tools,
-                namespace=namespace,
-                transport_kwargs=transport_kwargs or {},
-            )
-
-        try:
-            session_info = await self._mcp_manager.register_stateless_tools(info)
-        except LegacyMCPServerError as err:
-            raise LegacyMCPServerError(
-                f"{err} Use `await chat.register_mcp_tools_async()` instead, "
-                "which can hold a persistent session for legacy servers."
-            ) from err
+            try:
+                session_info = run_coro_sync(manager.register_stateless_tools(info))
+            except LegacyMCPServerError as err:
+                raise LegacyMCPServerError(f"{err} {PERSISTENT_STDIO_HINT}") from err
 
         try:
             self._register_session_tools(session_info)
         except ValueError:
-            await self._mcp_manager.close_sessions([session_info.name])
+            run_coro_sync(manager.close_sessions([session_info.name]))
             raise
 
     async def _register_mcp_tools_async_impl(
@@ -2530,70 +2501,37 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         transport_kwargs: Optional[dict[str, Any]],
         persistent: bool,
     ) -> None:
-        if isinstance(include_tools, str):
-            include_tools = [include_tools]
-        if isinstance(exclude_tools, str):
-            exclude_tools = [exclude_tools]
+        info = mcp_session_info(
+            url=url,
+            command=command,
+            args=args,
+            headers=headers,
+            name=name,
+            include_tools=include_tools,
+            exclude_tools=exclude_tools,
+            namespace=namespace,
+            transport_kwargs=transport_kwargs,
+        )
+        manager = self._mcp_manager
 
         if url is not None:
             try:
-                session_info = await self._mcp_manager.register_stateless_tools(
-                    HTTPSessionInfo(
-                        name=name or "",
-                        url=url,
-                        headers=headers,
-                        include_tools=include_tools,
-                        exclude_tools=exclude_tools,
-                        namespace=namespace,
-                        transport_kwargs=transport_kwargs or {},
-                    )
-                )
+                session_info = await manager.register_stateless_tools(info)
             except LegacyMCPServerError:
                 # Handshake-era servers need a held session
-                session_info = await self._mcp_manager.register_http_stream_tools(
-                    url=url,
-                    headers=headers,
-                    name=name,
-                    include_tools=include_tools,
-                    exclude_tools=exclude_tools,
-                    namespace=namespace,
-                    transport_kwargs=transport_kwargs or {},
-                )
+                session_info = await manager.register_held_tools_async(info)
         elif persistent:
-            assert command is not None and args is not None
-            session_info = await self._mcp_manager.register_stdio_tools(
-                command=command,
-                args=args,
-                name=name,
-                include_tools=include_tools,
-                exclude_tools=exclude_tools,
-                namespace=namespace,
-                transport_kwargs=transport_kwargs or {},
-            )
+            session_info = await manager.register_held_tools_async(info)
         else:
-            assert command is not None and args is not None
             try:
-                session_info = await self._mcp_manager.register_stateless_tools(
-                    STDIOSessionInfo(
-                        name=name or "",
-                        command=command,
-                        args=args,
-                        include_tools=include_tools,
-                        exclude_tools=exclude_tools,
-                        namespace=namespace,
-                        transport_kwargs=transport_kwargs or {},
-                    )
-                )
+                session_info = await manager.register_stateless_tools(info)
             except LegacyMCPServerError as err:
-                raise LegacyMCPServerError(
-                    f"{err} Use persistent=True (the default) to hold a "
-                    "persistent session instead."
-                ) from err
+                raise LegacyMCPServerError(f"{err} {PERSISTENT_STDIO_HINT}") from err
 
         try:
             self._register_session_tools(session_info)
         except ValueError:
-            await self._mcp_manager.close_sessions([session_info.name])
+            await manager.close_sessions([session_info.name])
             raise
 
     async def register_mcp_tools_http_stream_async(
@@ -2718,25 +2656,23 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         if isinstance(include_tools, str):
             include_tools = [include_tools]
 
-        session_info = await self._mcp_manager.register_http_stream_tools(
-            name=name,
+        info = mcp_session_info(
             url=url,
+            command=None,
+            args=None,
+            headers=None,
+            name=name,
             include_tools=include_tools,
             exclude_tools=exclude_tools,
             namespace=namespace,
-            transport_kwargs=transport_kwargs or {},
+            transport_kwargs=transport_kwargs,
         )
-
-        overlapping_tools = set(self._tools.keys()) & set(session_info.tools)
-        if overlapping_tools:
+        session_info = await self._mcp_manager.register_held_tools_async(info)
+        try:
+            self._register_session_tools(session_info)
+        except ValueError:
             await self._mcp_manager.close_sessions([session_info.name])
-            raise ValueError(
-                f"The following tools are already registered: {overlapping_tools}. "
-                "Consider providing a namespace when registering this MCP server "
-                "to avoid name collisions."
-            )
-
-        self._tools.update(session_info.tools)
+            raise
 
     async def register_mcp_tools_stdio_async(
         self,
@@ -2861,36 +2797,32 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         if isinstance(include_tools, str):
             include_tools = [include_tools]
 
-        session_info = await self._mcp_manager.register_stdio_tools(
+        info = mcp_session_info(
+            url=None,
             command=command,
             args=args,
+            headers=None,
             name=name,
             include_tools=include_tools,
             exclude_tools=exclude_tools,
             namespace=namespace,
-            transport_kwargs=transport_kwargs or {},
+            transport_kwargs=transport_kwargs,
         )
-
-        overlapping_tools = set(self._tools.keys()) & set(session_info.tools)
-        if overlapping_tools:
+        session_info = await self._mcp_manager.register_held_tools_async(info)
+        try:
+            self._register_session_tools(session_info)
+        except ValueError:
             await self._mcp_manager.close_sessions([session_info.name])
-            raise ValueError(
-                f"The following tools are already registered: {overlapping_tools}. "
-                "Consider providing a namespace when registering this MCP server "
-                "to avoid name collisions."
-            )
-
-        self._tools.update(session_info.tools)
+            raise
 
     async def cleanup_mcp_tools(self, names: Optional[Sequence[str]] = None):
         """
         Close MCP server connections (and remove their corresponding tools).
 
-        For stateless registrations (servers speaking MCP revision 2026-07-28,
-        registered via `.register_mcp_tools()` or `.register_mcp_tools_async()`)
-        nothing is held open, so this simply unregisters the tools. For
-        persistent sessions (legacy servers, or stdio registered with
-        `persistent=True`), this also closes the session/subprocess.
+        For an HTTP server on MCP revision 2026-07-28 or later, nothing is held
+        open, so this simply unregisters the tools. For a server that chatlas
+        keeps open (a stdio server, or an HTTP server on an older revision),
+        this also closes the connection and stops the stdio server's process.
 
         This method closes the MCP client sessions and removes the tools registered
         from the MCP servers. If a specific `name` is provided, it will only clean
@@ -4410,9 +4342,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         # Avoid recursive references
         memo[id(self)] = result
 
-        # Copy all attributes except the problematic provider attribute
+        # Copies share the provider's client and any MCP server sessions
         for key, value in self.__dict__.items():
-            if key == "provider":
+            if key in ("provider", "_mcp_manager"):
                 setattr(result, key, value)
             elif key == "_model":
                 setattr(result, key, copy_model(value))
@@ -4865,6 +4797,66 @@ async def tool_outputs_async(
                 yield x
     else:
         yield res
+
+
+PERSISTENT_STDIO_HINT = (
+    "Use persistent=True (the default) to keep one server process instead."
+)
+
+
+def check_mcp_args(
+    *,
+    url: Optional[str],
+    command: Optional[str],
+    args: Optional[list[str]],
+    persistent: bool,
+) -> None:
+    if (url is None) == (command is None):
+        raise ValueError(
+            "Exactly one of `url` or `command` (with `args`) must be provided."
+        )
+    if command is not None and args is None:
+        raise ValueError("`args` is required when `command` is provided.")
+    if url is not None and not persistent:
+        raise ValueError("`persistent` only applies to a stdio `command`.")
+
+
+def mcp_session_info(
+    *,
+    url: Optional[str],
+    command: Optional[str],
+    args: Optional[list[str]],
+    headers: Optional[dict[str, str]],
+    name: Optional[str],
+    include_tools: Sequence[str],
+    exclude_tools: Sequence[str],
+    namespace: Optional[str],
+    transport_kwargs: Optional[dict[str, Any]],
+) -> "SessionInfo":
+    if isinstance(include_tools, str):
+        include_tools = [include_tools]
+    if isinstance(exclude_tools, str):
+        exclude_tools = [exclude_tools]
+    if url is not None:
+        return HTTPSessionInfo(
+            name=name or "",
+            url=url,
+            headers=headers,
+            include_tools=include_tools,
+            exclude_tools=exclude_tools,
+            namespace=namespace,
+            transport_kwargs=transport_kwargs or {},
+        )
+    assert command is not None and args is not None
+    return STDIOSessionInfo(
+        name=name or "",
+        command=command,
+        args=args,
+        include_tools=include_tools,
+        exclude_tools=exclude_tools,
+        namespace=namespace,
+        transport_kwargs=transport_kwargs or {},
+    )
 
 
 def check_mcp_headers(

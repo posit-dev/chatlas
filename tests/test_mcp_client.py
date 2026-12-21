@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import copy
 import os
 import signal
 import socket
@@ -216,7 +217,7 @@ async def test_mcp_negotiates_modern_protocol_http():
 
         tool = chat._tools["add"]
         assert isinstance(tool, Tool)
-        res = await tool.func(x=1, y=2)
+        res = await tool.func.call_async(x=1, y=2)
         # FastMCP wraps scalar returns as structuredContent={"result": ...},
         # which becomes the tool result's value.
         assert res.value == {"result": 3}
@@ -239,7 +240,7 @@ async def test_mcp_negotiates_modern_protocol_stdio():
 
     tool = chat._tools["multiply"]
     assert isinstance(tool, Tool)
-    res = await tool.func(a=2, b=3)
+    res = await tool.func.call_async(a=2, b=3)
     assert res.value == {"result": 6}
 
     await chat.cleanup_mcp_tools()
@@ -327,9 +328,6 @@ async def test_call_http_mcp_tool():
         )
         assert "2024-01-01" in await response.get_content()
 
-        with pytest.raises(Exception, match="async tools in a synchronous chat"):
-            str(chat.chat("Great. Do it again.", stream=True))
-
         await chat.cleanup_mcp_tools()
 
 
@@ -352,9 +350,6 @@ async def test_call_stdio_mcp_tool():
 
     assert "2024-01-01" in await response.get_content()
 
-    with pytest.raises(Exception, match="async tools in a synchronous chat"):
-        str(chat.chat("Great. Do it again.", stream=True))
-
     await chat.cleanup_mcp_tools()
 
 
@@ -372,7 +367,7 @@ class TestMCPErrorHandling:
             args=[str(MCP_SERVER_DIR / "stdio_subtract_multiply.py")],
         )
 
-        with pytest.raises(RuntimeError, match="Failed to register tools"):
+        with pytest.raises(ValueError, match="Already connected"):
             await chat.register_mcp_tools_stdio_async(
                 name="test",  # Same name
                 command=sys.executable,
@@ -446,7 +441,7 @@ class TestMCPErrorHandling:
             assert tool_names == {"add", "mcp_add"}
 
             # The namespaced tool should still call the server's own tool name
-            res = await chat._tools["mcp_add"].func(x=1, y=2)
+            res = await chat._tools["mcp_add"].func.call_async(x=1, y=2)
             assert res.value == {"result": 3}
 
             await chat.cleanup_mcp_tools()
@@ -665,18 +660,15 @@ class TestMCPTransportKwargs:
         chat = ChatOpenAI()
 
         async with http_mcp_server("http_add.py") as url:
-            # The streamable_http_client accepts an http_client param for custom configuration
+            # A held session runs on chatlas's own event loop, and an HTTP
+            # client belongs to the loop that created it
             async with httpx.AsyncClient(timeout=30.0) as client:
-                await chat.register_mcp_tools_http_stream_async(
-                    url=url,
-                    transport_kwargs={"http_client": client},
-                )
-
-                # Should successfully register tools
-                tools = chat.get_tools()
-                assert len(tools) == 1
-
-                await chat.cleanup_mcp_tools()
+                with pytest.raises(ValueError, match="headers="):
+                    await chat.register_mcp_tools_http_stream_async(
+                        url=url,
+                        transport_kwargs={"http_client": client},
+                    )
+            assert not chat._mcp_manager.has_registrations
 
 
 class TestStatelessRegistration:
@@ -697,7 +689,7 @@ class TestStatelessRegistration:
             assert not manager.has_open_sessions
             assert manager.has_registrations
 
-            res = await info.tools["add"].func(x=1, y=2)
+            res = await info.tools["add"].func.call_async(x=1, y=2)
             assert res.value == {"result": 3}
 
             closed = await manager.close_sessions()
@@ -714,7 +706,7 @@ class TestStatelessRegistration:
             command=sys.executable,
             args=[str(MCP_SERVER_DIR / "stdio_subtract_multiply.py")],
         )
-        await manager.register_stateless_tools(info, sync=True)
+        await manager.register_stateless_tools(info)
 
         assert info.protocol_version == "2026-07-28"
         tool = info.tools["multiply"]
@@ -723,21 +715,15 @@ class TestStatelessRegistration:
 
     @pytest.mark.asyncio
     async def test_persistent_sessions_still_work(self):
-        # Regression: the existing background-session path is untouched
-        from chatlas._mcp_manager import MCPSessionManager
+        from chatlas._mcp_manager import HTTPSessionInfo, MCPSessionManager
 
         manager = MCPSessionManager()
         async with http_mcp_server("http_add.py") as url:
-            info = await manager.register_http_stream_tools(
-                url=url,
-                name=None,
-                include_tools=(),
-                exclude_tools=(),
-                namespace=None,
-                transport_kwargs={},
+            info = await manager.register_held_tools_async(
+                HTTPSessionInfo(name="", url=url)
             )
             assert manager.has_open_sessions
-            res = await info.tools["add"].func(x=2, y=2)
+            res = await info.tools["add"].func.call_async(x=2, y=2)
             assert res.value == {"result": 4}
             await manager.close_sessions()
 
@@ -794,7 +780,7 @@ class TestRegisterMCPToolsAsync:
             info = chat._mcp_manager._registrations["test"]
             assert info.protocol_version == "2026-07-28"
 
-            res = await chat._tools["add"].func(x=1, y=2)
+            res = await chat._tools["add"].func.call_async(x=1, y=2)
             assert res.value == {"result": 3}
 
             await chat.cleanup_mcp_tools()
@@ -808,26 +794,22 @@ class TestRegisterMCPToolsAsync:
             await chat.register_mcp_tools_async(
                 url=url, headers={"Authorization": "Bearer secret"}
             )
-            res = await chat._tools["add"].func(x=1, y=2)
+            res = await chat._tools["add"].func.call_async(x=1, y=2)
             assert res.value == {"result": 3}
 
     @pytest.mark.asyncio
     async def test_headers_persistent_session(self):
         # The path that servers on older MCP revisions fall back to
-        from chatlas._mcp_manager import MCPSessionManager
+        from chatlas._mcp_manager import HTTPSessionInfo, MCPSessionManager
 
         manager = MCPSessionManager()
         async with http_mcp_server("http_auth.py") as url:
-            info = await manager.register_http_stream_tools(
-                url=url,
-                name=None,
-                include_tools=(),
-                exclude_tools=(),
-                namespace=None,
-                transport_kwargs={},
-                headers={"Authorization": "Bearer secret"},
+            info = await manager.register_held_tools_async(
+                HTTPSessionInfo(
+                    name="", url=url, headers={"Authorization": "Bearer secret"}
+                )
             )
-            res = await info.tools["add"].func(x=1, y=2)
+            res = await info.tools["add"].func.call_async(x=1, y=2)
             assert res.value == {"result": 3}
             await manager.close_sessions()
 
@@ -840,7 +822,7 @@ class TestRegisterMCPToolsAsync:
             await chat.register_mcp_tools_async(url=url)
             await chat.close_async()
 
-            res = await chat._tools["add"].func(x=1, y=2)
+            res = await chat._tools["add"].func.call_async(x=1, y=2)
             assert res.value == {"result": 3}
 
             await chat.cleanup_mcp_tools()
@@ -856,7 +838,7 @@ class TestRegisterMCPToolsAsync:
             info = chat._mcp_manager._mcp_sessions["legacy_stub"]
             assert info.session.protocol_version == "2025-11-25"
 
-            res = await chat._tools["echo"].func(text="hi")
+            res = await chat._tools["echo"].func.call_async(text="hi")
             assert res.value == "hi"
             await chat.cleanup_mcp_tools()
 
@@ -868,7 +850,7 @@ class TestRegisterMCPToolsAsync:
             args=[str(MCP_SERVER_DIR / "stdio_subtract_multiply.py")],
         )
         assert chat._mcp_manager.has_open_sessions
-        res = await chat._tools["multiply"].func(a=2, b=3)
+        res = await chat._tools["multiply"].func.call_async(a=2, b=3)
         assert res.value == {"result": 6}
         await chat.cleanup_mcp_tools()
 
@@ -881,7 +863,7 @@ class TestRegisterMCPToolsAsync:
             persistent=False,
         )
         assert not chat._mcp_manager.has_open_sessions
-        res = await chat._tools["multiply"].func(a=2, b=3)
+        res = await chat._tools["multiply"].func.call_async(a=2, b=3)
         assert res.value == {"result": 6}
         await chat.cleanup_mcp_tools()
 
@@ -895,8 +877,8 @@ class TestRegisterMCPToolsAsync:
             namespace="ns",
             include_tools=["multiply"],
         )
-        assert set(chat._tools) == {"ns.multiply"}
-        res = await chat._tools["ns.multiply"].func(a=2, b=3)
+        assert set(chat._tools) == {"ns_multiply"}
+        res = await chat._tools["ns_multiply"].func.call_async(a=2, b=3)
         assert res.value == {"result": 6}
         await chat.cleanup_mcp_tools()
 
@@ -939,6 +921,7 @@ class TestRegisterMCPToolsSync:
         chat.register_mcp_tools(
             command=sys.executable,
             args=[str(MCP_SERVER_DIR / "stdio_subtract_multiply.py")],
+            persistent=False,
         )
         assert not chat._mcp_manager.has_open_sessions
         res = chat._tools["multiply"].func(a=2, b=3)
@@ -960,36 +943,36 @@ class TestRegisterMCPToolsSync:
         assert not hasattr(excinfo.value, "exceptions")
         assert "connect" in str(excinfo.value).lower()
 
-    def test_legacy_server_errors(self):
-        chat = ChatOpenAI()
-        with sync_http_mcp_server("http_legacy_stub.py") as url:
-            with pytest.raises(RuntimeError, match="register_mcp_tools_async"):
-                chat.register_mcp_tools(url=url)
-        assert not chat._mcp_manager.has_registrations
+    def test_legacy_server_falls_back_to_held_session(self):
+        with ChatOpenAI() as chat, sync_http_mcp_server("http_legacy_stub.py") as url:
+            chat.register_mcp_tools(url=url)
+            assert chat._mcp_manager.has_open_sessions
+            res = chat._tools["echo"].func(text="hi")
+            assert res.value == "hi"
 
     @pytest.mark.asyncio
     async def test_registration_in_running_loop(self):
         # e.g. from a Jupyter notebook cell, which runs inside an event loop
-        chat = ChatOpenAI()
-        chat.register_mcp_tools(
-            command=sys.executable,
-            args=[str(MCP_SERVER_DIR / "stdio_subtract_multiply.py")],
-        )
-        res = chat._tools["multiply"].func(a=2, b=3)
-        assert res.value == {"result": 6}
+        with ChatOpenAI() as chat:
+            chat.register_mcp_tools(
+                command=sys.executable,
+                args=[str(MCP_SERVER_DIR / "stdio_subtract_multiply.py")],
+            )
+            res = chat._tools["multiply"].func(a=2, b=3)
+            assert res.value == {"result": 6}
 
     @pytest.mark.asyncio
     async def test_tools_work_in_async_chat(self):
-        chat = ChatOpenAI()
-        chat.register_mcp_tools(
-            command=sys.executable,
-            args=[str(MCP_SERVER_DIR / "stdio_subtract_multiply.py")],
-        )
-        request = ContentToolRequest(
-            id="1", name="multiply", arguments={"a": 2, "b": 3}
-        )
-        results = [r async for r in chat._invoke_tool_async(request)]
-        assert [(r.value, r.error) for r in results] == [({"result": 6}, None)]
+        async with ChatOpenAI() as chat:
+            chat.register_mcp_tools(
+                command=sys.executable,
+                args=[str(MCP_SERVER_DIR / "stdio_subtract_multiply.py")],
+            )
+            request = ContentToolRequest(
+                id="1", name="multiply", arguments={"a": 2, "b": 3}
+            )
+            results = [r async for r in chat._invoke_tool_async(request)]
+            assert [(r.value, r.error) for r in results] == [({"result": 6}, None)]
 
     def test_url_and_command_mutually_exclusive(self):
         chat = ChatOpenAI()
@@ -1039,7 +1022,7 @@ class TestMCPDeprecations:
                 await chat.register_mcp_tools_http_stream_async(url=url)
             # Behavior is unchanged: persistent session, tools work
             assert chat._mcp_manager.has_open_sessions
-            res = await chat._tools["add"].func(x=1, y=1)
+            res = await chat._tools["add"].func.call_async(x=1, y=1)
             assert res.value == {"result": 2}
             await chat.cleanup_mcp_tools()
 
@@ -1151,3 +1134,149 @@ class TestHeldSessions:
             manager.register_held_tools(info)
         assert wait_for_exit(int(pid_file.read_text()))
         assert not manager.has_open_sessions
+
+
+class TestHeldSessionsInChat:
+    """Chat-level behavior of held stdio sessions (the default for `command`)."""
+
+    @staticmethod
+    async def invoke(chat: ChatOpenAI, name: str, **arguments):
+        request = ContentToolRequest(id="1", name=name, arguments=arguments)
+        results = [r async for r in chat._invoke_tool_async(request)]
+        assert [r.error for r in results] == [None]
+        return results[0].value
+
+    def test_sync_stdio_keeps_state_by_default(self):
+        with ChatOpenAI() as chat:
+            chat.register_mcp_tools(command=sys.executable, args=STATEFUL)
+            chat._tools["set_value"].func(value=41)
+            assert chat._tools["get_value"].func().value == {"result": 41}
+
+    @pytest.mark.asyncio
+    async def test_sync_registered_state_visible_in_async_chat(self):
+        async with ChatOpenAI() as chat:
+            chat.register_mcp_tools(command=sys.executable, args=STATEFUL)
+            chat._tools["set_value"].func(value=41)
+            assert await self.invoke(chat, "get_value") == {"result": 41}
+
+    @pytest.mark.asyncio
+    async def test_async_registered_held_tools_work_in_sync_chat(self):
+        async with ChatOpenAI() as chat:
+            await chat.register_mcp_tools_async(command=sys.executable, args=STATEFUL)
+            tool = chat._tools["set_value"]
+            assert not tool._is_async
+            tool.func(value=7)
+            assert chat._tools["get_value"].func().value == {"result": 7}
+
+    @pytest.mark.asyncio
+    async def test_async_stateless_tools_work_in_sync_chat(self):
+        chat = ChatOpenAI()
+        async with http_mcp_server("http_add.py") as url:
+            await chat.register_mcp_tools_async(url=url)
+            tool = chat._tools["add"]
+            assert not tool._is_async
+            res = await asyncio.to_thread(tool.func, x=1, y=2)
+            assert res.value == {"result": 3}
+
+    @pytest.mark.asyncio
+    async def test_held_tool_does_not_block_event_loop(self):
+        async with ChatOpenAI() as chat:
+            await chat.register_mcp_tools_async(command=sys.executable, args=STATEFUL)
+            ticks = 0
+
+            async def heartbeat():
+                nonlocal ticks
+                while True:
+                    await asyncio.sleep(0.05)
+                    ticks += 1
+
+            hb = asyncio.create_task(heartbeat())
+            try:
+                assert await self.invoke(chat, "sleep", seconds=0.5) == {"result": 0.5}
+            finally:
+                hb.cancel()
+            assert ticks >= 5
+
+    @pytest.mark.asyncio
+    async def test_cancelling_async_tool_call_keeps_session_usable(self):
+        async with ChatOpenAI() as chat:
+            await chat.register_mcp_tools_async(command=sys.executable, args=STATEFUL)
+            task = asyncio.create_task(chat._tools["sleep"].func.call_async(seconds=10))
+            await asyncio.sleep(0.2)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            res = await asyncio.wait_for(chat._tools["get_value"].func.call_async(), 2)
+            assert res.value == {"result": 0}
+
+    @pytest.mark.asyncio
+    async def test_sync_call_inside_running_loop(self):
+        # e.g. `chat.chat()` from a Jupyter notebook cell
+        with ChatOpenAI() as chat:
+            chat.register_mcp_tools(command=sys.executable, args=STATEFUL)
+            chat._tools["set_value"].func(value=3)
+            assert chat._tools["get_value"].func().value == {"result": 3}
+
+    def test_close_stops_held_servers_without_warning(self):
+        chat = ChatOpenAI()
+        chat.register_mcp_tools(command=sys.executable, args=STATEFUL)
+        pid = chat._tools["get_pid"].func().value["result"]
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            chat.close()
+        assert wait_for_exit(pid)
+        assert not chat._mcp_manager.has_open_sessions
+        chat.close()
+
+    def test_close_during_in_flight_call(self):
+        chat = ChatOpenAI()
+        chat.register_mcp_tools(command=sys.executable, args=STATEFUL)
+        errors: list[BaseException] = []
+
+        def worker():
+            try:
+                chat._tools["sleep"].func(seconds=10)
+            except BaseException as e:
+                errors.append(e)
+
+        t = threading.Thread(target=worker)
+        t.start()
+        time.sleep(0.5)
+        chat.close()
+        t.join(3)
+        assert len(errors) == 1
+        assert isinstance(errors[0], RuntimeError)
+        assert "is closed" in str(errors[0])
+        assert "stdio_stateful.py" in str(errors[0])
+
+    def test_deepcopy_shares_held_session(self):
+        with ChatOpenAI() as chat:
+            chat.register_mcp_tools(command=sys.executable, args=STATEFUL)
+            chat._tools["set_value"].func(value=5)
+            chat_copy = copy.deepcopy(chat)
+            assert chat_copy._mcp_manager is chat._mcp_manager
+            assert chat_copy._tools["get_value"].func().value == {"result": 5}
+
+    def test_persistent_false_with_url_errors(self):
+        with pytest.raises(ValueError, match="`persistent`"):
+            ChatOpenAI().register_mcp_tools(  # type: ignore[call-overload]
+                url="http://localhost:1/mcp", persistent=False
+            )
+
+    def test_interpreter_exit_closes_held_session(self):
+        script = (
+            "import sys\n"
+            "from chatlas import ChatOpenAI\n"
+            "chat = ChatOpenAI(api_key='x')\n"
+            f"chat.register_mcp_tools(command=sys.executable, args={STATEFUL!r})\n"
+            "print(chat._tools['get_pid'].func().value['result'])\n"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            check=False,
+            timeout=20,
+            capture_output=True,
+            text=True,
+        )
+        assert proc.returncode == 0, proc.stderr
+        assert wait_for_exit(int(proc.stdout.strip()))
