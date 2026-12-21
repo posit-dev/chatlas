@@ -1,5 +1,4 @@
 import sys
-import warnings
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -25,17 +24,15 @@ async def test_chat_close_async_closes_mcp_and_provider():
         mock_close.assert_awaited_once()
 
 
-def test_chat_close_warns_with_open_mcp_sessions():
+def test_chat_close_closes_mcp_and_provider():
     chat = ChatOpenAI(model="gpt-4o")
-    chat._mcp_manager._mcp_sessions["fake"] = MagicMock()
-    with patch.object(chat.provider, "close"):
-        with pytest.warns(UserWarning, match="MCP server sessions"):
-            chat.close()
-        # No warning once sessions are gone
-        chat._mcp_manager._mcp_sessions.clear()
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            chat.close()
+    session = MagicMock()
+    chat._mcp_manager._mcp_sessions["fake"] = session
+    with patch.object(chat.provider, "close") as mock_close:
+        chat.close()
+        session.loop_thread.close.assert_called_once()
+        mock_close.assert_called_once()
+    assert not chat._mcp_manager.has_open_sessions
 
 
 def test_chat_context_manager():
