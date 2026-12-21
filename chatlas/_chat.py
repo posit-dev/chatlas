@@ -248,8 +248,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
     def close(self) -> None:
         """
         Release resources held by this chat's provider (e.g., HTTP connection
-        pools, database sessions), and close any MCP servers that chatlas keeps
-        open (e.g., a stdio server registered with `.register_mcp_tools()`).
+        pools, database sessions), and close any MCP servers.
 
         This is useful in long-lived applications (e.g., Shiny, FastAPI) that
         create a `Chat` per session and need to release resources when the
@@ -278,7 +277,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         Asynchronous variant of `close()`.
 
         Like `close()`, this releases the provider's resources and closes any
-        MCP servers that chatlas keeps open.
+        MCP servers.
         """
         await self._mcp_manager.close_sessions_async(
             self._mcp_manager.open_session_names
@@ -2133,8 +2132,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         Register tools from an MCP server (async).
 
         The async counterpart of `.register_mcp_tools()`, for async code (e.g.,
-        a Shiny app). The tools work in both synchronous (e.g., `.chat()`) and
-        asynchronous (e.g., `.chat_async()`) chats.
+        a Shiny app).
 
         Pre-requisites
         --------------
@@ -2150,50 +2148,38 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         Parameters
         ----------
         url
-            URL where an MCP server is serving tools over streamable HTTP
-            (e.g., `http://localhost:8000/mcp`). Provide either `url` or
-            `command`.
+            URL of a running MCP server (e.g., `http://localhost:8000/mcp`).
+            Provide either `url` or `command`.
         command
-            System command that starts an MCP server that communicates over
-            stdio (e.g., `python`). Provide either `url` or `command`.
+            System command that starts a local (stdio) MCP server (e.g.,
+            `python`). Provide either `url` or `command`.
         args
             Arguments to pass to `command` (e.g., `["my_mcp_server.py"]`).
         env
-            Environment variables to set for `command` (e.g.,
-            `{"API_KEY": key}`). Other than a few basics like `PATH`, the
-            server doesn't see your own environment variables, so pass any
-            that it needs.
+            Environment variables for `command` (e.g., `{"API_KEY": key}`).
+            Your own environment variables aren't passed along automatically.
         headers
-            HTTP headers to send with every request to a `url` server (e.g.,
+            HTTP headers to send to `url` (e.g.,
             `{"Authorization": f"Bearer {token}"}`).
         http_client
             A function that returns a new `httpx2.AsyncClient` for connecting to
-            a `url` server, for anything `headers` can't do (e.g., OAuth or a
-            proxy). chatlas calls it for each connection, and closes the client
-            afterwards. Tools can be slow to respond, so set a generous read
-            timeout (e.g., `timeout=httpx2.Timeout(30, read=300)`).
+            `url`, for anything `headers` can't do (e.g., OAuth or a proxy).
+            Set a generous read timeout, since tools can be slow to respond.
         name
-            A unique name for this MCP server, for removing its tools with
-            `.unregister_mcp_tools_async()`. Defaults to the name the server reports,
-            or `"mcp"`.
+            A unique name for this MCP server, for use with
+            `.unregister_mcp_tools_async()`. Defaults to the name the server reports.
         include_tools
-            Names of the server's tools to register. By default, all of them
-            are registered.
+            Names of the tools to register. By default, all are registered.
         exclude_tools
-            Names of the server's tools not to register. This parameter and
-            `include_tools` are mutually exclusive.
+            Names of tools not to register. Mutually exclusive with
+            `include_tools`.
         namespace
-            A namespace to prepend to tool names (i.e., `namespace.tool_name`)
-            from this MCP server. This is primarily useful to avoid name
-            collisions with other tools already registered with the chat. This
-            namespace applies when tools are advertised to the LLM, so try
-            to use a meaningful name that describes the server and/or the tools
-            it provides. For example, if you have a server that provides tools
-            for mathematical operations, you might use `math` as the namespace.
+            A prefix for tool names (i.e., `namespace.tool_name`), to avoid
+            collisions with other tools. The LLM sees it, so make it meaningful.
         transport_kwargs
-            Additional keyword arguments for the transport (i.e.,
-            `mcp.client.streamable_http.streamable_http_client` for `url`, or
-            `mcp.StdioServerParameters` for `command`, e.g. `cwd`).
+            Additional keyword arguments for
+            `mcp.client.streamable_http.streamable_http_client` (`url`) or
+            `mcp.StdioServerParameters` (`command`), e.g. `cwd`.
 
         Returns
         -------
@@ -2299,18 +2285,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         """
         Register tools from an MCP server.
 
-        Registers the tools of an MCP server: one already running at a `url`
-        (streamable HTTP), or one that chatlas launches with a `command`
-        (stdio). The tools work in both synchronous (e.g., `.chat()`)
-        and asynchronous (e.g., `.chat_async()`) chats.
+        Connects to a server already running at a `url`, or launches one with a
+        `command`. A launched server runs until you call `.close()` (or exit the
+        chat's `with` block).
 
-        A stdio server keeps one process for all its tool calls, so anything it
-        keeps in memory (e.g., loaded data) carries over between calls. Close
-        it with `.close()` (or use the chat in a `with` block) when you're done.
-
-        In async code, such as a Shiny app, use `.register_mcp_tools_async()`
-        instead: `.register_mcp_tools()` blocks the event loop while it
-        contacts the server.
+        In async code (e.g., a Shiny app), use `.register_mcp_tools_async()`.
 
         Pre-requisites
         --------------
@@ -2326,50 +2305,38 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         Parameters
         ----------
         url
-            URL where an MCP server is serving tools over streamable HTTP
-            (e.g., `http://localhost:8000/mcp`). Provide either `url` or
-            `command`.
+            URL of a running MCP server (e.g., `http://localhost:8000/mcp`).
+            Provide either `url` or `command`.
         command
-            System command that starts an MCP server that communicates over
-            stdio (e.g., `python`). Provide either `url` or `command`.
+            System command that starts a local (stdio) MCP server (e.g.,
+            `python`). Provide either `url` or `command`.
         args
             Arguments to pass to `command` (e.g., `["my_mcp_server.py"]`).
         env
-            Environment variables to set for `command` (e.g.,
-            `{"API_KEY": key}`). Other than a few basics like `PATH`, the
-            server doesn't see your own environment variables, so pass any
-            that it needs.
+            Environment variables for `command` (e.g., `{"API_KEY": key}`).
+            Your own environment variables aren't passed along automatically.
         headers
-            HTTP headers to send with every request to a `url` server (e.g.,
+            HTTP headers to send to `url` (e.g.,
             `{"Authorization": f"Bearer {token}"}`).
         http_client
             A function that returns a new `httpx2.AsyncClient` for connecting to
-            a `url` server, for anything `headers` can't do (e.g., OAuth or a
-            proxy). chatlas calls it for each connection, and closes the client
-            afterwards. Tools can be slow to respond, so set a generous read
-            timeout (e.g., `timeout=httpx2.Timeout(30, read=300)`).
+            `url`, for anything `headers` can't do (e.g., OAuth or a proxy).
+            Set a generous read timeout, since tools can be slow to respond.
         name
-            A unique name for this MCP server, for removing its tools with
-            `.unregister_mcp_tools()`. Defaults to the name the server reports,
-            or `"mcp"`.
+            A unique name for this MCP server, for use with
+            `.unregister_mcp_tools()`. Defaults to the name the server reports.
         include_tools
-            Names of the server's tools to register. By default, all of them
-            are registered.
+            Names of the tools to register. By default, all are registered.
         exclude_tools
-            Names of the server's tools not to register. This parameter and
-            `include_tools` are mutually exclusive.
+            Names of tools not to register. Mutually exclusive with
+            `include_tools`.
         namespace
-            A namespace to prepend to tool names (i.e., `namespace.tool_name`)
-            from this MCP server. This is primarily useful to avoid name
-            collisions with other tools already registered with the chat. This
-            namespace applies when tools are advertised to the LLM, so try
-            to use a meaningful name that describes the server and/or the tools
-            it provides. For example, if you have a server that provides tools
-            for mathematical operations, you might use `math` as the namespace.
+            A prefix for tool names (i.e., `namespace.tool_name`), to avoid
+            collisions with other tools. The LLM sees it, so make it meaningful.
         transport_kwargs
-            Additional keyword arguments for the transport (i.e.,
-            `mcp.client.streamable_http.streamable_http_client` for `url`, or
-            `mcp.StdioServerParameters` for `command`, e.g. `cwd`).
+            Additional keyword arguments for
+            `mcp.client.streamable_http.streamable_http_client` (`url`) or
+            `mcp.StdioServerParameters` (`command`), e.g. `cwd`.
 
         Returns
         -------
@@ -2750,16 +2717,13 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         """
         Remove tools registered from MCP servers, and disconnect from the servers.
 
-        This also stops any server that chatlas started (i.e., one registered
-        with a `command`). The chat itself stays usable. When you're done with
-        the chat altogether, use `.close()` instead.
+        The chat itself stays usable. When you're done with it altogether, use
+        `.close()` instead.
 
         Parameters
         ----------
         names
-            The name(s) of the MCP servers to remove, as given by the `name`
-            passed to `.register_mcp_tools()` (or, by default, the name the
-            server reports). If not provided, all MCP servers are removed.
+            The `name`(s) of the MCP servers to remove. By default, all of them.
 
         Examples
         --------
@@ -2787,9 +2751,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         Parameters
         ----------
         names
-            The name(s) of the MCP servers to remove, as given by the `name`
-            passed to `.register_mcp_tools_async()` (or, by default, the name
-            the server reports). If not provided, all MCP servers are removed.
+            The `name`(s) of the MCP servers to remove. By default, all of them.
         """
         await stop_sessions_async(self._remove_mcp_sessions(names))
 
@@ -2816,8 +2778,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         Parameters
         ----------
         names
-            The name(s) of the MCP servers to remove. If not provided, all MCP
-            servers are removed.
+            The `name`(s) of the MCP servers to remove. By default, all of them.
         """
         warnings.warn(
             "`.cleanup_mcp_tools()` is deprecated and will be removed in a future "

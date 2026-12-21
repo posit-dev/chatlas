@@ -206,11 +206,9 @@ class Tool:
         name: Optional[str] = None,
     ) -> "Tool":
         """
-        Like `from_mcp()`, but can also call the tool through a fresh client
-        per call (`client_factory`, for stateless servers), or through a
-        `session` held open on `loop` (the `LoopThread` that opened it). Either
-        way, the tool works from sync and async chats. `location` describes
-        the server in errors.
+        Like `from_mcp()`, but the tool also works in sync chats when given a
+        `client_factory` (a fresh client per call) or the `loop` that opened
+        `session`. `location` describes the server in errors.
         """
         if (session is None) == (client_factory is None):
             raise ValueError(

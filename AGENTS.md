@@ -44,7 +44,7 @@ chatlas is the Python equivalent of the R package ellmer, whose source is in the
 
 - Don't add niche or workaround parameters to every `Chat*()` constructor. Find a home on the model, the provider, or the method.
 - Avoid workarounds that rely on SDK internals and will break silently. If one is unavoidable, keep it minimal and comment why.
-- No persistent background event loops for bridging sync and async: Shiny runs its own loop. The one exception is a held MCP session (`LoopThread` in `_utils.py`): its loop belongs to that one session, closes with it, and nothing on it is used from another loop.
+- No persistent background event loops for bridging sync and async: Shiny runs its own loop. The one exception is a held MCP session, which gets its own loop (`LoopThread`) that closes with it.
 - Defaults should favor what works best on frontier models, with an opt-out, rather than the lowest common denominator.
 - Before making something public, ask whether users really need it. Top-level `chatlas` exports are things users construct or call directly; types used for annotations go in `chatlas.types`.
 - Keep provider-specific value conversions (e.g. reasoning effort to provider parameter) strongly typed and in that provider's module.

@@ -277,9 +277,7 @@ class MCPSessionManager:
             await session_info.register_stateless()
         except LegacyMCPServerError:
             raise
-        # Only Exception is wrapped: unlike the background-task session path,
-        # this runs inline in the caller's task, so CancelledError must
-        # propagate (e.g. for asyncio.wait_for() timeouts to work).
+        # Not CancelledError, which must propagate (e.g. for asyncio.wait_for())
         except Exception as err:
             name = f" '{session_info.name}'" if session_info.name else ""
             raise RuntimeError(

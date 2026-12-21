@@ -277,11 +277,8 @@ def run_coro_sync(coro: Coroutine[Any, Any, T]) -> T:
 
 class BlockingCall(Generic[T]):
     """
-    A synchronous callable that blocks on an async function.
-
-    Async callers can await `.call_async()` instead, so they don't block their
-    event loop. With a `loop`, the function runs on that `LoopThread` (e.g. the
-    loop that holds an MCP session) either way.
+    A synchronous callable that blocks on an async function (on `loop`, if
+    given). Async callers can await `.call_async()` instead.
     """
 
     def __init__(
@@ -307,10 +304,7 @@ class LoopThread:
     """
     An event loop running on its own daemon thread.
 
-    Mainly for a held MCP session: it only works on the loop that opened it, so
-    a session that outlives a single call needs a loop of its own. Sync callers block on it
-    with `.run()`, and async callers await `.run_async()`, which leaves their
-    own loop free.
+    Mainly for a held MCP session, which only works on the loop that opened it.
     """
 
     def __init__(self, name: str) -> None:
@@ -405,9 +399,8 @@ class LoopThread:
         return RuntimeError(f"{self.name} is closed")
 
     async def _cancel_all(self) -> None:
-        # Our own tasks go first, since they need the tasks that libraries
-        # started for them in order to clean up (e.g. an MCP session tells its
-        # server that it's ending through the transport's tasks)
+        # Our own tasks go first, since cleaning up can rely on tasks started by
+        # libraries (e.g. an MCP transport's, to tell the server it's ending)
         await cancel_tasks(
             [t for t in asyncio.all_tasks() if t.get_coro() in self._own_coros]
         )

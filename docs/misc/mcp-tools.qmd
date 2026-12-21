@@ -74,8 +74,7 @@ Stdio is more ergonomic for local development and testing. For instance, recall 
 chat.register_mcp_tools(command="uvx", args=["mcp-server-fetch"])
 ```
 
-The server doesn't see your own environment variables, other than a few basics like `PATH`.
-If it needs one, such as an API key, pass it with `env`:
+If the server needs an environment variable, such as an API key, pass it with `env` (your own environment variables aren't passed along automatically):
 
 ```python
 import os
@@ -94,18 +93,16 @@ For example, if you have an MCP server already running at `http://localhost:8000
 chat.register_mcp_tools(url="http://localhost:8000/mcp")
 ```
 
-If the server requires authentication, pass the headers it expects (e.g., an API token) with `headers`:
+If the server requires authentication, pass `headers`:
 
 ```python
-import os
-
 chat.register_mcp_tools(
     url="https://example.com/mcp",
     headers={"Authorization": f"Bearer {os.environ['MY_MCP_TOKEN']}"},
 )
 ```
 
-For anything else, such as OAuth or a proxy, pass `http_client` a function that returns your own HTTP client:
+For OAuth, a proxy, etc., pass `http_client` a function that returns an `httpx2.AsyncClient`:
 
 ```python
 import httpx2
@@ -114,39 +111,27 @@ chat.register_mcp_tools(
     url="https://example.com/mcp",
     http_client=lambda: httpx2.AsyncClient(
         proxy="http://localhost:3128",
-        timeout=httpx2.Timeout(30, read=300),
+        timeout=httpx2.Timeout(30, read=300),  # the default of 5s is short for tools
     ),
 )
 ```
 
-Set a generous read timeout, as above, since `httpx2` gives up after 5 seconds by default and some tools take longer.
-
-The registered tools work in both synchronous (e.g., `.chat()`) and asynchronous (e.g., `.chat_async()`) chats.
-
 ### Closing servers {#closing}
 
-Close the chat when you're done with it, using `chat.close()` or a `with` block.
-This stops any server that chatlas started, and closes any open connections.[^connections]
-
-Until then, a stdio server keeps running, so anything it holds in memory (e.g., loaded data or a browser session) carries over from one tool call to the next.
-
-To remove a server's tools but keep using the chat, use [`.unregister_mcp_tools()`](../reference/Chat.qmd#unregister_mcp_tools):
+A stdio server keeps running, and keeps its state, until you close the chat with `chat.close()` or a `with` block.
+To remove a server but keep using the chat, use [`.unregister_mcp_tools()`](../reference/Chat.qmd#unregister_mcp_tools):
 
 ```python
 chat.register_mcp_tools(command="uvx", args=["mcp-server-fetch"], name="fetch")
 chat.unregister_mcp_tools("fetch")
 ```
 
-[^connections]: With an HTTP server on MCP revision 2026-07-28 or later, each tool call makes its own connection, so there's nothing to close. With an older HTTP server, chatlas holds one connection open.
-
 ### Async code {#async}
 
-In async code, such as a [Shiny app](#advanced-example-code-execution), `.register_mcp_tools()` blocks the event loop while it contacts the server, which stalls every session of the app in the meantime.
-Use the async counterparts instead:
+In async code, such as a [Shiny app](#advanced-example-code-execution), use the async methods so you don't block the event loop:
 
 ```python
 await chat.register_mcp_tools_async(command="uvx", args=["mcp-server-fetch"])
-await chat.unregister_mcp_tools_async()
 await chat.close_async()  # or use `async with`
 ```
 
@@ -167,13 +152,8 @@ def new_chat():
 Keep the first chat open for as long as the others need the tools.
 
 ::: callout-warning
-### Only share servers that don't hold user data
-
-Chats that share a server also share anything it holds in memory, so one user's state could be visible to another.
-For a server that holds state, register it separately for each user session.
-
-Copies of a chat, such as those `parallel_chat()` makes for each prompt, share its servers too.
-Closing a copy closes the original's servers.
+Chats that share a server also share its state, so one user's data could be visible to another.
+If a server holds user data, register it separately for each user.
 :::
 
 ## Authoring tools
