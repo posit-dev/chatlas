@@ -210,6 +210,28 @@ Message content is **not** captured by default (it may contain sensitive data). 
 export OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true
 ```
 
+## Request callbacks
+
+For quick, in-process tracking that doesn't need a tracing backend, [`.on_request_start()`](`~chatlas.Chat.on_request_start`) and [`.on_request_end()`](`~chatlas.Chat.on_request_end`) run before and after each request to the model, including each round of a tool-calling loop. For example, to print the latency and cost of each request:
+
+```python
+import time
+from chatlas import ChatAnthropic
+
+chat = ChatAnthropic()
+start = 0.0
+
+def on_start(turns):
+    global start
+    start = time.monotonic()
+
+def on_end(turn):
+    print(f"{time.monotonic() - start:.2f}s, ${turn.cost}")
+
+chat.on_request_start(on_start)
+chat.on_request_end(on_end)
+```
+
 ## Lower-Level Instrumentation
 
 Chatlas's framework spans describe the *shape* of a conversation — the agent loop, each model call, each tool. To also capture what happens *inside* each step (the raw HTTP request, SDK-level retries, full request/response payloads), you add a lower-level instrumentor.

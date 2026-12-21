@@ -727,8 +727,8 @@ def test_posit_openai_provider_strict_keys_off_openai_prefix():
         base_url="https://gateway.posit.ai",
         credentials=lambda: "test-token",
     )
-    assert provider._use_strict(Model(name="openai/gpt-5")) is True
-    assert provider._use_strict(Model(name="qwen3-8b")) is False
+    assert provider._strict_flag(Model(name="openai/gpt-5")) is True
+    assert provider._strict_flag(Model(name="qwen3-8b")) is None
 
 
 def test_posit_swap_via_chat_model_doesnt_warn():
@@ -742,7 +742,7 @@ def test_posit_swap_via_chat_model_doesnt_warn():
     assert isinstance(chat.provider, PositOpenAIProvider)
     assert closed == [True]
     assert chat.get_model_object().name == "openai/gpt-5"
-    assert chat.provider._use_strict(chat.get_model_object()) is True
+    assert chat.provider._strict_flag(chat.get_model_object()) is True
 
 
 def test_posit_fork_switching_strictness_doesnt_affect_original():

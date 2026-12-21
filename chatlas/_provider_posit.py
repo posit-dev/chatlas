@@ -15,10 +15,9 @@ from openai import AsyncOpenAI, OpenAI, OpenAIError
 from platformdirs import user_cache_dir
 
 from ._chat import Chat
-from ._logging import log_model_default
-from ._model import Model
+from ._model import Model, as_model
 from ._provider import ModelInfo, no_file_management
-from ._provider_anthropic import AnthropicProvider, StructuredOutputMode
+from ._provider_anthropic import AnthropicProvider
 from ._provider_openai_completions import OpenAICompletionsProvider
 
 DEVICE_AUTHORIZE_URL = "https://login.posit.cloud/oauth/device/authorize"
@@ -271,14 +270,12 @@ class PositAnthropicProvider(AnthropicProvider):
         credentials: Callable[[], str],
         max_tokens: int = 32000,
         cache: Literal["5m", "1h", "none"] = "5m",
-        structured_output_mode: StructuredOutputMode = "auto",
         name: str = "Posit",
     ):
         super().__init__(
             api_key="not-used",
             max_tokens=max_tokens,
             cache=cache,
-            structured_output_mode=structured_output_mode,
             name=name,
         )
 
@@ -387,12 +384,12 @@ class PositOpenAIProvider(OpenAICompletionsProvider):
             )
         return self
 
-    def _use_strict(self, model: Model) -> bool:
+    def _strict_flag(self, model: Model) -> bool | None:
         # The gateway serves models from several providers behind an
         # OpenAI-compatible API; only OpenAI's own models can be counted on
         # to enforce strict mode for structured outputs. (The gateway catalog
         # doesn't guarantee the `openai/` naming yet, hence a heuristic.)
-        return model.name.startswith("openai/")
+        return True if model.name.startswith("openai/") else None
 
     def list_models(self) -> list[ModelInfo]:
         return list_models_posit(self._gateway_base_url, self._credentials)
@@ -402,7 +399,7 @@ def ChatPosit(
     *,
     system_prompt: Optional[str] = None,
     base_url: str = "https://gateway.posit.ai",
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     credentials: Optional[Callable[[], str]] = None,
     cache: Literal["5m", "1h", "none"] = "5m",
 ) -> "Chat[Any, Any]":
@@ -472,13 +469,12 @@ def ChatPosit(
         precision) depends on whether a Claude model or another model was
         selected.
     """
-    if model is None:
-        model = log_model_default("claude-sonnet-5-5")
+    model = as_model(model, default="claude-sonnet-5-5")
 
     token_provider = credentials or PositCredentials().get_token
 
     provider: "PositAnthropicProvider | PositOpenAIProvider"
-    if model.startswith("claude"):
+    if model.name.startswith("claude"):
         provider = PositAnthropicProvider(
             base_url=base_url,
             credentials=token_provider,
@@ -491,4 +487,4 @@ def ChatPosit(
             cache=cache,
         )
 
-    return Chat(provider=provider, model=Model(name=model), system_prompt=system_prompt)
+    return Chat(provider=provider, model=model, system_prompt=system_prompt)

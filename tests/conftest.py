@@ -105,6 +105,8 @@ def pytest_configure(config):
     for key in (
         "OPENAI_BASE_URL",
         "ANTHROPIC_BASE_URL",
+        "LMSTUDIO_BASE_URL",
+        "OLLAMA_BASE_URL",
         "AWS_ENDPOINT_URL_BEDROCK_RUNTIME",
         "AWS_ENDPOINT_URL_BEDROCK_MANTLE",
     ):

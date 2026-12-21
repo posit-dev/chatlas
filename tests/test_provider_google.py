@@ -14,7 +14,9 @@ from chatlas._provider_google import (
 from chatlas.types import (
     Content,
     ContentCitation,
+    ContentJson,
     ContentText,
+    ContentThinking,
     ContentToolRequest,
     ContentToolRequestFetch,
     ContentToolRequestSearch,
@@ -1352,6 +1354,27 @@ def test_structured_text_beside_function_call_stays_text():
     }
     turn = provider._as_turn(completion, has_data_model=True)
     assert [type(c) for c in turn.contents] == [ContentText, ContentToolRequest]
+
+
+def test_structured_output_keeps_thought_parts_as_thinking():
+    provider = cast(GoogleProvider, chat_func().provider)
+    completion = {
+        "candidates": [
+            {
+                "index": 0,
+                "finish_reason": "STOP",
+                "content": {
+                    "role": "model",
+                    "parts": [
+                        {"text": "The user wants a name.", "thought": True},
+                        {"text": '{"name": "Alex"}'},
+                    ],
+                },
+            }
+        ]
+    }
+    turn = provider._as_turn(completion, has_data_model=True)
+    assert [type(c) for c in turn.contents] == [ContentThinking, ContentJson]
 
 
 def test_google_reused_config_does_not_leak_tools_between_requests():

@@ -13,12 +13,13 @@ from opentelemetry.trace import SpanKind, StatusCode
 
 from ._content import Content, ContentText, ContentToolRequest, ContentToolResult
 from ._tools import Tool
-from ._turn import AssistantTurn, SystemTurn, UserTurn
+from ._turn import AssistantTurn, StructuredOutputError, SystemTurn, UserTurn
 
 if TYPE_CHECKING:
     from opentelemetry.trace import Span
     from pydantic import BaseModel
 
+    from ._model import Model
     from ._provider import Provider, StandardModelParams
     from ._turn import Turn
 
@@ -96,7 +97,7 @@ class ChatOtel:
     def __init__(
         self,
         provider: Provider[Any, Any, Any, Any],
-        model_name: str,
+        model: Model,
         turns: list[Turn],
         parent: Optional[Span],
         conversation_id: Optional[str],
@@ -106,11 +107,11 @@ class ChatOtel:
         tools: Mapping[str, Any],
     ) -> None:
         self.provider = provider
-        self.model_name = model_name
+        self.model_name = model.name
         self.parent = parent
         self.span = start_chat_span(
             provider,
-            model_name,
+            model,
             turns,
             parent,
             conversation_id,
@@ -260,7 +261,7 @@ def start_agent_span(
 
 def start_chat_span(
     provider: Provider[Any, Any, Any, Any],
-    model_name: str,
+    model: Model,
     turns: list[Turn],
     parent: Optional[Span],
     conversation_id: Optional[str] = None,
@@ -273,7 +274,7 @@ def start_chat_span(
     attributes: dict[str, Any] = {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": otel_provider_name(provider),
-        "gen_ai.request.model": model_name,
+        "gen_ai.request.model": model.name,
         **otel_server_attributes(provider),
     }
     if conversation_id is not None:
@@ -286,14 +287,14 @@ def start_chat_span(
     if data_model is not None:
         attributes["gen_ai.output.type"] = "json"
     span = tracer.start_span(
-        f"chat {model_name}",
+        f"chat {model.name}",
         kind=SpanKind.CLIENT,
         attributes=attributes,
         context=ctx,
     )
 
     if capture_content() and span.is_recording():
-        definitions = otel_tool_definitions(provider, model_name, tools, data_model)
+        definitions = otel_tool_definitions(provider, model, tools, data_model)
         if definitions:
             span.set_attribute("gen_ai.tool.definitions", to_json(definitions))
 
@@ -309,7 +310,7 @@ def start_chat_span(
 
 def otel_tool_definitions(
     provider: Provider[Any, Any, Any, Any],
-    model_name: str,
+    model: Model,
     tools: Optional[Mapping[str, Any]],
     data_model: Optional[type[BaseModel]] = None,
 ) -> list[dict[str, Any]]:
@@ -321,7 +322,7 @@ def otel_tool_definitions(
         if isinstance(tool, Tool)
     ]
     if data_model is not None:
-        structured_tool = provider.structured_output_tool(data_model, model_name)
+        structured_tool = provider.structured_output_tool(data_model, model)
         if structured_tool is not None:
             definitions.append(as_otel_tool_definition(structured_tool))
     return definitions
@@ -900,6 +901,8 @@ def record_error(span: Span, error: Exception) -> None:
     if not span.is_recording():
         return
 
+    if isinstance(error, StructuredOutputError) and not capture_content():
+        error = error.without_reply()
     span.record_exception(error)
     span.set_attribute("error.type", type(error).__name__)
     span.set_status(StatusCode.ERROR, str(error))

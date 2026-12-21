@@ -1,9 +1,11 @@
 import copy
 import warnings
 
+import chatlas
 import pytest
 from chatlas import Chat, ChatAnthropic, ChatOpenAI, Provider
-from chatlas.types import Model
+from chatlas.types import Model, StructuredOutputMode
+from pydantic import BaseModel
 
 
 def test_model_defaults():
@@ -155,3 +157,101 @@ def test_model_copies_dont_share_stop_sequences():
     fork = copy.deepcopy(chat)
     fork._model.params["stop_sequences"].append("c")
     assert chat.get_model_object().params["stop_sequences"] == ["a"]
+
+
+def test_structured_output_mode_defaults_to_auto():
+    assert Model(name="claude-x").structured_output_mode == "auto"
+
+
+def test_structured_output_mode_is_a_model_setting():
+    chat = ChatAnthropic(model="claude-sonnet-4-5", structured_output_mode="tool")
+    assert chat.get_model_object().structured_output_mode == "tool"
+    chat.model = "claude-opus-4-5"
+    assert chat.get_model_object().structured_output_mode == "tool"
+    assert copy.deepcopy(chat).get_model_object().structured_output_mode == "tool"
+
+
+def test_structured_output_mode_decides_the_request():
+    class Person(BaseModel):
+        name: str
+
+    provider = ChatAnthropic(model="claude-sonnet-4-5").provider
+
+    def request(mode: StructuredOutputMode):
+        model = Model(name="claude-sonnet-4-5", structured_output_mode=mode)
+        return provider._chat_perform_args(  # pyright: ignore[reportAttributeAccessIssue]
+            stream=False, turns=[], tools={}, data_model=Person, model=model
+        )
+
+    assert "output_config" in request("native")
+    assert request("tool")["tool_choice"]["name"] == "_structured_tool_call"
+
+
+def chat_bedrock(model: Model) -> Chat:
+    return chatlas.ChatBedrock(model=model, aws_region="us-east-1")
+
+
+def chat_bedrock_anthropic(model: Model) -> Chat:
+    return chatlas.ChatBedrockAnthropic(
+        model=model, aws_region="us-east-1", aws_access_key="a", aws_secret_key="s"
+    )
+
+
+def chat_posit(model: Model) -> Chat:
+    return chatlas.ChatPosit(model=model, credentials=lambda: "token")
+
+
+def chat_vertex(model: Model) -> Chat:
+    return chatlas.ChatVertex(model=model, project="p", location="us")
+
+
+@pytest.mark.parametrize(
+    "constructor",
+    [
+        chatlas.ChatAnthropic,
+        chat_bedrock,
+        chat_bedrock_anthropic,
+        chatlas.ChatCloudflare,
+        chatlas.ChatDeepSeek,
+        chatlas.ChatGoogle,
+        chatlas.ChatGroq,
+        chatlas.ChatHuggingFace,
+        chatlas.ChatMistral,
+        chatlas.ChatOpenAI,
+        chatlas.ChatOpenAICompletions,
+        chatlas.ChatOpenRouter,
+        chatlas.ChatPerplexity,
+        chatlas.ChatPortkey,
+        chat_posit,
+        chat_vertex,
+    ],
+)
+def test_constructors_accept_a_model(constructor, monkeypatch):
+    for var in ("PERPLEXITY_API_KEY", "PORTKEY_API_KEY"):
+        monkeypatch.setenv(var, "dummy")
+
+    model = Model(
+        name="some-model", params={"temperature": 0}, structured_output_mode="tool"
+    )
+    got = constructor(model=model).get_model_object()
+    assert got.name == "some-model"
+    assert got.params == {"temperature": 0}
+    assert got.structured_output_mode == "tool"
+    assert model == Model(
+        name="some-model", params={"temperature": 0}, structured_output_mode="tool"
+    )
+
+
+def test_constructor_argument_overrides_the_models_mode():
+    model = Model(name="claude-sonnet-4-5", structured_output_mode="tool")
+    chat = ChatAnthropic(model=model, structured_output_mode="native")
+    assert chat.get_model_object().structured_output_mode == "native"
+    assert model.structured_output_mode == "tool"
+
+
+def test_bedrock_strips_region_prefix_from_a_models_name():
+    model = Model(name="us.anthropic.claude-haiku-4-5", params={"temperature": 0})
+    chat = chatlas.ChatBedrock(model=model, api="messages", aws_region="us-east-1")
+    assert chat.get_model_object() == Model(
+        name="anthropic.claude-haiku-4-5", params={"temperature": 0}
+    )

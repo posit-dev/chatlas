@@ -13,6 +13,7 @@ import copy
 import logging
 import re
 import sys
+import warnings
 from collections.abc import Sequence
 from io import BytesIO, StringIO
 from typing import Any, Callable, Literal, Optional, overload
@@ -24,6 +25,7 @@ from chatlas._content import (
     ContentCitation,
     ContentImageInline,
     ContentImageRemote,
+    ContentJson,
     ContentText,
     ContentThinking,
     ContentThinkingDelta,
@@ -58,6 +60,7 @@ from chatlas._turn import AssistantTurn
 from chatlas._utils import MISSING, MISSING_TYPE, format_bytes
 from chatlas.types import Model
 from PIL import Image
+from pydantic import BaseModel
 from rich.console import Console
 from rich.text import Text
 
@@ -508,6 +511,73 @@ def test_echo_all_still_shows_the_user_prompt():
     res = output()
     assert "👤 User turn:" in res
     assert "what is 2+2?" in res
+
+
+class Person(BaseModel):
+    name: str
+    age: int
+
+
+JOHN = {"name": "John", "age": 15}
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_echo_all_shows_structured_json_exactly_once(stream: bool):
+    chat = make_chat([[ContentJson(value=JOHN)]])
+    output = capture_echo(chat)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        chat.chat_structured(
+            "John, age 15", data_model=Person, echo="all", stream=stream
+        )
+    res = output()
+
+    assert res.count('"name"') == 1
+    assert "John" in res
+
+
+def test_stream_yields_structured_data_that_arrived_whole():
+    # e.g. extraction via a forced tool call: the data never streams as text
+    chat = make_chat([[ContentJson(value=JOHN)]])
+    with pytest.warns(UserWarning, match="can.t stream"):
+        chunks = list(chat.stream("John, age 15", data_model=Person))
+
+    assert Person.model_validate_json("".join(chunks)) == Person(**JOHN)
+
+
+@pytest.mark.asyncio
+async def test_stream_async_yields_structured_data_that_arrived_whole():
+    chat = make_chat([[ContentJson(value=JOHN)]])
+    with pytest.warns(UserWarning, match="can.t stream"):
+        chunks = [
+            c async for c in await chat.stream_async("John, age 15", data_model=Person)
+        ]
+
+    assert Person.model_validate_json("".join(chunks)) == Person(**JOHN)
+
+
+def test_stream_does_not_repeat_structured_data_streamed_as_text():
+    # Native structured output: the JSON streams as text, then the provider
+    # parses it into the turn's ContentJson.
+    chat = make_chat(
+        [[text('{"name": "John", '), text('"age": 15}'), ContentJson(value=JOHN)]]
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        chunks = list(chat.stream("John, age 15", data_model=Person))
+
+    assert "".join(chunks) == '{"name": "John", "age": 15}'
+
+
+def test_emit_other_contents_keeps_user_turn_json():
+    from chatlas._chat import emit_other_contents
+    from chatlas._turn import UserTurn
+
+    emitted: list = []
+    emit_other_contents(
+        UserTurn([ContentJson(value={"name": "John", "age": 15})]), emitted.append
+    )
+    assert any(isinstance(x, ContentJson) for x in emitted)
 
 
 def test_echo_does_not_truncate_a_short_tool_result():

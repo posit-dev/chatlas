@@ -48,18 +48,23 @@ from ._content import (
 )
 from ._content_file import ensure_bytes
 from ._files import FileMetadata, maybe_write, open_binary
-from ._logging import log_model_default
-from ._model import Model
+from ._model import Model, as_model
 from ._provider import StandardModelParamNames, StandardModelParams
 from ._provider_openai_completions import load_tool_request_args
 from ._provider_openai_generic import (
-    BatchResult,
     OpenAIAbstractProvider,
+    batch_result_body,
     resolve_openai_base_url,
 )
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
 from ._tools_builtin import ToolWebSearch
-from ._turn import AssistantTurn, FinishReason, Turn, check_finish_reason
+from ._turn import (
+    AssistantTurn,
+    FinishReason,
+    Turn,
+    check_finish_reason,
+    parse_structured_json,
+)
 from ._typing_extensions import TypedDict
 
 if TYPE_CHECKING:
@@ -87,7 +92,7 @@ if TYPE_CHECKING:
 def ChatOpenAI(
     *,
     system_prompt: Optional[str] = None,
-    model: "Optional[ResponsesModel | str]" = None,
+    model: "Optional[ResponsesModel | str | Model]" = None,
     base_url: Optional[str] = None,
     reasoning: "Optional[ReasoningEffort | Reasoning]" = None,
     service_tier: Optional[
@@ -210,14 +215,15 @@ def ChatOpenAI(
     if from_caller:
         check_base_url(base_url)
 
-    if model is None:
-        model = log_model_default("gpt-6.1-terra")
+    model = as_model(model, default="gpt-6.1-terra")
 
     kwargs_chat: "SubmitInputArgs" = {}
 
     if reasoning is not None:
-        if not is_reasoning_model(model):
-            warnings.warn(f"Model {model} is not reasoning-capable", UserWarning)
+        if not is_reasoning_model(model.name):
+            warnings.warn(
+                f"Model {model.name} is not reasoning-capable", UserWarning
+            )
         if isinstance(reasoning, str):
             reasoning = {"effort": reasoning, "summary": "auto"}
         kwargs_chat["reasoning"] = reasoning
@@ -231,7 +237,7 @@ def ChatOpenAI(
             base_url=base_url,
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
@@ -541,13 +547,11 @@ class OpenAIProvider(
         )
 
     def batch_result_turn(self, result, has_data_model: bool = False):
-        response = BatchResult.model_validate(result).response
-        if response.status_code != 200:
-            # TODO: offer advice on what to do?
-            warnings.warn(f"Batch request failed: {response.body}")
+        body = batch_result_body(result)
+        if body is None:
             return None
 
-        completion = Response.construct(**response.body)
+        completion = Response.construct(**body)
         return self._response_as_turn(completion, has_data_model)
 
     @staticmethod
@@ -574,8 +578,7 @@ class OpenAIProvider(
                     if x.type != "output_text":
                         continue
                     if parse_json:
-                        data = orjson.loads(x.text)
-                        contents.append(ContentJson(value=data))
+                        contents.append(parse_structured_json(x.text))
                     else:
                         contents.append(ContentText(text=x.text))
                         for a in x.annotations or []:

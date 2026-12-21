@@ -1,7 +1,7 @@
 """Tests for running registered tools during structured data extraction."""
 
 from collections.abc import AsyncIterable
-from typing import Literal, overload
+from typing import Literal, cast, overload
 
 import pytest
 from chatlas import Chat, parallel_chat_structured
@@ -13,7 +13,7 @@ from chatlas._content import (
 )
 from chatlas._provider import Provider
 from chatlas._turn import AssistantTurn
-from chatlas.types import Model
+from chatlas.types import Model, StructuredChatResult
 from pydantic import BaseModel
 
 
@@ -220,6 +220,8 @@ async def test_parallel_chat_structured_include_tools_false():
     res = await parallel_chat_structured(
         chat, ["a", "b"], Weather, include_tools=False, on_error="stop"
     )
+    assert all(isinstance(r, StructuredChatResult) for r in res)
+    res = cast("list[StructuredChatResult[Weather, Chat]]", res)
     assert [r.data for r in res] == [Weather(city="Paris", temp=21)] * 2
     assert all(c["tools"] == [] for c in p.calls)
     assert log == []
@@ -232,17 +234,20 @@ async def test_disabled_tools_never_run_unsolicited_calls(mode: str):
     provider = ScriptedProvider(unsolicited_tool_call=True)
     chat, log = make_chat(provider)
 
-    with pytest.raises(ValueError, match="Data extraction failed"):
-        if mode == "sync":
-            chat.chat_structured("x", data_model=Weather, include_tools=False)
-        elif mode == "async":
-            await chat.chat_structured_async(
-                "x", data_model=Weather, include_tools=False
-            )
-        else:
-            await parallel_chat_structured(
-                chat, ["x"], Weather, include_tools=False, on_error="stop"
-            )
+    if mode == "parallel":
+        [res] = await parallel_chat_structured(
+            chat, ["x"], Weather, include_tools=False
+        )
+        assert isinstance(res, ValueError)
+        assert "Data extraction failed" in str(res)
+    else:
+        with pytest.raises(ValueError, match="Data extraction failed"):
+            if mode == "sync":
+                chat.chat_structured("x", data_model=Weather, include_tools=False)
+            else:
+                await chat.chat_structured_async(
+                    "x", data_model=Weather, include_tools=False
+                )
 
     assert log == []
     assert len(provider.calls) == 1
