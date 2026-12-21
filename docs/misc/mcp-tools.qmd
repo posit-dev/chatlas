@@ -97,7 +97,8 @@ The registered tools work in both synchronous (e.g., `.chat()`) and asynchronous
 
 ### Async code and older servers {#async}
 
-In async code, such as a [Shiny app](#advanced-example-code-execution), use [`.register_mcp_tools_async()`](../reference/Chat.qmd#register_mcp_tools_async), the async counterpart of `.register_mcp_tools()`:
+In async code, such as a [Shiny app](#advanced-example-code-execution), `.register_mcp_tools()` blocks the event loop while it contacts the server, which stalls every session of the app in the meantime.
+Use [`.register_mcp_tools_async()`](../reference/Chat.qmd#register_mcp_tools_async), its async counterpart, instead:
 
 ```python
 await chat.register_mcp_tools_async(command="uvx", args=["mcp-server-fetch"])

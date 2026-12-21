@@ -2316,6 +2316,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         revision 2026-07-28 or later; for older servers, use
         `.register_mcp_tools_async()`.
 
+        In async code, such as a Shiny app, use `.register_mcp_tools_async()`
+        instead: `.register_mcp_tools()` blocks the event loop while it
+        contacts the server.
+
         Pre-requisites
         --------------
 
