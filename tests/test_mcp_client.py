@@ -1054,6 +1054,18 @@ class TestUnregister:
             chat.register_mcp_tools(command=sys.executable, args=STATEFUL)
             assert chat._tools["get_pid"].func().value["result"] != pid
 
+    @pytest.mark.asyncio
+    async def test_cancelling_still_removes_the_tools(self):
+        chat = ChatOpenAI()
+        # A server that's slow to exit, so cancellation lands while it's stopping
+        await chat.register_mcp_tools_async(
+            command=sys.executable, args=STATEFUL, env={"MCP_EXIT_DELAY": "10"}
+        )
+        with pytest.raises(asyncio.TimeoutError):
+            await asyncio.wait_for(chat.unregister_mcp_tools_async(), 0.2)
+        assert not chat._tools
+        assert not chat._mcp_manager.has_registrations
+
     def test_duplicate_server_error_suggests_name(self):
         with ChatOpenAI() as chat:
             chat.register_mcp_tools(
@@ -1222,7 +1234,7 @@ class TestHeldSessions:
             info.tools["set_value"].func(value=41)
             assert info.tools["get_value"].func().value == {"result": 41}
         finally:
-            manager.close_held_session(info.name)
+            manager.close_sessions(info.name)
 
     def test_close_held_session_stops_process_and_thread(self):
         manager = MCPSessionManager()
@@ -1232,7 +1244,7 @@ class TestHeldSessions:
         thread_name = info.loop_thread.name
         assert thread_name in thread_names()
 
-        manager.close_held_session(info.name)
+        manager.close_sessions(info.name)
 
         assert wait_for_exit(pid)
         assert thread_name not in thread_names()
@@ -1260,7 +1272,7 @@ class TestHeldSessions:
             assert wait_for_exit(int(pid_file.read_text()))
             assert manager.open_session_names == ["s"]
         finally:
-            manager.close_held_session("s")
+            manager.close_sessions("s")
 
     @pytest.mark.asyncio
     async def test_cancelled_registration_leaves_no_process(self, tmp_path):

@@ -359,34 +359,35 @@ class MCPSessionManager:
             await session_info.close_session()
 
     def close_sessions(self, names: Optional[Sequence[str]] = None):
+        sessions = self.remove_sessions(names)
+        stop_sessions(sessions)
+        return sessions
+
+    async def close_sessions_async(self, names: Optional[Sequence[str]] = None):
+        sessions = self.remove_sessions(names)
+        await stop_sessions_async(sessions)
+        return sessions
+
+    def remove_sessions(
+        self, names: Optional[Sequence[str]] = None
+    ) -> list[SessionInfo]:
+        """Forget sessions without stopping them; see `stop_sessions()`."""
         if names is None:
             names = [*self._mcp_sessions.keys(), *self._registrations.keys()]
 
         if isinstance(names, str):
             names = [names]
 
-        closed_sessions: list[SessionInfo] = []
+        removed: list[SessionInfo] = []
         for x in names:
             if x in self._registrations:
                 session = self.remove_registration(x)
             else:
-                session = self.close_held_session(x)
+                session = self.remove_session(x)
             if session is not None:
-                closed_sessions.append(session)
+                removed.append(session)
 
-        return closed_sessions
-
-    async def close_sessions_async(self, names: Optional[Sequence[str]] = None):
-        # Stopping a held session blocks until its server exits
-        return await asyncio.to_thread(self.close_sessions, names)
-
-    def close_held_session(self, name: str) -> SessionInfo | None:
-        session = self.remove_session(name)
-        if session is None:
-            return None
-        if session.loop_thread is not None:
-            session.loop_thread.close()
-        return session
+        return removed
 
     def add_session(self, session_info: SessionInfo) -> None:
         name = session_info.name
@@ -410,6 +411,17 @@ class MCPSessionManager:
         session = self._mcp_sessions[name]
         del self._mcp_sessions[name]
         return session
+
+
+def stop_sessions(sessions: Sequence[SessionInfo]) -> None:
+    for session in sessions:
+        if session.loop_thread is not None:
+            session.loop_thread.close()
+
+
+async def stop_sessions_async(sessions: Sequence[SessionInfo]) -> None:
+    # Stopping a held session blocks until its server exits
+    await asyncio.to_thread(stop_sessions, sessions)
 
 
 def try_import_mcp():

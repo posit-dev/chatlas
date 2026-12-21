@@ -70,6 +70,8 @@ from ._mcp_manager import (
     MCPSessionManager,
     SessionInfo,
     STDIOSessionInfo,
+    stop_sessions,
+    stop_sessions_async,
 )
 from ._model import Model, copy_model
 from ._otel import AgentOtel, ChatOtel, ToolOtel, activate_span
@@ -2770,7 +2772,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         --------
         * `.unregister_mcp_tools_async()` : The same, for async code.
         """
-        self._remove_session_tools(self._mcp_manager.close_sessions(names))
+        stop_sessions(self._remove_mcp_sessions(names))
 
     async def unregister_mcp_tools_async(
         self, names: Optional[str | Sequence[str]] = None
@@ -2789,12 +2791,18 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             passed to `.register_mcp_tools_async()` (or, by default, the name
             the server reports). If not provided, all MCP servers are removed.
         """
-        self._remove_session_tools(await self._mcp_manager.close_sessions_async(names))
+        await stop_sessions_async(self._remove_mcp_sessions(names))
 
-    def _remove_session_tools(self, sessions: Sequence[SessionInfo]) -> None:
+    def _remove_mcp_sessions(
+        self, names: Optional[str | Sequence[str]]
+    ) -> list[SessionInfo]:
+        # Tools go before their servers stop, so that an interrupted or cancelled
+        # stop doesn't leave dead tools behind
+        sessions = self._mcp_manager.remove_sessions(names)
         for session in sessions:
             for tool_name in session.tools:
                 self._tools.pop(tool_name, None)
+        return sessions
 
     async def cleanup_mcp_tools(self, names: Optional[Sequence[str]] = None):
         """

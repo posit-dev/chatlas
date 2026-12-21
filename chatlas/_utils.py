@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import atexit
 import concurrent.futures
-import contextvars
 import functools
 import inspect
 import os
@@ -266,14 +265,11 @@ def run_coro_sync(coro: Coroutine[Any, Any, T]) -> T:
     except RuntimeError:
         return asyncio.run(coro)
 
-    # copy_context() so contextvars (e.g. the active OTel span) carry over
-    ctx = contextvars.copy_context()
-    pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    loop_thread = LoopThread("run_coro_sync")
     try:
-        return pool.submit(ctx.run, asyncio.run, coro).result()
+        return loop_thread.run(coro)
     finally:
-        # Don't wait on the worker if the caller was interrupted (e.g. Ctrl+C)
-        pool.shutdown(wait=False)
+        loop_thread.close()
 
 
 class BlockingCall(Generic[T]):
@@ -306,10 +302,10 @@ class BlockingCall(Generic[T]):
 
 class LoopThread:
     """
-    An event loop running on its own daemon thread, for one held MCP session.
+    An event loop running on its own daemon thread.
 
-    An MCP session only works on the loop that opened it, so a session that
-    outlives a single call needs a loop of its own. Sync callers block on it
+    Mainly for a held MCP session: it only works on the loop that opened it, so
+    a session that outlives a single call needs a loop of its own. Sync callers block on it
     with `.run()`, and async callers await `.run_async()`, which leaves their
     own loop free.
     """
