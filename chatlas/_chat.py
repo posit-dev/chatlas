@@ -64,6 +64,7 @@ from ._display import (
     MockMarkdownDisplay,
 )
 from ._logging import log_tool_error
+from ._mcp_config import read_mcp_config
 from ._mcp_manager import (
     HTTPSessionInfo,
     LegacyMCPServerError,
@@ -2113,6 +2114,17 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         namespace: Optional[str] = None,
     ) -> None: ...
 
+    @overload
+    async def register_mcp_tools_async(
+        self,
+        *,
+        config: str | Path,
+        servers: Optional[str | Sequence[str]] = None,
+        include_tools: Sequence[str] = (),
+        exclude_tools: Sequence[str] = (),
+        namespace: Optional[str] = None,
+    ) -> None: ...
+
     async def register_mcp_tools_async(
         self,
         *,
@@ -2123,6 +2135,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         cwd: Optional[str | Path] = None,
         headers: Optional[dict[str, str]] = None,
         http_client: Optional[Callable[[], httpx2.AsyncClient]] = None,
+        config: Optional[str | Path] = None,
+        servers: Optional[str | Sequence[str]] = None,
         name: Optional[str] = None,
         include_tools: Sequence[str] = (),
         exclude_tools: Sequence[str] = (),
@@ -2173,7 +2187,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         await chat.register_mcp_tools_async(url="http://localhost:8000/mcp")
         ```
         """
-        info = mcp_session_info(
+        infos = mcp_session_infos(
             url=url,
             command=command,
             args=args,
@@ -2181,12 +2195,22 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             cwd=cwd,
             headers=headers,
             http_client=http_client,
+            config=config,
+            servers=servers,
             name=name,
             include_tools=include_tools,
             exclude_tools=exclude_tools,
             namespace=namespace,
         )
-        await self._register_mcp_tools_async_impl(info)
+        registered: list[str] = []
+        try:
+            for info in infos:
+                await self._register_mcp_tools_async_impl(info)
+                registered.append(info.name)
+        except BaseException:
+            if registered:
+                await self.unregister_mcp_tools_async(registered)
+            raise
 
     @overload
     def register_mcp_tools(
@@ -2215,6 +2239,17 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         namespace: Optional[str] = None,
     ) -> None: ...
 
+    @overload
+    def register_mcp_tools(
+        self,
+        *,
+        config: str | Path,
+        servers: Optional[str | Sequence[str]] = None,
+        include_tools: Sequence[str] = (),
+        exclude_tools: Sequence[str] = (),
+        namespace: Optional[str] = None,
+    ) -> None: ...
+
     def register_mcp_tools(
         self,
         *,
@@ -2225,6 +2260,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         cwd: Optional[str | Path] = None,
         headers: Optional[dict[str, str]] = None,
         http_client: Optional[Callable[[], httpx2.AsyncClient]] = None,
+        config: Optional[str | Path] = None,
+        servers: Optional[str | Sequence[str]] = None,
         name: Optional[str] = None,
         include_tools: Sequence[str] = (),
         exclude_tools: Sequence[str] = (),
@@ -2254,10 +2291,10 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         ----------
         url
             URL of a running MCP server (e.g., `http://localhost:8000/mcp`).
-            Provide either `url` or `command`.
+            Provide one of `url`, `command`, or `config`.
         command
             System command that starts a local (stdio) MCP server (e.g.,
-            `python`). Provide either `url` or `command`.
+            `python`). Provide one of `url`, `command`, or `config`.
         args
             Arguments to pass to `command` (e.g., `["my_mcp_server.py"]`).
         env
@@ -2272,9 +2309,18 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             A function that returns a new `httpx2.AsyncClient` for connecting to
             `url`, for anything `headers` can't do (e.g., OAuth or a proxy).
             Set a generous read timeout, since tools can be slow to respond.
+        config
+            Path to a JSON file of MCP servers, in the `mcpServers` format used
+            by Claude, Cursor, etc. Use `${VAR}` in the file to refer to an
+            environment variable.
+        servers
+            Names of the servers in `config` to use. By default, all of them.
+            Select just one to use `include_tools`, `exclude_tools`, or
+            `namespace`.
         name
             A unique name for this MCP server, for use with
             `.unregister_mcp_tools()`. Defaults to the name the server reports.
+            Not for use with `config`, where servers already have names.
         include_tools
             Names of the tools to register. By default, all are registered.
         exclude_tools
@@ -2331,8 +2377,14 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         ```python
         chat.register_mcp_tools(url="http://localhost:8000/mcp")
         ```
+
+        Or, if you have a JSON file of MCP servers:
+
+        ```python
+        chat.register_mcp_tools(config="mcp.json")
+        ```
         """
-        info = mcp_session_info(
+        infos = mcp_session_infos(
             url=url,
             command=command,
             args=args,
@@ -2340,12 +2392,22 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             cwd=cwd,
             headers=headers,
             http_client=http_client,
+            config=config,
+            servers=servers,
             name=name,
             include_tools=include_tools,
             exclude_tools=exclude_tools,
             namespace=namespace,
         )
-        self._register_mcp_tools_sync_impl(info)
+        registered: list[str] = []
+        try:
+            for info in infos:
+                self._register_mcp_tools_sync_impl(info)
+                registered.append(info.name)
+        except BaseException:
+            if registered:
+                self.unregister_mcp_tools(registered)
+            raise
 
     def _register_mcp_tools_sync_impl(self, info: SessionInfo) -> None:
         manager = self._mcp_manager
@@ -4665,6 +4727,76 @@ async def tool_outputs_async(
                 yield x
     else:
         yield res
+
+
+def mcp_session_infos(
+    *,
+    url: Optional[str],
+    command: Optional[str],
+    args: Optional[list[str]],
+    env: Optional[dict[str, str]],
+    cwd: Optional[str | Path],
+    headers: Optional[dict[str, str]],
+    http_client: Optional[Callable[[], httpx2.AsyncClient]],
+    config: Optional[str | Path],
+    servers: Optional[str | Sequence[str]],
+    name: Optional[str],
+    include_tools: Sequence[str],
+    exclude_tools: Sequence[str],
+    namespace: Optional[str],
+) -> list[SessionInfo]:
+    if sum(x is not None for x in (url, command, config)) != 1:
+        raise ValueError(
+            "Exactly one of `url`, `command`, or `config` must be provided."
+        )
+
+    if config is None:
+        if servers is not None:
+            raise ValueError("`servers` only applies with `config`.")
+        return [
+            mcp_session_info(
+                url=url,
+                command=command,
+                args=args,
+                env=env,
+                cwd=cwd,
+                headers=headers,
+                http_client=http_client,
+                name=name,
+                include_tools=include_tools,
+                exclude_tools=exclude_tools,
+                namespace=namespace,
+            )
+        ]
+
+    if any(x is not None for x in (args, env, cwd, headers, http_client, name)):
+        raise ValueError(
+            "`args`, `env`, `cwd`, `headers`, `http_client`, and `name` don't "
+            "apply with `config`."
+        )
+
+    selected = read_mcp_config(config, servers)
+    if len(selected) > 1 and (include_tools or exclude_tools or namespace):
+        raise ValueError(
+            "`include_tools`, `exclude_tools`, and `namespace` apply to one server "
+            "at a time. Use `servers` to select one of: "
+            f"{list(selected)}"
+        )
+    return [
+        mcp_session_info(
+            url=server.url,
+            command=server.command,
+            args=server.args,
+            env=server.env,
+            cwd=server.cwd,
+            headers=server.headers,
+            name=server_name,
+            include_tools=include_tools,
+            exclude_tools=exclude_tools,
+            namespace=namespace,
+        )
+        for server_name, server in selected.items()
+    ]
 
 
 def mcp_session_info(
