@@ -36,18 +36,26 @@ def _free_port() -> int:
 def sync_http_mcp_server(server_file: str):
     """Synchronous variant of http_mcp_server for testing the sync API."""
     full_path = str(MCP_SERVER_DIR / server_file)
+    port = _free_port()
+    url = f"http://localhost:{port}/mcp"
+
     process = subprocess.Popen(
         args=[sys.executable, full_path],
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
-        env=ENV_VARS,
+        env={**os.environ, "MCP_PORT": str(port)},
     )
+
     try:
-        start = time.time()
+        timeout = 10  # seconds
+        start_time = time.time()
         while True:
-            try:
-                urllib.request.urlopen(
-                    f"http://localhost:{ENV_VARS['MCP_PORT']}", timeout=1
+            if process.poll() is not None:
+                raise RuntimeError(
+                    f"MCP server exited early with code {process.returncode}"
                 )
+            try:
+                urllib.request.urlopen(url, timeout=1)
                 break
             except urllib.error.HTTPError as err:
                 # Any HTTP response (even 404) means the server is up
@@ -56,12 +64,11 @@ def sync_http_mcp_server(server_file: str):
             # OSError: vcrpy's patched http.client lets connection errors
             # escape urllib's URLError wrapping
             except (urllib.error.URLError, OSError):
-                if time.time() - start > 10:
-                    process.kill()
-                    process.wait()
-                    raise TimeoutError("Failed to connect to MCP server")
-                time.sleep(0.1)
-        yield
+                pass
+            if time.time() - start_time > timeout:
+                raise TimeoutError("Failed to connect to MCP server")
+            time.sleep(0.1)
+        yield url
     finally:
         process.kill()
         process.wait()
@@ -659,8 +666,8 @@ class TestStatelessRegistration:
         from chatlas._mcp_manager import HTTPSessionInfo, MCPSessionManager
 
         manager = MCPSessionManager()
-        async with http_mcp_server("http_add.py"):
-            info = HTTPSessionInfo(name="", url=SERVER_URL)
+        async with http_mcp_server("http_add.py") as url:
+            info = HTTPSessionInfo(name="", url=url)
             await manager.register_stateless_tools(info)
 
             assert info.name == "test"
@@ -670,7 +677,7 @@ class TestStatelessRegistration:
             assert manager.has_registrations
 
             res = await info.tools["add"].func(x=1, y=2)
-            assert res.value == "3"
+            assert res.value == {"result": 3}
 
             closed = await manager.close_sessions()
             assert [s.name for s in closed] == ["test"]
@@ -699,9 +706,9 @@ class TestStatelessRegistration:
         from chatlas._mcp_manager import MCPSessionManager
 
         manager = MCPSessionManager()
-        async with http_mcp_server("http_add.py"):
+        async with http_mcp_server("http_add.py") as url:
             info = await manager.register_http_stream_tools(
-                url=SERVER_URL,
+                url=url,
                 name=None,
                 include_tools=(),
                 exclude_tools=(),
@@ -710,7 +717,7 @@ class TestStatelessRegistration:
             )
             assert manager.has_open_sessions
             res = await info.tools["add"].func(x=2, y=2)
-            assert res.value == "4"
+            assert res.value == {"result": 4}
             await manager.close_sessions()
 
     @pytest.mark.asyncio
@@ -722,8 +729,8 @@ class TestStatelessRegistration:
         )
 
         manager = MCPSessionManager()
-        async with http_mcp_server("http_legacy_stub.py"):
-            info = HTTPSessionInfo(name="", url=SERVER_URL)
+        async with http_mcp_server("http_legacy_stub.py") as url:
+            info = HTTPSessionInfo(name="", url=url)
             with pytest.raises(LegacyMCPServerError, match="persistent session"):
                 await manager.register_stateless_tools(info)
             assert not manager.has_registrations
@@ -758,8 +765,8 @@ class TestRegisterMCPToolsAsync:
     @pytest.mark.asyncio
     async def test_http_stateless(self):
         chat = ChatOpenAI()
-        async with http_mcp_server("http_add.py"):
-            await chat.register_mcp_tools_async(url=SERVER_URL)
+        async with http_mcp_server("http_add.py") as url:
+            await chat.register_mcp_tools_async(url=url)
 
             assert not chat._mcp_manager.has_open_sessions
             assert chat._mcp_manager.has_registrations
@@ -767,7 +774,7 @@ class TestRegisterMCPToolsAsync:
             assert info.protocol_version == "2026-07-28"
 
             res = await chat._tools["add"].func(x=1, y=2)
-            assert res.value == "3"
+            assert res.value == {"result": 3}
 
             await chat.cleanup_mcp_tools()
             assert "add" not in chat._tools
@@ -821,8 +828,8 @@ class TestRegisterMCPToolsAsync:
     @pytest.mark.asyncio
     async def test_http_legacy_falls_back_to_persistent(self):
         chat = ChatOpenAI()
-        async with http_mcp_server("http_legacy_stub.py"):
-            await chat.register_mcp_tools_async(url=SERVER_URL)
+        async with http_mcp_server("http_legacy_stub.py") as url:
+            await chat.register_mcp_tools_async(url=url)
 
             assert chat._mcp_manager.has_open_sessions
             info = chat._mcp_manager._mcp_sessions["legacy_stub"]
@@ -841,7 +848,7 @@ class TestRegisterMCPToolsAsync:
         )
         assert chat._mcp_manager.has_open_sessions
         res = await chat._tools["multiply"].func(a=2, b=3)
-        assert res.value == "6"
+        assert res.value == {"result": 6}
         await chat.cleanup_mcp_tools()
 
     @pytest.mark.asyncio
@@ -854,7 +861,7 @@ class TestRegisterMCPToolsAsync:
         )
         assert not chat._mcp_manager.has_open_sessions
         res = await chat._tools["multiply"].func(a=2, b=3)
-        assert res.value == "6"
+        assert res.value == {"result": 6}
         await chat.cleanup_mcp_tools()
 
     @pytest.mark.asyncio
@@ -869,7 +876,7 @@ class TestRegisterMCPToolsAsync:
         )
         assert set(chat._tools) == {"ns.multiply"}
         res = await chat._tools["ns.multiply"].func(a=2, b=3)
-        assert res.value == "6"
+        assert res.value == {"result": 6}
         await chat.cleanup_mcp_tools()
 
     @pytest.mark.asyncio
@@ -880,9 +887,9 @@ class TestRegisterMCPToolsAsync:
             return x + y
 
         chat.register_tool(add)
-        async with http_mcp_server("http_add.py"):
+        async with http_mcp_server("http_add.py") as url:
             with pytest.raises(ValueError, match="already registered"):
-                await chat.register_mcp_tools_async(url=SERVER_URL)
+                await chat.register_mcp_tools_async(url=url)
             assert not chat._mcp_manager.has_registrations
 
     @pytest.mark.asyncio
@@ -895,8 +902,8 @@ class TestRegisterMCPToolsAsync:
 class TestRegisterMCPToolsSync:
     def test_http_stateless(self):
         chat = ChatOpenAI()
-        with sync_http_mcp_server("http_add.py"):
-            chat.register_mcp_tools(url=SERVER_URL)
+        with sync_http_mcp_server("http_add.py") as url:
+            chat.register_mcp_tools(url=url)
 
             assert not chat._mcp_manager.has_open_sessions
             assert chat._mcp_manager.has_registrations
@@ -904,7 +911,7 @@ class TestRegisterMCPToolsSync:
             tool = chat._tools["add"]
             assert not tool._is_async
             res = tool.func(x=1, y=2)
-            assert res.value == "3"
+            assert res.value == {"result": 3}
 
     def test_stdio_spawn_per_call(self):
         chat = ChatOpenAI()
@@ -914,7 +921,7 @@ class TestRegisterMCPToolsSync:
         )
         assert not chat._mcp_manager.has_open_sessions
         res = chat._tools["multiply"].func(a=2, b=3)
-        assert res.value == "6"
+        assert res.value == {"result": 6}
 
     def test_unreachable_server_error_names_the_url(self):
         url = f"http://localhost:{_free_port()}/mcp"
@@ -934,9 +941,9 @@ class TestRegisterMCPToolsSync:
 
     def test_legacy_server_errors(self):
         chat = ChatOpenAI()
-        with sync_http_mcp_server("http_legacy_stub.py"):
+        with sync_http_mcp_server("http_legacy_stub.py") as url:
             with pytest.raises(RuntimeError, match="register_mcp_tools_async"):
-                chat.register_mcp_tools(url=SERVER_URL)
+                chat.register_mcp_tools(url=url)
         assert not chat._mcp_manager.has_registrations
 
     @pytest.mark.asyncio
@@ -998,7 +1005,7 @@ class TestRegisterMCPToolsSync:
         chat = ChatOpenAI()
         with pytest.raises(ValueError, match="register_mcp_tools_async"):
             chat.register_mcp_tools(
-                url=SERVER_URL, transport_kwargs={"http_client": object()}
+                url="http://localhost:1/mcp", transport_kwargs={"http_client": object()}
             )
 
 
@@ -1006,13 +1013,13 @@ class TestMCPDeprecations:
     @pytest.mark.asyncio
     async def test_http_stream_async_deprecated(self):
         chat = ChatOpenAI()
-        async with http_mcp_server("http_add.py"):
+        async with http_mcp_server("http_add.py") as url:
             with pytest.warns(DeprecationWarning, match="deprecated"):
-                await chat.register_mcp_tools_http_stream_async(url=SERVER_URL)
+                await chat.register_mcp_tools_http_stream_async(url=url)
             # Behavior is unchanged: persistent session, tools work
             assert chat._mcp_manager.has_open_sessions
             res = await chat._tools["add"].func(x=1, y=1)
-            assert res.value == "2"
+            assert res.value == {"result": 2}
             await chat.cleanup_mcp_tools()
 
     @pytest.mark.asyncio
@@ -1028,8 +1035,8 @@ class TestMCPDeprecations:
     @pytest.mark.asyncio
     async def test_close_no_warning_for_stateless_registrations(self):
         chat = ChatOpenAI()
-        async with http_mcp_server("http_add.py"):
-            await chat.register_mcp_tools_async(url=SERVER_URL)
+        async with http_mcp_server("http_add.py") as url:
+            await chat.register_mcp_tools_async(url=url)
             with warnings.catch_warnings():
                 warnings.simplefilter("error")
                 chat.close()
@@ -1040,7 +1047,7 @@ def test_chat_sync_with_mcp_tools():
     chat = ChatOpenAI(
         model="gpt-5.4", system_prompt="Be very terse, not even punctuation."
     )
-    with sync_http_mcp_server("http_current_date.py"):
-        chat.register_mcp_tools(url=SERVER_URL, name="test")
+    with sync_http_mcp_server("http_current_date.py") as url:
+        chat.register_mcp_tools(url=url, name="test")
         response = chat.chat("What's the current date in YYYY-MM-DD format?")
         assert "2024-01-01" in response.get_content()
