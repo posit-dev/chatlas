@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
+import httpx2
 import pytest
 from chatlas import ChatOpenAI
 from chatlas._content import ContentToolRequest
@@ -654,21 +655,15 @@ class TestMCPTransportKwargs:
 
     @pytest.mark.asyncio
     async def test_http_transport_kwargs(self):
-        """Test passing transport_kwargs to HTTP client."""
-        import httpx
-
+        """A client object can't be used, since it belongs to one event loop."""
         chat = ChatOpenAI()
-
-        async with http_mcp_server("http_add.py") as url:
-            # A held session runs on chatlas's own event loop, and an HTTP
-            # client belongs to the loop that created it
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                with pytest.raises(ValueError, match="headers="):
-                    await chat.register_mcp_tools_http_stream_async(
-                        url=url,
-                        transport_kwargs={"http_client": client},
-                    )
-            assert not chat._mcp_manager.has_registrations
+        async with httpx2.AsyncClient() as client:
+            with pytest.raises(ValueError, match="http_client="):
+                await chat.register_mcp_tools_http_stream_async(
+                    url="http://localhost:1/mcp",
+                    transport_kwargs={"http_client": client},
+                )
+        assert not chat._mcp_manager.has_registrations
 
 
 class TestStatelessRegistration:
@@ -954,20 +949,87 @@ class TestRegisterMCPToolsSync:
             chat.register_mcp_tools(  # type: ignore[call-overload]
                 command=sys.executable, args=[], headers={"a": "b"}
             )
-        with pytest.raises(ValueError, match="`headers`"):
+
+
+class HTTPClients:
+    """An `http_client` function that remembers the clients it made."""
+
+    def __init__(self, token: str = "secret"):
+        self.token = token
+        self.made: list[httpx2.AsyncClient] = []
+
+    def __call__(self) -> httpx2.AsyncClient:
+        client = httpx2.AsyncClient(headers={"Authorization": f"Bearer {self.token}"})
+        self.made.append(client)
+        return client
+
+
+class TestHTTPClient:
+    def test_sync_modern_server(self):
+        chat = ChatOpenAI()
+        clients = HTTPClients()
+        with sync_http_mcp_server("http_auth.py") as url:
+            chat.register_mcp_tools(url=url, http_client=clients)
+            n_register = len(clients.made)
+            for _ in range(2):
+                res = chat._tools["add"].func(x=1, y=2)
+                assert res.value == {"result": 3}
+        assert len(clients.made) == n_register + 2
+        assert all(client.is_closed for client in clients.made)
+
+    @pytest.mark.asyncio
+    async def test_async_modern_server(self):
+        chat = ChatOpenAI()
+        clients = HTTPClients()
+        async with http_mcp_server("http_auth.py") as url:
+            await chat.register_mcp_tools_async(url=url, http_client=clients)
+            res = await chat._tools["add"].func.call_async(x=1, y=2)
+            assert res.value == {"result": 3}
+        assert all(client.is_closed for client in clients.made)
+
+    def test_sync_legacy_server(self):
+        clients = HTTPClients()
+        with sync_http_mcp_server("http_legacy_stub.py") as url:
+            with ChatOpenAI() as chat:
+                chat.register_mcp_tools(url=url, http_client=clients)
+                assert chat._mcp_manager.has_open_sessions
+                assert chat._tools["echo"].func(text="hi").value == "hi"
+                assert not clients.made[-1].is_closed
+            assert all(client.is_closed for client in clients.made)
+
+    @pytest.mark.asyncio
+    async def test_async_legacy_server(self):
+        clients = HTTPClients()
+        async with http_mcp_server("http_legacy_stub.py") as url:
+            async with ChatOpenAI() as chat:
+                await chat.register_mcp_tools_async(url=url, http_client=clients)
+                res = await chat._tools["echo"].func.call_async(text="hi")
+                assert res.value == "hi"
+            assert all(client.is_closed for client in clients.made)
+
+    def test_client_object_is_rejected(self):
+        with pytest.raises(TypeError, match="http_client=lambda"):
+            ChatOpenAI().register_mcp_tools(
+                url="http://localhost:1/mcp",
+                http_client=httpx2.AsyncClient(),  # type: ignore[arg-type]
+            )
+
+    def test_conflicts(self):
+        chat = ChatOpenAI()
+        with pytest.raises(ValueError, match="not both"):
             chat.register_mcp_tools(
                 url="http://localhost:1/mcp",
                 headers={"a": "b"},
-                transport_kwargs={"http_client": object()},
+                http_client=httpx2.AsyncClient,
             )
-
-    def test_sync_rejects_shared_http_client(self):
-        # A shared httpx.AsyncClient is bound to the loop that created it,
-        # but the sync API runs each call in a fresh loop
-        chat = ChatOpenAI()
-        with pytest.raises(ValueError, match="register_mcp_tools_async"):
+        with pytest.raises(ValueError, match="`http_client`"):
+            chat.register_mcp_tools(  # type: ignore[call-overload]
+                command=sys.executable, args=[], http_client=httpx2.AsyncClient
+            )
+        with pytest.raises(ValueError, match="http_client="):
             chat.register_mcp_tools(
-                url="http://localhost:1/mcp", transport_kwargs={"http_client": object()}
+                url="http://localhost:1/mcp",
+                transport_kwargs={"http_client": httpx2.AsyncClient()},
             )
 
 

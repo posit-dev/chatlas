@@ -5,7 +5,7 @@ import warnings
 from abc import ABC, abstractmethod
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, AsyncIterator, Optional, Sequence
+from typing import TYPE_CHECKING, Any, AsyncIterator, Callable, Optional, Sequence
 
 import httpx2
 
@@ -189,31 +189,35 @@ class HTTPSessionInfo(SessionInfo):
     url: str = ""
     transport_kwargs: dict[str, Any] = field(default_factory=dict)
     headers: dict[str, str] | None = None
+    http_client: Callable[[], httpx2.AsyncClient] | None = None
 
     def make_transport(self):
         try_import_mcp()
         from mcp.client.streamable_http import streamable_http_client
 
-        if self.headers is None:
+        if self.http_client is None and self.headers is None:
             return streamable_http_client(self.url, **self.transport_kwargs)
-        return self.transport_with_headers(self.headers)
+        return self.transport_with_client()
 
     @asynccontextmanager
-    async def transport_with_headers(
-        self, headers: dict[str, str]
-    ) -> AsyncIterator[Any]:
+    async def transport_with_client(self) -> AsyncIterator[Any]:
         # A fresh HTTP client per connection, since one is bound to the event
         # loop that created it. streamable_http_client() doesn't close a client
-        # it's given, so close it here. The timeouts match the client that
-        # streamable_http_client() would otherwise create.
+        # it's given, so close it here.
         from mcp.client.streamable_http import streamable_http_client
 
-        timeout = httpx2.Timeout(30.0, read=300.0)
-        async with httpx2.AsyncClient(headers=headers, timeout=timeout) as http_client:
+        async with self.make_http_client() as http_client:
             async with streamable_http_client(
                 self.url, http_client=http_client, **self.transport_kwargs
             ) as streams:
                 yield streams
+
+    def make_http_client(self) -> httpx2.AsyncClient:
+        if self.http_client is not None:
+            return self.http_client()
+        # Matches the client that streamable_http_client() would otherwise create
+        timeout = httpx2.Timeout(30.0, read=300.0)
+        return httpx2.AsyncClient(headers=self.headers, timeout=timeout)
 
     @property
     def location(self) -> str:
@@ -301,7 +305,6 @@ class MCPSessionManager:
         return self._registrations.pop(name)
 
     def register_held_tools(self, session_info: SessionInfo) -> SessionInfo:
-        check_held_transport(session_info)
         loop_thread = LoopThread(f"MCP server {session_info.location}")
         session_info.loop_thread = loop_thread
         try:
@@ -313,7 +316,6 @@ class MCPSessionManager:
         return session_info
 
     async def register_held_tools_async(self, session_info: SessionInfo) -> SessionInfo:
-        check_held_transport(session_info)
         loop_thread = LoopThread(f"MCP server {session_info.location}")
         session_info.loop_thread = loop_thread
         try:
@@ -402,22 +404,6 @@ class MCPSessionManager:
         session = self._mcp_sessions[name]
         del self._mcp_sessions[name]
         return session
-
-
-def check_held_transport(session_info: SessionInfo) -> None:
-    if (
-        isinstance(session_info, HTTPSessionInfo)
-        and "http_client" in session_info.transport_kwargs
-    ):
-        raise ValueError(
-            "`transport_kwargs['http_client']` can't be used with an MCP server "
-            "that chatlas keeps a connection open to (one on an MCP protocol "
-            "revision older than 2026-07-28, or one registered with the "
-            "deprecated `.register_mcp_tools_http_stream_async()`): the "
-            "connection runs on chatlas's own event loop, and an HTTP client "
-            "belongs to the loop that created it. To authenticate, use "
-            "`.register_mcp_tools_async(url=..., headers=...)` instead."
-        )
 
 
 def try_import_mcp():
