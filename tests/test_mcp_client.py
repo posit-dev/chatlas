@@ -1404,6 +1404,16 @@ class TestHeldSessionsInChat:
         assert not chat._mcp_manager.has_open_sessions
         chat.close()
 
+    def test_close_ends_legacy_http_session(self, tmp_path, monkeypatch):
+        ended = tmp_path / "ended"
+        monkeypatch.setenv("MCP_ENDED_SESSIONS_FILE", str(ended))
+        with sync_http_mcp_server("http_legacy_stub.py") as url:
+            with ChatOpenAI() as chat:
+                chat.register_mcp_tools(url=url)
+                # Session 1 only discovered that the server needs a held session
+                assert ended.read_text().split() == ["1"]
+            assert ended.read_text().split() == ["1", "2"]
+
     def test_close_during_in_flight_call(self):
         chat = ChatOpenAI()
         chat.register_mcp_tools(command=sys.executable, args=STATEFUL)

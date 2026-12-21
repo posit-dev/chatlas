@@ -328,7 +328,10 @@ class MCPSessionManager:
     async def start_session(self, session_info: SessionInfo) -> None:
         # The session must be opened and closed in the same task, so it lives
         # in a task of its own on the session's loop
-        session_info.task = asyncio.create_task(self.open_session(session_info))
+        assert session_info.loop_thread is not None
+        session_info.task = session_info.loop_thread.create_task(
+            self.open_session(session_info)
+        )
         await session_info.ready_event.wait()
         err = session_info.error
         if err is not None:

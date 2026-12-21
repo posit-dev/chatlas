@@ -220,6 +220,35 @@ def test_loop_thread_close_timeout_fails_in_flight_run():
     assert "test loop is closed" in str(errors[0])
 
 
+def test_loop_thread_close_lets_tasks_use_their_children_to_clean_up():
+    # e.g. an MCP session sends its goodbye through the transport's own tasks
+    lt = LoopThread("test loop")
+    replies: list[str] = []
+
+    async def parent():
+        ask = asyncio.Event()
+        reply: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+
+        async def child():
+            await ask.wait()
+            reply.set_result("goodbye")
+
+        task = asyncio.create_task(child())
+        try:
+            await asyncio.sleep(10)
+        finally:
+            ask.set()
+            replies.append(await asyncio.wait_for(reply, 1))
+            await task
+
+    t = threading.Thread(target=lambda: pytest.raises(RuntimeError, lt.run, parent()))
+    t.start()
+    time.sleep(0.2)
+    lt.close()
+    t.join(3)
+    assert replies == ["goodbye"]
+
+
 def test_loop_thread_close_fails_in_flight_run():
     lt = LoopThread("test loop")
     errors: list[BaseException] = []

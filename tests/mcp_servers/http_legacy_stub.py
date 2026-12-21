@@ -3,14 +3,18 @@
 Speaks just enough of the 2025-11-25 protocol to exercise chatlas's legacy
 fallback paths: answers `initialize`, `tools/list`, and `tools/call` with
 plain JSON responses, and rejects `server/discover` with "method not found"
-(which is what a pre-2026 server does).
+(which is what a pre-2026 server does). Appends the ID of each session the client
+ends to `MCP_ENDED_SESSIONS_FILE`, if set.
 """
 
 import asyncio
+import itertools
 import json
 import os
 
 from uvicorn import Config, Server
+
+session_ids = itertools.count(1)
 
 
 async def app(scope, receive, send):
@@ -23,16 +27,28 @@ async def app(scope, receive, send):
             break
     request = json.loads(body or b"{}")
 
-    async def respond(payload, status=200):
+    async def respond(payload, status=200, headers=()):
         data = json.dumps(payload).encode()
         await send(
             {
                 "type": "http.response.start",
                 "status": status,
-                "headers": [(b"content-type", b"application/json")],
+                "headers": [(b"content-type", b"application/json"), *headers],
             }
         )
         await send({"type": "http.response.body", "body": data})
+
+    if scope["method"] == "GET":
+        # No server-initiated messages
+        await respond({}, status=405)
+        return
+    if scope["method"] == "DELETE":
+        if "MCP_ENDED_SESSIONS_FILE" in os.environ:
+            session_id = dict(scope["headers"])[b"mcp-session-id"].decode()
+            with open(os.environ["MCP_ENDED_SESSIONS_FILE"], "a") as f:
+                f.write(f"{session_id}\n")
+        await respond({})
+        return
 
     method = request.get("method")
     if method == "initialize":
@@ -45,7 +61,8 @@ async def app(scope, receive, send):
                     "capabilities": {"tools": {}},
                     "serverInfo": {"name": "legacy_stub", "version": "0.0.0"},
                 },
-            }
+            },
+            headers=[(b"mcp-session-id", str(next(session_ids)).encode())],
         )
     elif method == "notifications/initialized":
         await respond({}, status=202)

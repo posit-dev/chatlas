@@ -17,6 +17,7 @@ from typing import (
     Coroutine,
     Generic,
     Iterable,
+    Sequence,
     TypeVar,
     cast,
 )
@@ -319,6 +320,7 @@ class LoopThread:
         self._futures: weakref.WeakSet[concurrent.futures.Future[Any]] = (
             weakref.WeakSet()
         )
+        self._own_coros: weakref.WeakSet[Coroutine[Any, Any, Any]] = weakref.WeakSet()
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(
             target=self._loop.run_forever, name=name, daemon=True
@@ -352,6 +354,11 @@ class LoopThread:
             if self._closed and future.cancelled():
                 raise self._closed_error() from None
             raise
+
+    def create_task(self, coro: Coroutine[Any, Any, T]) -> asyncio.Task[T]:
+        """Start a task that runs until `.close()`. Call this from the loop itself."""
+        self._own_coros.add(coro)
+        return asyncio.create_task(coro)
 
     def close(self, timeout: float = 5.0) -> None:
         """Cancel everything on the loop, then stop it and its thread."""
@@ -389,6 +396,7 @@ class LoopThread:
             if self._closed:
                 coro.close()
                 raise self._closed_error()
+            self._own_coros.add(coro)
             future = asyncio.run_coroutine_threadsafe(coro, self._loop)
             self._futures.add(future)
             return future
@@ -396,12 +404,22 @@ class LoopThread:
     def _closed_error(self) -> RuntimeError:
         return RuntimeError(f"{self.name} is closed")
 
-    @staticmethod
-    async def _cancel_all() -> None:
-        tasks = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+    async def _cancel_all(self) -> None:
+        # Our own tasks go first, since they need the tasks that libraries
+        # started for them in order to clean up (e.g. an MCP session tells its
+        # server that it's ending through the transport's tasks)
+        await cancel_tasks(
+            [t for t in asyncio.all_tasks() if t.get_coro() in self._own_coros]
+        )
+        await cancel_tasks(
+            [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
+        )
+
+
+async def cancel_tasks(tasks: Sequence[asyncio.Task[Any]]) -> None:
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
 
 
 open_loop_threads: weakref.WeakSet[LoopThread] = weakref.WeakSet()
