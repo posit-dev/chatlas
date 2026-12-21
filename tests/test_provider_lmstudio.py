@@ -116,3 +116,49 @@ def test_lmstudio_no_server():
             model="any-model",
             base_url="http://localhost:9999",
         )
+
+
+@pytest.mark.parametrize(
+    "env_url,base_url,expected",
+    [
+        (None, None, "http://localhost:1234"),
+        ("", None, "http://localhost:1234"),
+        ("http://remote:1234/", None, "http://remote:1234"),
+        ("http://remote:1234", "http://127.0.0.1:1234", "http://127.0.0.1:1234"),
+    ],
+    ids=["default", "empty-env-var", "env-var", "argument-beats-env-var"],
+)
+def test_lmstudio_base_url_from_env_var(monkeypatch, env_url, base_url, expected):
+    if env_url is None:
+        monkeypatch.delenv("LMSTUDIO_BASE_URL", raising=False)
+    else:
+        monkeypatch.setenv("LMSTUDIO_BASE_URL", env_url)
+    monkeypatch.setattr(
+        "chatlas._provider_lmstudio.has_lmstudio", lambda base_url, api_key: True
+    )
+    monkeypatch.setattr(
+        "chatlas._provider_lmstudio.lmstudio_model_info",
+        lambda base_url, api_key: [{"id": "m", "max_context_length": None}],
+    )
+
+    chat = ChatLMStudio(model="m", base_url=base_url)
+    # The openai client adds a trailing slash to the URL it's given
+    assert chat.provider.base_url == f"{expected}/v1/"
+
+
+def test_lmstudio_base_url_from_env_var_is_not_logged(monkeypatch, caplog):
+    """Using the env var is logged, but not the URL, which may hold credentials."""
+    monkeypatch.setenv("LMSTUDIO_BASE_URL", "http://user:secret@remote:1234")
+    monkeypatch.setattr(
+        "chatlas._provider_lmstudio.has_lmstudio", lambda base_url, api_key: True
+    )
+    monkeypatch.setattr(
+        "chatlas._provider_lmstudio.lmstudio_model_info",
+        lambda base_url, api_key: [{"id": "m", "max_context_length": None}],
+    )
+
+    with caplog.at_level("INFO", logger="chatlas"):
+        ChatLMStudio(model="m")
+
+    assert "LMSTUDIO_BASE_URL" in caplog.text
+    assert "secret" not in caplog.text
