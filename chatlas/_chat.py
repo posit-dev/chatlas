@@ -2102,7 +2102,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         self,
         *,
         command: str,
-        args: list[str],
+        args: Optional[list[str]] = None,
+        env: Optional[dict[str, str]] = None,
         name: Optional[str] = None,
         include_tools: Sequence[str] = (),
         exclude_tools: Sequence[str] = (),
@@ -2116,6 +2117,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         url: Optional[str] = None,
         command: Optional[str] = None,
         args: Optional[list[str]] = None,
+        env: Optional[dict[str, str]] = None,
         headers: Optional[dict[str, str]] = None,
         http_client: Optional[Callable[[], httpx2.AsyncClient]] = None,
         name: Optional[str] = None,
@@ -2153,7 +2155,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             stdio (e.g., `python`). Provide either `url` or `command`.
         args
             Arguments to pass to `command` (e.g., `["my_mcp_server.py"]`).
-            Required with `command`.
+        env
+            Environment variables to set for `command` (e.g.,
+            `{"API_KEY": key}`). Other than a few basics like `PATH`, the
+            server doesn't see your own environment variables, so pass any
+            that it needs.
         headers
             HTTP headers to send with every request to a `url` server (e.g.,
             `{"Authorization": f"Bearer {token}"}`).
@@ -2184,7 +2190,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         transport_kwargs
             Additional keyword arguments for the transport (i.e.,
             `mcp.client.streamable_http.streamable_http_client` for `url`, or
-            `mcp.StdioServerParameters` for `command`, e.g. `env` or `cwd`).
+            `mcp.StdioServerParameters` for `command`, e.g. `cwd`).
 
         Returns
         -------
@@ -2238,6 +2244,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             url=url,
             command=command,
             args=args,
+            env=env,
             headers=headers,
             http_client=http_client,
             name=name,
@@ -2267,7 +2274,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         self,
         *,
         command: str,
-        args: list[str],
+        args: Optional[list[str]] = None,
+        env: Optional[dict[str, str]] = None,
         name: Optional[str] = None,
         include_tools: Sequence[str] = (),
         exclude_tools: Sequence[str] = (),
@@ -2281,6 +2289,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         url: Optional[str] = None,
         command: Optional[str] = None,
         args: Optional[list[str]] = None,
+        env: Optional[dict[str, str]] = None,
         headers: Optional[dict[str, str]] = None,
         http_client: Optional[Callable[[], httpx2.AsyncClient]] = None,
         name: Optional[str] = None,
@@ -2327,7 +2336,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             stdio (e.g., `python`). Provide either `url` or `command`.
         args
             Arguments to pass to `command` (e.g., `["my_mcp_server.py"]`).
-            Required with `command`.
+        env
+            Environment variables to set for `command` (e.g.,
+            `{"API_KEY": key}`). Other than a few basics like `PATH`, the
+            server doesn't see your own environment variables, so pass any
+            that it needs.
         headers
             HTTP headers to send with every request to a `url` server (e.g.,
             `{"Authorization": f"Bearer {token}"}`).
@@ -2358,7 +2371,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         transport_kwargs
             Additional keyword arguments for the transport (i.e.,
             `mcp.client.streamable_http.streamable_http_client` for `url`, or
-            `mcp.StdioServerParameters` for `command`, e.g. `env` or `cwd`).
+            `mcp.StdioServerParameters` for `command`, e.g. `cwd`).
 
         Returns
         -------
@@ -2418,6 +2431,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             url=url,
             command=command,
             args=args,
+            env=env,
             headers=headers,
             http_client=http_client,
             name=name,
@@ -4729,6 +4743,7 @@ def mcp_session_info(
     url: Optional[str] = None,
     command: Optional[str] = None,
     args: Optional[list[str]] = None,
+    env: Optional[dict[str, str]] = None,
     headers: Optional[dict[str, str]] = None,
     http_client: Optional[Callable[[], httpx2.AsyncClient]] = None,
     name: Optional[str],
@@ -4743,7 +4758,12 @@ def mcp_session_info(
     if isinstance(exclude_tools, str):
         exclude_tools = [exclude_tools]
 
-    if url is not None and command is None:
+    if (url is None) == (command is None):
+        raise ValueError("Exactly one of `url` or `command` must be provided.")
+
+    if url is not None:
+        if args is not None or env is not None:
+            raise ValueError("`args` and `env` only apply with `command`.")
         check_mcp_http_client(headers, http_client, transport_kwargs)
         return HTTPSessionInfo(
             name=name or "",
@@ -4756,20 +4776,17 @@ def mcp_session_info(
             transport_kwargs=transport_kwargs,
         )
 
-    if command is None or url is not None:
-        raise ValueError(
-            "Exactly one of `url` or `command` (with `args`) must be provided."
-        )
-    if args is None:
-        raise ValueError("`args` is required when `command` is provided.")
-    if headers is not None:
-        raise ValueError("`headers` only applies to an MCP server at a `url`.")
-    if http_client is not None:
-        raise ValueError("`http_client` only applies to an MCP server at a `url`.")
+    assert command is not None
+    if headers is not None or http_client is not None:
+        raise ValueError("`headers` and `http_client` only apply with `url`.")
+    if env is not None:
+        if "env" in transport_kwargs:
+            raise ValueError("Provide `env` or `transport_kwargs['env']`, not both.")
+        transport_kwargs = {**transport_kwargs, "env": env}
     return STDIOSessionInfo(
         name=name or "",
         command=command,
-        args=args,
+        args=args or [],
         include_tools=include_tools,
         exclude_tools=exclude_tools,
         namespace=namespace,

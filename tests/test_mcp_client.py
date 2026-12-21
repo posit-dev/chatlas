@@ -951,6 +951,50 @@ class TestRegisterMCPToolsSync:
             )
 
 
+class TestStdioArguments:
+    def test_env_reaches_the_server(self, tmp_path):
+        pid_file = tmp_path / "pid"
+        with ChatOpenAI() as chat:
+            chat.register_mcp_tools(
+                command=sys.executable,
+                args=STATEFUL,
+                env={"MCP_PID_FILE": str(pid_file)},
+            )
+            pid = chat._tools["get_pid"].func().value["result"]
+            assert int(pid_file.read_text()) == pid
+
+    @pytest.mark.asyncio
+    async def test_env_reaches_the_server_async(self, tmp_path):
+        pid_file = tmp_path / "pid"
+        async with ChatOpenAI() as chat:
+            await chat.register_mcp_tools_async(
+                command=sys.executable,
+                args=STATEFUL,
+                env={"MCP_PID_FILE": str(pid_file)},
+            )
+            assert pid_file.exists()
+
+    def test_args_are_optional(self, tmp_path):
+        script = tmp_path / "server"
+        server = MCP_SERVER_DIR / "stdio_subtract_multiply.py"
+        script.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{server}"\n')
+        script.chmod(0o755)
+        with ChatOpenAI() as chat:
+            chat.register_mcp_tools(command=str(script))
+            assert "multiply" in chat._tools
+
+    def test_conflicts(self):
+        chat = ChatOpenAI()
+        with pytest.raises(ValueError, match="not both"):
+            chat.register_mcp_tools(
+                command="server", env={"A": "1"}, transport_kwargs={"env": {"A": "2"}}
+            )
+        with pytest.raises(ValueError, match="`env`"):
+            chat.register_mcp_tools(  # type: ignore[call-overload]
+                url="http://localhost:1/mcp", env={"A": "1"}
+            )
+
+
 class HTTPClients:
     """An `http_client` function that remembers the clients it made."""
 
@@ -1024,7 +1068,7 @@ class TestHTTPClient:
             )
         with pytest.raises(ValueError, match="`http_client`"):
             chat.register_mcp_tools(  # type: ignore[call-overload]
-                command=sys.executable, args=[], http_client=httpx2.AsyncClient
+                command=sys.executable, http_client=httpx2.AsyncClient
             )
         with pytest.raises(ValueError, match="http_client="):
             chat.register_mcp_tools(
