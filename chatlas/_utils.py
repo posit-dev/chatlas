@@ -280,15 +280,28 @@ class BlockingCall(Generic[T]):
     """
     A synchronous callable that blocks on an async function.
 
-    Async callers can await `.async_fn` directly instead, so they don't block
-    their event loop.
+    Async callers can await `.call_async()` instead, so they don't block their
+    event loop. With a `loop`, the function runs on that `LoopThread` (e.g. the
+    loop that holds an MCP session) either way.
     """
 
-    def __init__(self, async_fn: Callable[..., Coroutine[Any, Any, T]]):
+    def __init__(
+        self,
+        async_fn: Callable[..., Coroutine[Any, Any, T]],
+        loop: LoopThread | None = None,
+    ):
         self.async_fn = async_fn
+        self.loop = loop
 
     def __call__(self, *args: Any, **kwargs: Any) -> T:
+        if self.loop is not None:
+            return self.loop.run(self.async_fn(*args, **kwargs))
         return run_coro_sync(self.async_fn(*args, **kwargs))
+
+    async def call_async(self, *args: Any, **kwargs: Any) -> T:
+        if self.loop is not None:
+            return await self.loop.run_async(self.async_fn(*args, **kwargs))
+        return await self.async_fn(*args, **kwargs)
 
 
 class LoopThread:

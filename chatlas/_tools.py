@@ -201,25 +201,28 @@ class Tool:
         *,
         session: "MCPClient | MCPClientSession | None" = None,
         client_factory: "MCPClientFactory | None" = None,
+        loop: "_utils.LoopThread | None" = None,
+        location: Optional[str] = None,
         name: Optional[str] = None,
-        sync: bool = False,
     ) -> "Tool":
         """
         Like `from_mcp()`, but can also call the tool through a fresh client
-        per call (`client_factory`, for stateless servers), and can give the
-        tool a synchronous func (`sync=True`, which requires `client_factory`
-        since a `session` is bound to the event loop that created it).
+        per call (`client_factory`, for stateless servers), or through a
+        `session` held open on `loop` (the `LoopThread` that opened it). Either
+        way, the tool works from sync and async chats. `location` describes
+        the server in errors.
         """
         if (session is None) == (client_factory is None):
             raise ValueError(
                 "Exactly one of `session` or `client_factory` must be provided."
             )
-        if sync and client_factory is None:
-            raise ValueError(
-                "`sync=True` requires `client_factory`: a `session` belongs to "
-                "the event loop that created it, but a synchronous tool runs "
-                "each call in a fresh event loop."
-            )
+        if loop is not None and session is None:
+            raise ValueError("`loop` requires `session`.")
+        if loop is not None and location is None:
+            raise ValueError("`loop` requires `location`.")
+
+        from mcp import MCPError
+        from mcp.types import CONNECTION_CLOSED
 
         async def _call(**args: Any) -> ContentToolResult:
             if client_factory is not None:
@@ -233,6 +236,16 @@ class Tool:
                     if inner is err:
                         raise
                     raise inner from None
+            elif loop is not None:
+                assert session is not None
+                try:
+                    result = await session.call_tool(mcp_tool.name, args)
+                except MCPError as err:
+                    if err.code != CONNECTION_CLOSED:
+                        raise
+                    raise RuntimeError(
+                        f"Lost connection to MCP server {location}"
+                    ) from err
             else:
                 assert session is not None
                 result = await session.call_tool(mcp_tool.name, args)
@@ -306,7 +319,9 @@ class Tool:
                 mcp_tool.annotations.model_dump(by_alias=True, exclude_none=True),
             )
 
-        func: Callable[..., Any] = _utils.BlockingCall(_call) if sync else _call
+        func: Callable[..., Any] = _call
+        if client_factory is not None or loop is not None:
+            func = _utils.BlockingCall(_call, loop=loop)
 
         return cls(
             func=func,

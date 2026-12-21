@@ -62,7 +62,7 @@ class SessionInfo(ABC):
     async def open_session(self) -> None:
         await self._connect(self.make_transport())
 
-    async def register_stateless(self, *, sync: bool = False) -> None:
+    async def register_stateless(self) -> None:
         """Negotiate era and list tools with a short-lived client.
 
         Nothing is held open on return. Tools call the server through
@@ -79,9 +79,7 @@ class SessionInfo(ABC):
                 self.name = (server_info.name if server_info else None) or "mcp"
             self.protocol_version = client.session.protocol_version
             self.discover_result = client.session.discover_result
-            await self.request_tools(
-                client, client_factory=self.client_factory(), sync=sync
-            )
+            await self.request_tools(client, client_factory=self.client_factory())
         if self.discover_result is None:
             raise LegacyMCPServerError(
                 f"MCP server '{self.name}' only speaks the legacy MCP protocol "
@@ -128,7 +126,6 @@ class SessionInfo(ABC):
         client: "Client | None" = None,
         *,
         client_factory: "MCPClientFactory | None" = None,
-        sync: bool = False,
     ) -> None:
         client = client or self.client
         if client is None:
@@ -178,7 +175,6 @@ class SessionInfo(ABC):
                 session=client if client_factory is None else None,
                 client_factory=client_factory,
                 name=name,
-                sync=sync,
             )
 
         # Store the tools
@@ -268,10 +264,10 @@ class MCPSessionManager:
         return bool(self._mcp_sessions or self._registrations)
 
     async def register_stateless_tools(
-        self, session_info: "SessionInfo", *, sync: bool = False
+        self, session_info: "SessionInfo"
     ) -> "SessionInfo":
         try:
-            await session_info.register_stateless(sync=sync)
+            await session_info.register_stateless()
         except LegacyMCPServerError:
             raise
         # Only Exception is wrapped: unlike the background-task session path,

@@ -190,3 +190,26 @@ def test_loop_thread_deepcopy_is_identity():
         assert copy.deepcopy(lt) is lt
     finally:
         lt.close()
+
+
+def test_blocking_call_with_loop_runs_on_loop_thread():
+    lt = LoopThread("held")
+    try:
+        assert BlockingCall(_thread_name, loop=lt)() == "held"
+    finally:
+        lt.close()
+
+
+@pytest.mark.asyncio
+async def test_blocking_call_async_with_loop_runs_on_loop_thread():
+    lt = LoopThread("held")
+    try:
+        assert await BlockingCall(_thread_name, loop=lt).call_async() == "held"
+    finally:
+        lt.close()
+
+
+@pytest.mark.asyncio
+async def test_blocking_call_async_without_loop_awaits_directly():
+    name = threading.current_thread().name
+    assert await BlockingCall(_thread_name).call_async() == name

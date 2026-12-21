@@ -2503,9 +2503,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             )
 
         try:
-            session_info = await self._mcp_manager.register_stateless_tools(
-                info, sync=True
-            )
+            session_info = await self._mcp_manager.register_stateless_tools(info)
         except LegacyMCPServerError as err:
             raise LegacyMCPServerError(
                 f"{err} Use `await chat.register_mcp_tools_async()` instead, "
@@ -4842,7 +4840,7 @@ async def tool_outputs_async(
     tool: Tool, request: ContentToolRequest
 ) -> AsyncGenerator[Any, None]:
     if isinstance(tool.func, BlockingCall):
-        func = tool.func.async_fn
+        func = tool.func.call_async
     # Awaiting an async generator function's call fails, so it goes through wrap_async()
     elif tool._is_async and not inspect.isasyncgenfunction(tool.func):
         func = tool.func
