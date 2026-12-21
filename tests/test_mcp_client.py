@@ -1263,6 +1263,32 @@ class TestHeldSessionsInChat:
                 url="http://localhost:1/mcp", persistent=False
             )
 
+    def test_interpreter_exit_stops_server_slow_to_exit(self, tmp_path):
+        pid_file = tmp_path / "pid"
+        env = {**os.environ, "MCP_EXIT_DELAY": "1000", "MCP_PID_FILE": str(pid_file)}
+        script = (
+            "import sys\n"
+            "from chatlas import ChatOpenAI\n"
+            "chat = ChatOpenAI(api_key='x')\n"
+            "chat.register_mcp_tools(command=sys.executable, "
+            f"args={STATEFUL!r}, transport_kwargs={{'env': {env!r}}})\n"
+        )
+        # Not captured: an orphaned server would hold the pipes open
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            check=False,
+            timeout=20,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        assert proc.returncode == 0
+        pid = int(pid_file.read_text())
+        try:
+            assert wait_for_exit(pid, timeout=2)
+        finally:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+
     def test_interpreter_exit_closes_held_session(self):
         script = (
             "import sys\n"

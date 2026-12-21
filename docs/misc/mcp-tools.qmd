@@ -116,7 +116,7 @@ await chat.register_mcp_tools_async(command="uvx", args=["mcp-server-fetch"])
 
 Close the chat, and any servers it keeps open, with `await chat.close_async()` (or `async with`).
 
-`.register_mcp_tools_async()` also takes a custom HTTP client for an HTTP server, e.g. with a proxy or a custom authentication flow.
+`.register_mcp_tools_async()` also takes a custom HTTP client for an HTTP server on MCP revision 2026-07-28 or later, e.g. with a proxy or a custom authentication flow.
 Pass one with `transport_kwargs={"http_client": httpx2.AsyncClient(...)}`.
 `.register_mcp_tools()` doesn't support this, since each of its tool calls runs in its own event loop.
 

@@ -399,5 +399,7 @@ open_loop_threads: weakref.WeakSet[LoopThread] = weakref.WeakSet()
 
 @atexit.register
 def close_open_loop_threads() -> None:
+    # The default timeout outlasts the mcp stdio client's 2s wait for a server
+    # to exit on its own, so a slow server still gets terminated
     for loop_thread in list(open_loop_threads):
-        loop_thread.close(timeout=2.0)
+        loop_thread.close()

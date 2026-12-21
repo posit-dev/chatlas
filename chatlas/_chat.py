@@ -2354,7 +2354,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             `mcp.client.streamable_http.streamable_http_client` for `url`, or
             `mcp.StdioServerParameters` for `command`, e.g. `env` or `cwd`). An `http_client`
             isn't supported here, since each call runs in its own event loop;
-            use `.register_mcp_tools_async()` to provide one.
+            use `.register_mcp_tools_async()` to provide one (for a server on
+            MCP revision 2026-07-28 or later).
         persistent
             Only for `command`. Whether to keep one server process running for
             all tool calls (the default), until `.close()` or

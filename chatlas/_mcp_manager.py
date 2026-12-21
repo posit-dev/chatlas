@@ -411,11 +411,12 @@ def check_held_transport(session_info: SessionInfo) -> None:
     ):
         raise ValueError(
             "`transport_kwargs['http_client']` can't be used with an MCP server "
-            "that chatlas keeps a connection open to (one on a protocol "
-            "revision older than 2026-07-28, or one registered with "
-            "`.register_mcp_tools_http_stream_async()`): the connection runs "
-            "on chatlas's own event loop, and an HTTP client belongs to the "
-            "loop that created it. To authenticate, use `headers=` instead."
+            "that chatlas keeps a connection open to (one on an MCP protocol "
+            "revision older than 2026-07-28, or one registered with the "
+            "deprecated `.register_mcp_tools_http_stream_async()`): the "
+            "connection runs on chatlas's own event loop, and an HTTP client "
+            "belongs to the loop that created it. To authenticate, use "
+            "`.register_mcp_tools_async(url=..., headers=...)` instead."
         )
 
 

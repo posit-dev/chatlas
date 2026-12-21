@@ -40,3 +40,6 @@ async def sleep(seconds: float) -> float:
 
 
 app.run(transport="stdio")
+
+# Mimic a server that's slow to exit once its stdin closes
+time.sleep(float(os.environ.get("MCP_EXIT_DELAY", "0")))
