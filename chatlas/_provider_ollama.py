@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 import urllib.request
 from typing import TYPE_CHECKING, Any, Optional
@@ -9,6 +10,7 @@ import orjson
 from pydantic import BaseModel
 
 from ._chat import Chat
+from ._logging import logger
 from ._model import Model
 from ._provider import ModelInfo
 from ._provider_openai_completions import OpenAICompletionsProvider
@@ -27,7 +29,7 @@ def ChatOllama(
     model: Optional[str | Model] = None,
     *,
     system_prompt: Optional[str] = None,
-    base_url: str = "http://localhost:11434",
+    base_url: Optional[str] = None,
     reasoning_effort: "ReasoningEffort" = None,
     seed: int | None | MISSING_TYPE = MISSING,
     kwargs: Optional["ChatClientArgs"] = None,
@@ -77,7 +79,10 @@ def ChatOllama(
     system_prompt
         A system prompt to set the behavior of the assistant.
     base_url
-        The base URL to the endpoint; the default uses ollama's API.
+        The base URL to the endpoint; the default is the `OLLAMA_BASE_URL`
+        environment variable if set, and `"http://localhost:11434"` otherwise.
+        Set this (or the environment variable) to use ollama running on
+        another machine.
     reasoning_effort
         Enables extended "thinking" for models that support it (e.g. qwen3,
         gpt-oss). Which values are accepted is model-dependent -- qwen3 only
@@ -100,7 +105,7 @@ def ChatOllama(
     generally doesn't seem to work very well with currently available models.
     """
 
-    base_url = re.sub("/+$", "", base_url)
+    base_url = re.sub("/+$", "", resolve_ollama_base_url(base_url))
     is_local = is_local_ollama(base_url)
 
     if not has_ollama(base_url):
@@ -257,6 +262,21 @@ def ollama_max_context_length(base_url: str, model: str) -> int | None:
     if arch is None:
         return None
     return info.get(f"{arch}.context_length")
+
+
+def resolve_ollama_base_url(base_url: Optional[str]) -> str:
+    """
+    Resolve the ollama URL: `base_url` if given, then the `OLLAMA_BASE_URL`
+    env var, then ollama's default local address.
+    """
+    if base_url:
+        return base_url
+    env_url = os.environ.get("OLLAMA_BASE_URL")
+    if env_url:
+        # The URL itself isn't logged, since it may contain credentials
+        logger.info("Using `base_url` from the OLLAMA_BASE_URL env var.")
+        return env_url
+    return "http://localhost:11434"
 
 
 def has_ollama(base_url):
