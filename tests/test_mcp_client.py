@@ -697,23 +697,6 @@ class TestStatelessRegistration:
             assert not manager.has_registrations
 
     @pytest.mark.asyncio
-    async def test_stateless_stdio_registration_sync_tools(self):
-        from chatlas._mcp_manager import MCPSessionManager, STDIOSessionInfo
-
-        manager = MCPSessionManager()
-        info = STDIOSessionInfo(
-            name="",
-            command=sys.executable,
-            args=[str(MCP_SERVER_DIR / "stdio_subtract_multiply.py")],
-        )
-        await manager.register_stateless_tools(info)
-
-        assert info.protocol_version == "2026-07-28"
-        tool = info.tools["multiply"]
-        assert not tool._is_async
-        await manager.close_sessions()
-
-    @pytest.mark.asyncio
     async def test_persistent_sessions_still_work(self):
         from chatlas._mcp_manager import HTTPSessionInfo, MCPSessionManager
 
@@ -855,25 +838,11 @@ class TestRegisterMCPToolsAsync:
         await chat.cleanup_mcp_tools()
 
     @pytest.mark.asyncio
-    async def test_stdio_per_call(self):
-        chat = ChatOpenAI()
-        await chat.register_mcp_tools_async(
-            command=sys.executable,
-            args=[str(MCP_SERVER_DIR / "stdio_subtract_multiply.py")],
-            persistent=False,
-        )
-        assert not chat._mcp_manager.has_open_sessions
-        res = await chat._tools["multiply"].func.call_async(a=2, b=3)
-        assert res.value == {"result": 6}
-        await chat.cleanup_mcp_tools()
-
-    @pytest.mark.asyncio
     async def test_namespace_and_include(self):
         chat = ChatOpenAI()
         await chat.register_mcp_tools_async(
             command=sys.executable,
             args=[str(MCP_SERVER_DIR / "stdio_subtract_multiply.py")],
-            persistent=False,
             namespace="ns",
             include_tools=["multiply"],
         )
@@ -915,17 +884,6 @@ class TestRegisterMCPToolsSync:
             assert not tool._is_async
             res = tool.func(x=1, y=2)
             assert res.value == {"result": 3}
-
-    def test_stdio_spawn_per_call(self):
-        chat = ChatOpenAI()
-        chat.register_mcp_tools(
-            command=sys.executable,
-            args=[str(MCP_SERVER_DIR / "stdio_subtract_multiply.py")],
-            persistent=False,
-        )
-        assert not chat._mcp_manager.has_open_sessions
-        res = chat._tools["multiply"].func(a=2, b=3)
-        assert res.value == {"result": 6}
 
     def test_unreachable_server_error_names_the_url(self):
         url = f"http://localhost:{_free_port()}/mcp"
@@ -1256,12 +1214,6 @@ class TestHeldSessionsInChat:
             chat_copy = copy.deepcopy(chat)
             assert chat_copy._mcp_manager is chat._mcp_manager
             assert chat_copy._tools["get_value"].func().value == {"result": 5}
-
-    def test_persistent_false_with_url_errors(self):
-        with pytest.raises(ValueError, match="`persistent`"):
-            ChatOpenAI().register_mcp_tools(  # type: ignore[call-overload]
-                url="http://localhost:1/mcp", persistent=False
-            )
 
     def test_interpreter_exit_stops_server_slow_to_exit(self, tmp_path):
         pid_file = tmp_path / "pid"

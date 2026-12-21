@@ -91,9 +91,10 @@ chat.register_mcp_tools(
 ```
 
 Either way, chatlas asks the server for its tools once, when you register it.
-With an HTTP server, each tool call after that is self-contained, so nothing is held open.
+With an HTTP server on MCP revision 2026-07-28 or later, each tool call after that is self-contained, so nothing is held open.
+With an older HTTP server, chatlas holds one connection open.
 A stdio server keeps one process for all its tool calls, so anything it holds in memory (e.g., loaded data or a browser session) carries over from one call to the next.
-Close it when you're done with `chat.close()`, or by using the chat in a `with` block:
+Close whatever is held open when you're done with `chat.close()`, or by using the chat in a `with` block:
 
 ```python
 with ChatOpenAI() as chat:
@@ -101,7 +102,12 @@ with ChatOpenAI() as chat:
     chat.chat("Summarize the content at https://www.python.org")
 ```
 
-If a stdio server keeps no state, `persistent=False` starts a new process for each tool call instead, so there's nothing to close.
+::: callout-warning
+### Copies of a chat share its servers
+
+Copying a chat, as `parallel_chat()` does for each prompt, doesn't start new servers: the copies use the same ones, including anything they hold in memory.
+In a multi-user app, create a chat and register its MCP servers separately for each user session, so that one user's state isn't visible to another.
+:::
 
 The registered tools work in both synchronous (e.g., `.chat()`) and asynchronous (e.g., `.chat_async()`) chats.
 
