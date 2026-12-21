@@ -2,7 +2,6 @@ import contextvars
 import threading
 
 import pytest
-
 from chatlas._utils import BlockingCall, run_coro_sync
 
 var: contextvars.ContextVar[str] = contextvars.ContextVar("var", default="unset")
