@@ -267,7 +267,9 @@ def run_coro_sync(coro: Coroutine[Any, Any, T]) -> T:
 
     loop_thread = LoopThread("run_coro_sync")
     try:
-        return loop_thread.run(coro)
+        # Not .run(), which cancels on interrupt: close() does too, and a second
+        # cancel would cut short the coroutine's cleanup
+        return loop_thread._submit(coro).result()
     finally:
         loop_thread.close()
 

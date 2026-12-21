@@ -11,6 +11,7 @@ import time
 import urllib.error
 import urllib.request
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -1065,6 +1066,22 @@ class TestUnregister:
             await asyncio.wait_for(chat.unregister_mcp_tools_async(), 0.2)
         assert not chat._tools
         assert not chat._mcp_manager.has_registrations
+
+    @pytest.mark.asyncio
+    async def test_cancelling_still_stops_the_server_when_threads_are_busy(self):
+        chat = ChatOpenAI()
+        await chat.register_mcp_tools_async(command=sys.executable, args=STATEFUL)
+        pid = (await chat._tools["get_pid"].func.call_async()).value["result"]
+
+        loop = asyncio.get_running_loop()
+        loop.set_default_executor(ThreadPoolExecutor(max_workers=1))
+        busy = asyncio.create_task(asyncio.to_thread(time.sleep, 0.5))
+        await asyncio.sleep(0.1)
+        with pytest.raises(asyncio.TimeoutError):
+            await asyncio.wait_for(chat.unregister_mcp_tools_async(), 0.1)
+        await busy
+
+        assert await asyncio.to_thread(wait_for_exit, pid)
 
     def test_duplicate_server_error_suggests_name(self):
         with ChatOpenAI() as chat:

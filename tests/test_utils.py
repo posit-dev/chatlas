@@ -53,12 +53,19 @@ async def test_run_coro_sync_inside_loop_propagates_errors():
 
 
 def test_run_coro_sync_interrupt_inside_loop_cancels_the_coroutine():
-    cancelled = threading.Event()
+    cleaned_up = threading.Event()
+
+    async def call():
+        try:
+            await asyncio.sleep(10)
+        finally:
+            await asyncio.sleep(0.1)
+            cleaned_up.set()
 
     async def cell():
         threading.Timer(0.2, os.kill, (os.getpid(), signal.SIGINT)).start()
         with pytest.raises(KeyboardInterrupt):
-            run_coro_sync(_sleep_until_cancelled(cancelled))
+            run_coro_sync(call())
 
     # Not asyncio.run(), whose own SIGINT handler gets in the way (Jupyter's
     # loop doesn't have one)
@@ -67,7 +74,7 @@ def test_run_coro_sync_interrupt_inside_loop_cancels_the_coroutine():
         loop.run_until_complete(cell())
     finally:
         loop.close()
-    assert cancelled.is_set()
+    assert cleaned_up.is_set()
 
 
 def test_blocking_call_runs_async_fn():

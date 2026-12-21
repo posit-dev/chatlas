@@ -420,8 +420,9 @@ def stop_sessions(sessions: Sequence[SessionInfo]) -> None:
 
 
 async def stop_sessions_async(sessions: Sequence[SessionInfo]) -> None:
-    # Stopping a held session blocks until its server exits
-    await asyncio.to_thread(stop_sessions, sessions)
+    # Stopping a held session blocks until its server exits. Shielded since a
+    # cancelled caller has no other way to stop it.
+    await asyncio.shield(asyncio.to_thread(stop_sessions, sessions))
 
 
 def try_import_mcp():
