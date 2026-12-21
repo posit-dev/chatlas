@@ -91,11 +91,21 @@ chat.register_mcp_tools(
 ```
 
 Either way, chatlas asks the server for its tools once, when you register it.
-After that, each tool call is self-contained: chatlas connects to the server (or, with stdio, starts it) just for that call.
-So there's nothing left open, and nothing to clean up when you're done.
+With an HTTP server, each tool call after that is self-contained, so nothing is held open.
+A stdio server keeps one process for all its tool calls, so anything it holds in memory (e.g., loaded data or a browser session) carries over from one call to the next.
+Close it when you're done with `chat.close()`, or by using the chat in a `with` block:
+
+```python
+with ChatOpenAI() as chat:
+    chat.register_mcp_tools(command="uvx", args=["mcp-server-fetch"])
+    chat.chat("Summarize the content at https://www.python.org")
+```
+
+If a stdio server keeps no state, `persistent=False` starts a new process for each tool call instead, so there's nothing to close.
+
 The registered tools work in both synchronous (e.g., `.chat()`) and asynchronous (e.g., `.chat_async()`) chats.
 
-### Async code and older servers {#async}
+### Async code {#async}
 
 In async code, such as a [Shiny app](#advanced-example-code-execution), `.register_mcp_tools()` blocks the event loop while it contacts the server, which stalls every session of the app in the meantime.
 Use [`.register_mcp_tools_async()`](../reference/Chat.qmd#register_mcp_tools_async), its async counterpart, instead:
@@ -104,21 +114,13 @@ Use [`.register_mcp_tools_async()`](../reference/Chat.qmd#register_mcp_tools_asy
 await chat.register_mcp_tools_async(command="uvx", args=["mcp-server-fetch"])
 ```
 
-It's also what you'll need in these cases:
+Close the chat, and any servers it keeps open, with `await chat.close_async()` (or `async with`).
 
-* **Servers on older MCP protocol revisions.** Self-contained tool calls require a server on MCP revision 2026-07-28 or later; `.register_mcp_tools()` raises an error for older servers.
-  `.register_mcp_tools_async()` works with them by keeping a connection to the server open.
-* **Stdio servers that keep state between tool calls**, e.g. a browser session, an open database connection, or anything else held in the server's memory.
-  With `.register_mcp_tools()`, each tool call starts a new server process, so that state is lost from one call to the next.
-  By default, `.register_mcp_tools_async()` keeps one server process running instead.
-* **Stdio servers that are slow to start, or whose tools get called often.** A new process per call also adds the server's startup time to every call (about half a second for a Python server).
-* **HTTP servers that need a custom HTTP client**, e.g. with a proxy or custom authentication flow.
-  Pass one with `transport_kwargs={"http_client": httpx2.AsyncClient(...)}`.
-  `.register_mcp_tools()` doesn't support this, since each of its tool calls runs in its own event loop.
+`.register_mcp_tools_async()` also takes a custom HTTP client for an HTTP server, e.g. with a proxy or a custom authentication flow.
+Pass one with `transport_kwargs={"http_client": httpx2.AsyncClient(...)}`.
+`.register_mcp_tools()` doesn't support this, since each of its tool calls runs in its own event loop.
 
-The tools that `.register_mcp_tools_async()` registers can only be used in async chats (e.g., `.chat_async()` and `.stream_async()`).
-
-When `.register_mcp_tools_async()` keeps a connection or process open, close it, and remove the server's tools, with [`.cleanup_mcp_tools()`](../reference/Chat.qmd#cleanup_mcp_tools) once you're done:
+To close one server and remove its tools while you keep using the chat, use [`.cleanup_mcp_tools()`](../reference/Chat.qmd#cleanup_mcp_tools):
 
 ```python
 await chat.cleanup_mcp_tools()
@@ -236,9 +238,11 @@ This is a great way to build trust in the LLM's responses, as users can see exac
 ```python
 from chatlas import ChatOpenAI
 from shiny import reactive
-from shiny.express import ui
+from shiny.express import session, ui
 
 chat_client = ChatOpenAI()
+# Stop the MCP server when the user's session ends
+session.on_ended(chat_client.close_async)
 
 @reactive.effect
 async def _():
