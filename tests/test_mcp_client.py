@@ -975,6 +975,28 @@ class TestStdioArguments:
             )
             assert pid_file.exists()
 
+    def test_cwd(self, tmp_path):
+        # The relative pid file path resolves against the server's directory
+        with ChatOpenAI() as chat:
+            chat.register_mcp_tools(
+                command=sys.executable,
+                args=STATEFUL,
+                env={"MCP_PID_FILE": "pid"},
+                cwd=tmp_path,
+            )
+            assert (tmp_path / "pid").exists()
+
+    @pytest.mark.asyncio
+    async def test_cwd_async(self, tmp_path):
+        async with ChatOpenAI() as chat:
+            await chat.register_mcp_tools_async(
+                command=sys.executable,
+                args=STATEFUL,
+                env={"MCP_PID_FILE": "pid"},
+                cwd=str(tmp_path),
+            )
+            assert (tmp_path / "pid").exists()
+
     def test_args_are_optional(self, tmp_path):
         script = tmp_path / "server"
         server = MCP_SERVER_DIR / "stdio_subtract_multiply.py"
@@ -986,13 +1008,13 @@ class TestStdioArguments:
 
     def test_conflicts(self):
         chat = ChatOpenAI()
-        with pytest.raises(ValueError, match="not both"):
-            chat.register_mcp_tools(
-                command="server", env={"A": "1"}, transport_kwargs={"env": {"A": "2"}}
-            )
         with pytest.raises(ValueError, match="`env`"):
             chat.register_mcp_tools(  # type: ignore[call-overload]
                 url="http://localhost:1/mcp", env={"A": "1"}
+            )
+        with pytest.raises(ValueError, match="`cwd`"):
+            chat.register_mcp_tools(  # type: ignore[call-overload]
+                url="http://localhost:1/mcp", cwd="."
             )
 
 
@@ -1172,11 +1194,6 @@ class TestHTTPClient:
         with pytest.raises(ValueError, match="`http_client`"):
             chat.register_mcp_tools(  # type: ignore[call-overload]
                 command=sys.executable, http_client=httpx2.AsyncClient
-            )
-        with pytest.raises(ValueError, match="http_client="):
-            chat.register_mcp_tools(
-                url="http://localhost:1/mcp",
-                transport_kwargs={"http_client": httpx2.AsyncClient()},
             )
 
 
@@ -1451,7 +1468,7 @@ class TestHeldSessionsInChat:
             "from chatlas import ChatOpenAI\n"
             "chat = ChatOpenAI(api_key='x')\n"
             "chat.register_mcp_tools(command=sys.executable, "
-            f"args={STATEFUL!r}, transport_kwargs={{'env': {env!r}}})\n"
+            f"args={STATEFUL!r}, env={env!r})\n"
         )
         # Not captured: an orphaned server would hold the pipes open
         proc = subprocess.run(

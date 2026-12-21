@@ -2096,7 +2096,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         include_tools: Sequence[str] = (),
         exclude_tools: Sequence[str] = (),
         namespace: Optional[str] = None,
-        transport_kwargs: Optional[dict[str, Any]] = None,
     ) -> None: ...
 
     @overload
@@ -2106,11 +2105,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         command: str,
         args: Optional[list[str]] = None,
         env: Optional[dict[str, str]] = None,
+        cwd: Optional[str | Path] = None,
         name: Optional[str] = None,
         include_tools: Sequence[str] = (),
         exclude_tools: Sequence[str] = (),
         namespace: Optional[str] = None,
-        transport_kwargs: Optional[dict[str, Any]] = None,
     ) -> None: ...
 
     async def register_mcp_tools_async(
@@ -2120,13 +2119,13 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         command: Optional[str] = None,
         args: Optional[list[str]] = None,
         env: Optional[dict[str, str]] = None,
+        cwd: Optional[str | Path] = None,
         headers: Optional[dict[str, str]] = None,
         http_client: Optional[Callable[[], httpx2.AsyncClient]] = None,
         name: Optional[str] = None,
         include_tools: Sequence[str] = (),
         exclude_tools: Sequence[str] = (),
         namespace: Optional[str] = None,
-        transport_kwargs: Optional[dict[str, Any]] = None,
     ):
         """
         Register tools from an MCP server (async).
@@ -2158,6 +2157,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         env
             Environment variables for `command` (e.g., `{"API_KEY": key}`).
             Your own environment variables aren't passed along automatically.
+        cwd
+            Directory to run `command` in. Defaults to the current one.
         headers
             HTTP headers to send to `url` (e.g.,
             `{"Authorization": f"Bearer {token}"}`).
@@ -2176,10 +2177,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         namespace
             A prefix for tool names (i.e., `namespace.tool_name`), to avoid
             collisions with other tools. The LLM sees it, so make it meaningful.
-        transport_kwargs
-            Additional keyword arguments for
-            `mcp.client.streamable_http.streamable_http_client` (`url`) or
-            `mcp.StdioServerParameters` (`command`), e.g. `cwd`.
 
         Returns
         -------
@@ -2229,13 +2226,13 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             command=command,
             args=args,
             env=env,
+            cwd=cwd,
             headers=headers,
             http_client=http_client,
             name=name,
             include_tools=include_tools,
             exclude_tools=exclude_tools,
             namespace=namespace,
-            transport_kwargs=transport_kwargs,
         )
         await self._register_mcp_tools_async_impl(info)
 
@@ -2250,7 +2247,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         include_tools: Sequence[str] = (),
         exclude_tools: Sequence[str] = (),
         namespace: Optional[str] = None,
-        transport_kwargs: Optional[dict[str, Any]] = None,
     ) -> None: ...
 
     @overload
@@ -2260,11 +2256,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         command: str,
         args: Optional[list[str]] = None,
         env: Optional[dict[str, str]] = None,
+        cwd: Optional[str | Path] = None,
         name: Optional[str] = None,
         include_tools: Sequence[str] = (),
         exclude_tools: Sequence[str] = (),
         namespace: Optional[str] = None,
-        transport_kwargs: Optional[dict[str, Any]] = None,
     ) -> None: ...
 
     def register_mcp_tools(
@@ -2274,13 +2270,13 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         command: Optional[str] = None,
         args: Optional[list[str]] = None,
         env: Optional[dict[str, str]] = None,
+        cwd: Optional[str | Path] = None,
         headers: Optional[dict[str, str]] = None,
         http_client: Optional[Callable[[], httpx2.AsyncClient]] = None,
         name: Optional[str] = None,
         include_tools: Sequence[str] = (),
         exclude_tools: Sequence[str] = (),
         namespace: Optional[str] = None,
-        transport_kwargs: Optional[dict[str, Any]] = None,
     ):
         """
         Register tools from an MCP server.
@@ -2315,6 +2311,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         env
             Environment variables for `command` (e.g., `{"API_KEY": key}`).
             Your own environment variables aren't passed along automatically.
+        cwd
+            Directory to run `command` in. Defaults to the current one.
         headers
             HTTP headers to send to `url` (e.g.,
             `{"Authorization": f"Bearer {token}"}`).
@@ -2333,10 +2331,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         namespace
             A prefix for tool names (i.e., `namespace.tool_name`), to avoid
             collisions with other tools. The LLM sees it, so make it meaningful.
-        transport_kwargs
-            Additional keyword arguments for
-            `mcp.client.streamable_http.streamable_http_client` (`url`) or
-            `mcp.StdioServerParameters` (`command`), e.g. `cwd`.
 
         Returns
         -------
@@ -2391,13 +2385,13 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             command=command,
             args=args,
             env=env,
+            cwd=cwd,
             headers=headers,
             http_client=http_client,
             name=name,
             include_tools=include_tools,
             exclude_tools=exclude_tools,
             namespace=namespace,
-            transport_kwargs=transport_kwargs,
         )
         self._register_mcp_tools_sync_impl(info)
 
@@ -4747,13 +4741,14 @@ def mcp_session_info(
     command: Optional[str] = None,
     args: Optional[list[str]] = None,
     env: Optional[dict[str, str]] = None,
+    cwd: Optional[str | Path] = None,
     headers: Optional[dict[str, str]] = None,
     http_client: Optional[Callable[[], httpx2.AsyncClient]] = None,
     name: Optional[str],
     include_tools: Sequence[str],
     exclude_tools: Sequence[str],
     namespace: Optional[str],
-    transport_kwargs: Optional[dict[str, Any]],
+    transport_kwargs: Optional[dict[str, Any]] = None,
 ) -> SessionInfo:
     transport_kwargs = transport_kwargs or {}
     if isinstance(include_tools, str):
@@ -4765,8 +4760,8 @@ def mcp_session_info(
         raise ValueError("Exactly one of `url` or `command` must be provided.")
 
     if url is not None:
-        if args is not None or env is not None:
-            raise ValueError("`args` and `env` only apply with `command`.")
+        if args is not None or env is not None or cwd is not None:
+            raise ValueError("`args`, `env`, and `cwd` only apply with `command`.")
         check_mcp_http_client(headers, http_client, transport_kwargs)
         return HTTPSessionInfo(
             name=name or "",
@@ -4783,9 +4778,9 @@ def mcp_session_info(
     if headers is not None or http_client is not None:
         raise ValueError("`headers` and `http_client` only apply with `url`.")
     if env is not None:
-        if "env" in transport_kwargs:
-            raise ValueError("Provide `env` or `transport_kwargs['env']`, not both.")
         transport_kwargs = {**transport_kwargs, "env": env}
+    if cwd is not None:
+        transport_kwargs = {**transport_kwargs, "cwd": cwd}
     return STDIOSessionInfo(
         name=name or "",
         command=command,
