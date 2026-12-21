@@ -171,7 +171,7 @@ async def test_register_http_mcp_server():
             "required": ["x", "y"],
         }
 
-        await chat.cleanup_mcp_tools()
+        await chat.unregister_mcp_tools_async()
 
 
 @pytest.mark.asyncio
@@ -202,7 +202,7 @@ async def test_register_stdio_mcp_server():
         "required": ["a", "b"],
     }
 
-    await chat.cleanup_mcp_tools()
+    await chat.unregister_mcp_tools_async()
 
 
 @pytest.mark.asyncio
@@ -223,7 +223,7 @@ async def test_mcp_negotiates_modern_protocol_http():
         # which becomes the tool result's value.
         assert res.value == {"result": 3}
 
-        await chat.cleanup_mcp_tools()
+        await chat.unregister_mcp_tools_async()
 
 
 @pytest.mark.asyncio
@@ -244,7 +244,7 @@ async def test_mcp_negotiates_modern_protocol_stdio():
     res = await tool.func.call_async(a=2, b=3)
     assert res.value == {"result": 6}
 
-    await chat.cleanup_mcp_tools()
+    await chat.unregister_mcp_tools_async()
 
 
 @pytest.mark.asyncio
@@ -308,7 +308,7 @@ async def test_register_multiple_mcp_servers():
                 "parameters", "N/A"
             )
 
-        await chat.cleanup_mcp_tools()
+        await chat.unregister_mcp_tools_async()
 
 
 @pytest.mark.vcr
@@ -329,7 +329,7 @@ async def test_call_http_mcp_tool():
         )
         assert "2024-01-01" in await response.get_content()
 
-        await chat.cleanup_mcp_tools()
+        await chat.unregister_mcp_tools_async()
 
 
 @pytest.mark.vcr
@@ -351,7 +351,7 @@ async def test_call_stdio_mcp_tool():
 
     assert "2024-01-01" in await response.get_content()
 
-    await chat.cleanup_mcp_tools()
+    await chat.unregister_mcp_tools_async()
 
 
 class TestMCPErrorHandling:
@@ -375,7 +375,7 @@ class TestMCPErrorHandling:
                 args=[str(MCP_SERVER_DIR / "stdio_current_date.py")],
             )
 
-        await chat.cleanup_mcp_tools()
+        await chat.unregister_mcp_tools_async()
 
     @pytest.mark.asyncio
     async def test_register_invalid_command_error(self):
@@ -445,7 +445,7 @@ class TestMCPErrorHandling:
             res = await chat._tools["mcp_add"].func.call_async(x=1, y=2)
             assert res.value == {"result": 3}
 
-            await chat.cleanup_mcp_tools()
+            await chat.unregister_mcp_tools_async()
 
     @pytest.mark.asyncio
     async def test_invalid_url_error(self):
@@ -485,7 +485,7 @@ class TestMCPCleanup:
         assert len(chat.get_tools()) == 2
 
         # Clean up only session1
-        await chat.cleanup_mcp_tools("session1")
+        await chat.unregister_mcp_tools_async("session1")
 
         assert len(chat._mcp_manager._mcp_sessions) == 1
         assert "session1" not in chat._mcp_manager._mcp_sessions
@@ -496,7 +496,7 @@ class TestMCPCleanup:
         assert len(tools) == 1
         assert tools[0].name == "multiply"
 
-        await chat.cleanup_mcp_tools("session2")
+        await chat.unregister_mcp_tools_async("session2")
 
     @pytest.mark.asyncio
     async def test_cleanup_all_sessions(self):
@@ -522,7 +522,7 @@ class TestMCPCleanup:
         assert len(chat.get_tools()) == 2
 
         # Clean up all sessions
-        await chat.cleanup_mcp_tools()
+        await chat.unregister_mcp_tools_async()
 
         assert len(chat._mcp_manager._mcp_sessions) == 0
         assert len(chat.get_tools()) == 0
@@ -536,7 +536,7 @@ class TestMCPCleanup:
         with pytest.warns(
             UserWarning, match="Cannot close MCP session named 'nonexistent'"
         ):
-            await chat.cleanup_mcp_tools("nonexistent")
+            await chat.unregister_mcp_tools_async("nonexistent")
 
     # TODO: maybe support this?
     # @pytest.mark.asyncio
@@ -577,7 +577,7 @@ class TestMCPToolFiltering:
         assert len(tools) == 1
         assert tools[0].name == "subtract"
 
-        await chat.cleanup_mcp_tools()
+        await chat.unregister_mcp_tools_async()
 
     @pytest.mark.asyncio
     async def test_exclude_tools_filter(self):
@@ -594,7 +594,7 @@ class TestMCPToolFiltering:
         assert len(tools) == 1
         assert tools[0].name == "multiply"
 
-        await chat.cleanup_mcp_tools()
+        await chat.unregister_mcp_tools_async()
 
     @pytest.mark.asyncio
     async def test_include_nonexistent_tool(self):
@@ -612,7 +612,7 @@ class TestMCPToolFiltering:
         tools = chat.get_tools()
         assert len(tools) == 0
 
-        await chat.cleanup_mcp_tools()
+        await chat.unregister_mcp_tools_async()
 
     @pytest.mark.asyncio
     async def test_exclude_all_tools(self):
@@ -629,7 +629,7 @@ class TestMCPToolFiltering:
         tools = chat.get_tools()
         assert len(tools) == 0
 
-        await chat.cleanup_mcp_tools()
+        await chat.unregister_mcp_tools_async()
 
 
 class TestMCPTransportKwargs:
@@ -651,7 +651,7 @@ class TestMCPTransportKwargs:
         tools = chat.get_tools()
         assert len(tools) == 2
 
-        await chat.cleanup_mcp_tools()
+        await chat.unregister_mcp_tools_async()
 
     @pytest.mark.asyncio
     async def test_http_transport_kwargs(self):
@@ -687,7 +687,7 @@ class TestStatelessRegistration:
             res = await info.tools["add"].func.call_async(x=1, y=2)
             assert res.value == {"result": 3}
 
-            closed = await manager.close_sessions()
+            closed = await manager.close_sessions_async()
             assert [s.name for s in closed] == ["test"]
             assert not manager.has_registrations
 
@@ -703,7 +703,7 @@ class TestStatelessRegistration:
             assert manager.has_open_sessions
             res = await info.tools["add"].func.call_async(x=2, y=2)
             assert res.value == {"result": 4}
-            await manager.close_sessions()
+            await manager.close_sessions_async()
 
     @pytest.mark.asyncio
     async def test_stateless_registration_legacy_server_raises(self):
@@ -761,7 +761,7 @@ class TestRegisterMCPToolsAsync:
             res = await chat._tools["add"].func.call_async(x=1, y=2)
             assert res.value == {"result": 3}
 
-            await chat.cleanup_mcp_tools()
+            await chat.unregister_mcp_tools_async()
             assert "add" not in chat._tools
             assert not chat._mcp_manager.has_registrations
 
@@ -789,12 +789,12 @@ class TestRegisterMCPToolsAsync:
             )
             res = await info.tools["add"].func.call_async(x=1, y=2)
             assert res.value == {"result": 3}
-            await manager.close_sessions()
+            await manager.close_sessions_async()
 
     @pytest.mark.asyncio
     async def test_close_async_keeps_stateless_registrations(self):
         # Nothing is held open for them, and their tools stay registered, so
-        # cleanup_mcp_tools() must still be able to remove them afterwards
+        # unregister_mcp_tools_async() must still be able to remove them afterwards
         chat = ChatOpenAI()
         async with http_mcp_server("http_add.py") as url:
             await chat.register_mcp_tools_async(url=url)
@@ -803,7 +803,7 @@ class TestRegisterMCPToolsAsync:
             res = await chat._tools["add"].func.call_async(x=1, y=2)
             assert res.value == {"result": 3}
 
-            await chat.cleanup_mcp_tools()
+            await chat.unregister_mcp_tools_async()
             assert "add" not in chat._tools
 
     @pytest.mark.asyncio
@@ -818,7 +818,7 @@ class TestRegisterMCPToolsAsync:
 
             res = await chat._tools["echo"].func.call_async(text="hi")
             assert res.value == "hi"
-            await chat.cleanup_mcp_tools()
+            await chat.unregister_mcp_tools_async()
 
     @pytest.mark.asyncio
     async def test_stdio_persistent_by_default(self):
@@ -830,7 +830,7 @@ class TestRegisterMCPToolsAsync:
         assert chat._mcp_manager.has_open_sessions
         res = await chat._tools["multiply"].func.call_async(a=2, b=3)
         assert res.value == {"result": 6}
-        await chat.cleanup_mcp_tools()
+        await chat.unregister_mcp_tools_async()
 
     @pytest.mark.asyncio
     async def test_namespace_and_include(self):
@@ -844,7 +844,7 @@ class TestRegisterMCPToolsAsync:
         assert set(chat._tools) == {"ns_multiply"}
         res = await chat._tools["ns_multiply"].func.call_async(a=2, b=3)
         assert res.value == {"result": 6}
-        await chat.cleanup_mcp_tools()
+        await chat.unregister_mcp_tools_async()
 
     @pytest.mark.asyncio
     async def test_overlapping_tools_rolls_back(self):
@@ -995,6 +995,80 @@ class TestStdioArguments:
             )
 
 
+class TestUnregister:
+    def test_stops_server_and_keeps_provider_open(self, monkeypatch):
+        chat = ChatOpenAI()
+        closed = []
+        monkeypatch.setattr(chat.provider, "close", lambda: closed.append(True))
+        chat.register_mcp_tools(command=sys.executable, args=STATEFUL)
+        pid = chat._tools["get_pid"].func().value["result"]
+
+        chat.unregister_mcp_tools()
+
+        assert wait_for_exit(pid)
+        assert not chat._tools
+        assert not chat._mcp_manager.has_registrations
+        assert not closed
+
+    @pytest.mark.parametrize("server", ["http_auth.py", "http_legacy_stub.py"])
+    def test_http_servers(self, server):
+        chat = ChatOpenAI()
+        with sync_http_mcp_server(server) as url:
+            chat.register_mcp_tools(url=url, headers={"Authorization": "Bearer secret"})
+            assert chat._tools
+            chat.unregister_mcp_tools()
+        assert not chat._tools
+        assert not chat._mcp_manager.has_registrations
+
+    def test_by_name_leaves_other_tools(self):
+        def mine() -> int:
+            return 1
+
+        with ChatOpenAI() as chat:
+            chat.register_tool(mine)
+            for name in ["a", "b"]:
+                chat.register_mcp_tools(
+                    command=sys.executable,
+                    args=STATEFUL,
+                    name=name,
+                    namespace=name,
+                    include_tools=["get_pid"],
+                )
+            chat.unregister_mcp_tools("a")
+            assert set(chat._tools) == {"mine", "b.get_pid"}
+            assert chat._mcp_manager.open_session_names == ["b"]
+
+    def test_unknown_name_warns(self):
+        with pytest.warns(UserWarning, match="nonexistent"):
+            ChatOpenAI().unregister_mcp_tools("nonexistent")
+
+    def test_can_replace_a_crashed_server(self):
+        with ChatOpenAI() as chat:
+            chat.register_mcp_tools(command=sys.executable, args=STATEFUL)
+            pid = chat._tools["get_pid"].func().value["result"]
+            os.kill(pid, signal.SIGKILL)
+            with pytest.raises(RuntimeError, match="Lost connection"):
+                chat._tools["get_pid"].func()
+
+            chat.unregister_mcp_tools()
+            chat.register_mcp_tools(command=sys.executable, args=STATEFUL)
+            assert chat._tools["get_pid"].func().value["result"] != pid
+
+    def test_duplicate_server_error_suggests_name(self):
+        with ChatOpenAI() as chat:
+            chat.register_mcp_tools(
+                command=sys.executable, args=STATEFUL, namespace="one"
+            )
+            with pytest.raises(ValueError, match="`name=`"):
+                chat.register_mcp_tools(
+                    command=sys.executable, args=STATEFUL, namespace="two"
+                )
+            chat.register_mcp_tools(
+                command=sys.executable, args=STATEFUL, namespace="two", name="two"
+            )
+            assert "two.get_pid" in chat._tools
+
+
 class HTTPClients:
     """An `http_client` function that remembers the clients it made."""
 
@@ -1088,7 +1162,7 @@ class TestMCPDeprecations:
             assert chat._mcp_manager.has_open_sessions
             res = await chat._tools["add"].func.call_async(x=1, y=1)
             assert res.value == {"result": 2}
-            await chat.cleanup_mcp_tools()
+            await chat.unregister_mcp_tools_async()
 
     @pytest.mark.asyncio
     async def test_stdio_async_deprecated(self):
@@ -1098,7 +1172,16 @@ class TestMCPDeprecations:
                 command=sys.executable,
                 args=[str(MCP_SERVER_DIR / "stdio_subtract_multiply.py")],
             )
-        await chat.cleanup_mcp_tools()
+        await chat.unregister_mcp_tools_async()
+
+    @pytest.mark.asyncio
+    async def test_cleanup_mcp_tools_deprecated(self):
+        chat = ChatOpenAI()
+        await chat.register_mcp_tools_async(command=sys.executable, args=STATEFUL)
+        with pytest.warns(DeprecationWarning, match="unregister_mcp_tools"):
+            await chat.cleanup_mcp_tools()
+        assert not chat._tools
+        assert not chat._mcp_manager.has_open_sessions
 
     @pytest.mark.asyncio
     async def test_close_no_warning_for_stateless_registrations(self):

@@ -15,12 +15,12 @@ def test_chat_close_delegates_to_provider():
 @pytest.mark.asyncio
 async def test_chat_close_async_closes_mcp_and_provider():
     chat = ChatOpenAI(model="gpt-4o")
-    chat._mcp_manager.close_sessions = AsyncMock()
+    chat._mcp_manager.close_sessions_async = AsyncMock()
     with patch.object(
         chat.provider, "close_async", new=AsyncMock()
     ) as mock_close:
         await chat.close_async()
-        chat._mcp_manager.close_sessions.assert_awaited_once()
+        chat._mcp_manager.close_sessions_async.assert_awaited_once()
         mock_close.assert_awaited_once()
 
 

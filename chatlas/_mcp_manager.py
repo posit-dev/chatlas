@@ -291,8 +291,7 @@ class MCPSessionManager:
 
     def add_registration(self, session_info: "SessionInfo") -> None:
         name = session_info.name
-        if name in self._mcp_sessions or name in self._registrations:
-            raise ValueError(f"Already connected to an MCP server named: '{name}'.")
+        self.check_name(name)
         self._registrations[name] = session_info
 
     def remove_registration(self, name: str) -> "SessionInfo | None":
@@ -359,7 +358,7 @@ class MCPSessionManager:
         finally:
             await session_info.close_session()
 
-    async def close_sessions(self, names: Optional[Sequence[str]] = None):
+    def close_sessions(self, names: Optional[Sequence[str]] = None):
         if names is None:
             names = [*self._mcp_sessions.keys(), *self._registrations.keys()]
 
@@ -369,16 +368,17 @@ class MCPSessionManager:
         closed_sessions: list[SessionInfo] = []
         for x in names:
             if x in self._registrations:
-                removed = self.remove_registration(x)
-                if removed is not None:
-                    closed_sessions.append(removed)
-                continue
-            session = await asyncio.to_thread(self.close_held_session, x)
-            if session is None:
-                continue
-            closed_sessions.append(session)
+                session = self.remove_registration(x)
+            else:
+                session = self.close_held_session(x)
+            if session is not None:
+                closed_sessions.append(session)
 
         return closed_sessions
+
+    async def close_sessions_async(self, names: Optional[Sequence[str]] = None):
+        # Stopping a held session blocks until its server exits
+        return await asyncio.to_thread(self.close_sessions, names)
 
     def close_held_session(self, name: str) -> SessionInfo | None:
         session = self.remove_session(name)
@@ -390,9 +390,15 @@ class MCPSessionManager:
 
     def add_session(self, session_info: SessionInfo) -> None:
         name = session_info.name
-        if name in self._mcp_sessions or name in self._registrations:
-            raise ValueError(f"Already connected to an MCP server named: '{name}'.")
+        self.check_name(name)
         self._mcp_sessions[name] = session_info
+
+    def check_name(self, name: str) -> None:
+        if name in self._mcp_sessions or name in self._registrations:
+            raise ValueError(
+                f"Already connected to an MCP server named: '{name}'. "
+                "Provide a different `name=` to register another one."
+            )
 
     def remove_session(self, name: str) -> SessionInfo | None:
         if name not in self._mcp_sessions:

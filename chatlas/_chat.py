@@ -268,8 +268,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         session.on_ended(chat.close)
         ```
         """
-        for name in self._mcp_manager.open_session_names:
-            self._mcp_manager.close_held_session(name)
+        self._mcp_manager.close_sessions(self._mcp_manager.open_session_names)
         self.provider.close()
 
     async def close_async(self) -> None:
@@ -279,7 +278,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         Like `close()`, this releases the provider's resources and closes any
         MCP servers that chatlas keeps open.
         """
-        await self._mcp_manager.close_sessions(self._mcp_manager.open_session_names)
+        await self._mcp_manager.close_sessions_async(
+            self._mcp_manager.open_session_names
+        )
         await self.provider.close_async()
 
     def __enter__(self):
@@ -2457,7 +2458,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         try:
             self._register_session_tools(session_info)
         except ValueError:
-            run_coro_sync(manager.close_sessions([session_info.name]))
+            manager.close_sessions([session_info.name])
             raise
 
     async def _register_mcp_tools_async_impl(self, info: SessionInfo) -> None:
@@ -2475,7 +2476,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         try:
             self._register_session_tools(session_info)
         except ValueError:
-            await manager.close_sessions([session_info.name])
+            await manager.close_sessions_async([session_info.name])
             raise
 
     async def register_mcp_tools_http_stream_async(
@@ -2612,7 +2613,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         try:
             self._register_session_tools(session_info)
         except ValueError:
-            await self._mcp_manager.close_sessions([session_info.name])
+            await self._mcp_manager.close_sessions_async([session_info.name])
             raise
 
     async def register_mcp_tools_stdio_async(
@@ -2751,40 +2752,84 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         try:
             self._register_session_tools(session_info)
         except ValueError:
-            await self._mcp_manager.close_sessions([session_info.name])
+            await self._mcp_manager.close_sessions_async([session_info.name])
             raise
 
-    async def cleanup_mcp_tools(self, names: Optional[Sequence[str]] = None):
+    def unregister_mcp_tools(self, names: Optional[str | Sequence[str]] = None) -> None:
         """
-        Close MCP server connections (and remove their corresponding tools).
+        Remove tools registered from MCP servers, and disconnect from the servers.
 
-        For an HTTP server on MCP revision 2026-07-28 or later, nothing is held
-        open, so this simply unregisters the tools. For a server that chatlas
-        keeps open (a stdio server, or an HTTP server on an older revision),
-        this also closes the connection and stops the stdio server's process.
-
-        This method closes the MCP client sessions and removes the tools registered
-        from the MCP servers. If a specific `name` is provided, it will only clean
-        up the tools and session associated with that name. If no name is provided,
-        it will clean up all registered MCP tools and sessions.
+        This also stops any server that chatlas started (i.e., one registered
+        with a `command`). The chat itself stays usable. When you're done with
+        the chat altogether, use `.close()` instead.
 
         Parameters
         ----------
         names
-            If provided, only clean up the tools and session associated
-            with these names. If not provided, clean up all registered MCP tools and sessions.
+            The name(s) of the MCP servers to remove, as given by the `name`
+            passed to `.register_mcp_tools()` (or, by default, the name the
+            server reports). If not provided, all MCP servers are removed.
 
-        Returns
-        -------
-        None
+        Examples
+        --------
+        ```python
+        chat.register_mcp_tools(url="http://localhost:8000/mcp", name="my_server")
+        chat.unregister_mcp_tools("my_server")
+        ```
+
+        See Also
+        --------
+        * `.unregister_mcp_tools_async()` : The same, for async code.
         """
-        closed_sessions = await self._mcp_manager.close_sessions(names)
+        self._remove_session_tools(self._mcp_manager.close_sessions(names))
 
-        # Remove relevant MCP tools from the main tools registry
-        for session in closed_sessions:
+    async def unregister_mcp_tools_async(
+        self, names: Optional[str | Sequence[str]] = None
+    ) -> None:
+        """
+        Remove tools registered from MCP servers, and disconnect from the servers
+        (async).
+
+        The async counterpart of `.unregister_mcp_tools()`, for async code
+        (e.g., a Shiny app).
+
+        Parameters
+        ----------
+        names
+            The name(s) of the MCP servers to remove, as given by the `name`
+            passed to `.register_mcp_tools_async()` (or, by default, the name
+            the server reports). If not provided, all MCP servers are removed.
+        """
+        self._remove_session_tools(await self._mcp_manager.close_sessions_async(names))
+
+    def _remove_session_tools(self, sessions: Sequence[SessionInfo]) -> None:
+        for session in sessions:
             for tool_name in session.tools:
-                if tool_name in self._tools:
-                    del self._tools[tool_name]
+                self._tools.pop(tool_name, None)
+
+    async def cleanup_mcp_tools(self, names: Optional[Sequence[str]] = None):
+        """
+        Remove tools registered from MCP servers, and disconnect from the servers.
+
+        ::: {.callout-warning}
+        Deprecated: use `.unregister_mcp_tools_async()` (or, from synchronous
+        code, `.unregister_mcp_tools()`) instead.
+        :::
+
+        Parameters
+        ----------
+        names
+            The name(s) of the MCP servers to remove. If not provided, all MCP
+            servers are removed.
+        """
+        warnings.warn(
+            "`.cleanup_mcp_tools()` is deprecated and will be removed in a future "
+            "release. Use `.unregister_mcp_tools_async()` (or the synchronous "
+            "`.unregister_mcp_tools()`) instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        await self.unregister_mcp_tools_async(names)
 
     def register_tool(
         self,
