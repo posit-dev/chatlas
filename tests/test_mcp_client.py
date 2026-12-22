@@ -1057,7 +1057,7 @@ class TestUnregister:
                     include_tools=["get_pid"],
                 )
             chat.unregister_mcp_tools("a")
-            assert set(chat._tools) == {"mine", "b.get_pid"}
+            assert set(chat._tools) == {"mine", "b_get_pid"}
             assert chat._mcp_manager.open_session_names == ["b"]
 
     def test_unknown_name_warns(self):
@@ -1116,7 +1116,7 @@ class TestUnregister:
             chat.register_mcp_tools(
                 command=sys.executable, args=STATEFUL, namespace="two", name="two"
             )
-            assert "two.get_pid" in chat._tools
+            assert "two_get_pid" in chat._tools
 
 
 class HTTPClients:

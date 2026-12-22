@@ -2280,7 +2280,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             Names of tools not to register. Mutually exclusive with
             `include_tools`.
         namespace
-            A prefix for tool names (i.e., `namespace.tool_name`), to avoid
+            A prefix for tool names (i.e., `namespace_tool_name`), to avoid
             collisions with other tools. The LLM sees it, so make it meaningful.
 
         Returns
