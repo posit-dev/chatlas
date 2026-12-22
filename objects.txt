@@ -238,6 +238,8 @@ chatlas.Round py:class 1 reference/Round.html#chatlas.Round -
 chatlas._round.Round py:class 1 reference/Round.html#chatlas.Round chatlas.Round
 chatlas.token_usage py:function 1 reference/token_usage.html#chatlas.token_usage -
 chatlas._tokens.token_usage py:function 1 reference/token_usage.html#chatlas.token_usage chatlas.token_usage
+chatlas.update_model_prices py:function 1 reference/update_model_prices.html#chatlas.update_model_prices -
+chatlas._prices.update_model_prices py:function 1 reference/update_model_prices.html#chatlas.update_model_prices chatlas.update_model_prices
 chatlas.Provider.base_url py:attribute 1 reference/Provider.html#chatlas.Provider.base_url -
 chatlas._provider.Provider.base_url py:attribute 1 reference/Provider.html#chatlas.Provider.base_url chatlas.Provider.base_url
 chatlas.Provider.batch_poll py:function 1 reference/Provider.html#chatlas.Provider.batch_poll -

@@ -616,6 +616,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">token_usage</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/update_model_prices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">update_model_prices</span></a>
+  </div>
+</li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
@@ -967,7 +973,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="even">
 <td>cache</td>
 <td><a href="https://docs.python.org/3/library/typing.html#typing.Literal">Literal</a>['auto', '5m', '1h', 'none']</td>
-<td>Prompt caching for <code>api="converse"</code> and <code>api="messages"</code>. The Responses API caches automatically, so this must be left at <code>"auto"</code> when <code>api="responses"</code>.</td>
+<td>Prompt caching for <code>api="converse"</code> and <code>api="messages"</code>. The Responses API caches automatically, so this must be left at <code>"auto"</code> when <code>api="responses"</code>. With <code>api="converse"</code>, <code>"auto"</code> enables caching for Claude and Nova models. It can’t identify the model behind an application inference profile ARN, so set <code>"5m"</code> or <code>"1h"</code> for those.</td>
 <td><code>'auto'</code></td>
 </tr>
 <tr class="odd">

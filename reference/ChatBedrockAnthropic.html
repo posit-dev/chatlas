@@ -616,6 +616,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">token_usage</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/update_model_prices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">update_model_prices</span></a>
+  </div>
+</li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
@@ -972,8 +978,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td>cache</td>
-<td><a href="https://docs.python.org/3/library/typing.html#typing.Literal">Literal</a>['5m', 'none']</td>
-<td>How long to cache inputs? Defaults to “5m” (5-minute TTL), matching <code>ChatAnthropic</code>. Set to “none” to disable caching. Note that Bedrock only supports a 5-minute TTL (unlike the direct Anthropic API which also offers “1h”).</td>
+<td><a href="https://docs.python.org/3/library/typing.html#typing.Literal">Literal</a>['5m', '1h', 'none']</td>
+<td>How long to cache inputs? Defaults to “5m” (five minutes). Set to “none” to disable caching or “1h” to cache for one hour.</td>
 <td><code>'5m'</code></td>
 </tr>
 <tr class="odd">

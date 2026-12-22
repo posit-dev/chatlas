@@ -126,6 +126,7 @@ A provider-agnostic representation of content generated during an assistant/user
 |  |  |
 |----|----|
 | [token_usage](../reference/token_usage.llms.md#chatlas.token_usage) | Report on token usage in the current session |
+| [update_model_prices](../reference/update_model_prices.llms.md#chatlas.update_model_prices) | Download the latest model prices |
 
 ## Implement a model provider
 

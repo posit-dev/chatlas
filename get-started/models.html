@@ -664,7 +664,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Different providers may include different metadata fields in the model information, but they all generally include the following key details:</p>
 <ul>
 <li><strong><code>id</code></strong>: Model identifier to use with the <code>Chat</code> constructor</li>
-<li><strong><code>input</code>/<code>output</code>/<code>cached_input</code></strong>: Token pricing in USD per million tokens</li>
+<li><strong><code>input</code>/<code>output</code>/<code>cached_input</code></strong>: Token pricing in USD per million tokens. If a newly released model has no pricing yet, call <code>chatlas.update_model_prices()</code> to download the latest.</li>
 <li><strong><code>max_context_length</code></strong>: The model’s maximum context length in tokens, when the provider reports one</li>
 </ul>
 <p>For the <code>Chat</code> you’re currently using, <a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.get_max_context_length"><code>.get_max_context_length()</code></a> looks up this value for the current model, so you can compare it against <a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.token_count"><code>.token_count(include="complete")</code></a> to see how much of the context window a conversation has used:</p>
