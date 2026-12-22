@@ -23,6 +23,7 @@ from ._utils import LoopThread, lone_exception
 
 if TYPE_CHECKING:
     from mcp import Client, ClientSession
+    from mcp import Tool as MCPTool
     from mcp.types import DiscoverResult
 
     from ._tools import MCPClientFactory
@@ -140,8 +141,8 @@ class SessionInfo(ABC):
             raise ValueError("Session must be opened before requesting tools.")
 
         # Request the MCP tools available
-        response = await client.list_tools()
-        tool_names = set(x.name for x in response.tools)
+        tools = await list_tools(client, self.include_tools)
+        tool_names = set(x.name for x in tools)
 
         # Warn if tools are mis-specified
         include = set(self.include_tools or [])
@@ -169,7 +170,7 @@ class SessionInfo(ABC):
 
         # Apply namespace and convert to chatlas.Tool instances
         self_tools: dict[str, Tool | ToolBuiltIn] = {}
-        for tool in response.tools:
+        for tool in tools:
             if tool.name not in tool_names:
                 continue
             # Only the chatlas-side name is namespaced: the server must still be
@@ -358,6 +359,25 @@ class MCPSessionManager:
         session = self._mcp_sessions[name]
         del self._mcp_sessions[name]
         return session
+
+
+async def list_tools(client: Client, include: Sequence[str] = ()) -> list[MCPTool]:
+    """List every page of tools, or just enough of them to find all of `include`."""
+    tools: list[MCPTool] = []
+    missing = set(include)
+    cursor: str | None = None
+    seen: set[str] = set()
+    while True:
+        response = await client.list_tools(cursor=cursor)
+        tools.extend(response.tools)
+        missing.difference_update(x.name for x in response.tools)
+        if include and not missing:
+            return tools
+        cursor = response.next_cursor
+        # A repeated cursor would otherwise loop forever
+        if cursor is None or cursor in seen:
+            return tools
+        seen.add(cursor)
 
 
 @contextmanager

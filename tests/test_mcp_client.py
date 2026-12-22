@@ -967,6 +967,28 @@ class TestRegisterMCPToolsSync:
             )
 
 
+class TestToolPages:
+    # "looping": a misbehaving server that repeats a cursor
+    @pytest.mark.parametrize("pages", ["two", "looping"])
+    def test_registers_tools_from_every_page(self, pages, monkeypatch):
+        monkeypatch.setenv("MCP_TOOL_PAGES", pages)
+        with ChatOpenAI() as chat, sync_http_mcp_server("http_legacy_stub.py") as url:
+            chat.register_mcp_tools(url=url)
+            assert set(chat._tools) == {"echo", "echo2"}
+
+    def test_stops_once_every_included_tool_is_found(self, monkeypatch):
+        monkeypatch.setenv("MCP_TOOL_PAGES", "broken")
+        with ChatOpenAI() as chat, sync_http_mcp_server("http_legacy_stub.py") as url:
+            chat.register_mcp_tools(url=url, include_tools=["echo"])
+            assert set(chat._tools) == {"echo"}
+
+    def test_included_tool_on_a_later_page(self, monkeypatch):
+        monkeypatch.setenv("MCP_TOOL_PAGES", "two")
+        with ChatOpenAI() as chat, sync_http_mcp_server("http_legacy_stub.py") as url:
+            chat.register_mcp_tools(url=url, include_tools=["echo2"])
+            assert set(chat._tools) == {"echo2"}
+
+
 class TestStdioArguments:
     def test_env_reaches_the_server(self, tmp_path):
         pid_file = tmp_path / "pid"
