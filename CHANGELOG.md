@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * `ChatSnowflake()` now supports the newest Claude models (e.g., `claude-sonnet-5-5`), images, PDFs, prompt caching (see `cache`), and structured output with nested data models. It also reports token usage for streamed responses. (#562)
 * `ChatSnowflake()` can now pick up credentials from `SNOWFLAKE_*` environment variables or Posit Workbench, and gains a `credentials` parameter for supplying your own (possibly expiring) token. (#562)
+* In a Shiny app on Posit Connect, `ChatSnowflake()` can now use each viewer's own Snowflake credentials. Set `SNOWFLAKE_ACCOUNT` and add a Snowflake OAuth integration to the app. (#PRNUM)
 * `pip install "chatlas[snowflake]"` is now much lighter, and works on Python 3.13+. (#442, #562)
 * `ChatOpenRouter()` now uses prompt caching for Claude models by default, which makes follow-up turns in long conversations much cheaper. Use `cache="1h"` to cache for longer or `cache="none"` to opt out. (#553)
 * `ChatOpenRouter()` now reports the actual cost of each request (previously always `None`), and its `.list_models()` returns OpenRouter's own prices and context lengths. (#514)

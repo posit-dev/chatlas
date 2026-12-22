@@ -1,11 +1,15 @@
 from types import SimpleNamespace
+from urllib.parse import parse_qsl
 
+import httpx2
 import pytest
 from chatlas import ChatAnthropic, ChatOpenAI
 from chatlas._connect import (
     CONNECT_VIEWER_TOKEN_HEADER,
+    ConnectCredentialsError,
     _connect_viewer_token,
     _is_connect_gateway_url,
+    connect_viewer_credentials,
     connect_viewer_headers,
 )
 
@@ -124,3 +128,115 @@ def test_chat_perform_args_no_header_off_gateway(connect_env, viewer_token):
         model=chat.get_model_object(),
     )
     assert CONNECT_VIEWER_TOKEN_HEADER not in (kwargs.get("extra_headers") or {})
+
+
+SNOWFLAKE_HOST = "acct.snowflakecomputing.com"
+
+
+class FakeConnect:
+    """Stands in for the parts of Connect's API that hand out viewer tokens."""
+
+    def __init__(self):
+        self.integrations = {
+            "guid-1": ("snowflake", "Viewer", f"https://{SNOWFLAKE_HOST}")
+        }
+        self.token: "str | None" = "token-1"
+        self.exchanges: list[dict[str, str]] = []
+
+    def handle(self, request: httpx2.Request) -> httpx2.Response:
+        assert request.headers["Authorization"] == "Key connect-key"
+        path = request.url.path.removeprefix("/__api__/v1/")
+        if path == "content/content-1/oauth/integrations/associations":
+            return httpx2.Response(
+                200,
+                json=[
+                    {
+                        "oauth_integration_guid": guid,
+                        "oauth_integration_template": template,
+                        "oauth_integration_auth_type": auth_type,
+                    }
+                    for guid, (template, auth_type, _) in self.integrations.items()
+                ],
+            )
+        if path == "oauth/integrations/credentials":
+            self.exchanges.append(dict(parse_qsl(request.content.decode())))
+            return httpx2.Response(
+                200, json={"access_token": self.token, "expires_in": 600}
+            )
+        guid = path.removeprefix("oauth/integrations/")
+        return httpx2.Response(
+            200, json={"config": {"account_url": self.integrations[guid][2]}}
+        )
+
+
+@pytest.fixture
+def connect(connect_env, viewer_token, monkeypatch):
+    monkeypatch.setenv("CONNECT_API_KEY", "connect-key")
+    monkeypatch.setenv("CONNECT_CONTENT_GUID", "content-1")
+    fake = FakeConnect()
+    client = httpx2.Client(transport=httpx2.MockTransport(fake.handle))
+    monkeypatch.setattr("chatlas._connect.httpx2.get", client.get)
+    monkeypatch.setattr("chatlas._connect.httpx2.post", client.post)
+    return fake
+
+
+def snowflake_credentials():
+    return connect_viewer_credentials(
+        "snowflake", host=SNOWFLAKE_HOST, host_field="account_url"
+    )
+
+
+def test_viewer_credentials_are_exchanged_for_the_session_token(connect):
+    credentials = snowflake_credentials()
+    assert credentials is not None
+    assert credentials() == "token-1"
+    assert len(connect.exchanges) == 1
+    assert connect.exchanges[0]["subject_token"] == "token"
+    assert connect.exchanges[0]["audience"] == "guid-1"
+
+
+def test_viewer_credentials_are_refreshed_near_expiry(connect, monkeypatch):
+    now = 1000.0
+    monkeypatch.setattr("chatlas._connect.time.time", lambda: now)
+    credentials = snowflake_credentials()
+    assert credentials is not None
+    connect.token = "token-2"
+    now += 500
+    assert credentials() == "token-1"
+    now += 50
+    assert credentials() == "token-2"
+
+
+@pytest.mark.parametrize(
+    "integration",
+    [
+        ("databricks", "Viewer", f"https://{SNOWFLAKE_HOST}"),
+        ("snowflake", "Service Account", f"https://{SNOWFLAKE_HOST}"),
+        ("snowflake", "Viewer", "https://other.snowflakecomputing.com"),
+    ],
+)
+def test_tokens_for_other_services_are_never_requested(connect, integration):
+    connect.integrations = {"guid-2": integration}
+    assert snowflake_credentials() is None
+    assert connect.exchanges == []
+
+
+def test_matching_integration_is_picked_from_several(connect):
+    connect.integrations = {
+        "guid-0": ("snowflake", "Viewer", "https://other.snowflakecomputing.com"),
+        **connect.integrations,
+    }
+    assert snowflake_credentials() is not None
+    assert [x["audience"] for x in connect.exchanges] == ["guid-1"]
+
+
+def test_viewer_not_logged_in(connect):
+    connect.token = None
+    with pytest.raises(ConnectCredentialsError, match="log in"):
+        snowflake_credentials()
+
+
+def test_no_viewer_credentials_without_a_viewer(connect, monkeypatch):
+    monkeypatch.setattr("chatlas._connect._connect_viewer_token", lambda: None)
+    assert snowflake_credentials() is None
+    assert connect.exchanges == []

@@ -88,6 +88,12 @@ def ChatSnowflake(
     programmatic access token) or `SNOWFLAKE_USER` and `SNOWFLAKE_PRIVATE_KEY`
     (a PEM-encoded private key, or a path to one). On Posit Workbench, it uses
     your Workbench-managed Snowflake credentials.
+
+    In a Shiny app on Posit Connect, `ChatSnowflake()` uses the viewer's own
+    Snowflake credentials if the app has a Snowflake [OAuth
+    integration](https://docs.posit.co/connect/user/oauth-integrations/) for
+    `SNOWFLAKE_ACCOUNT`. Create the chat inside the `server` function so that
+    each viewer gets their own.
     :::
 
     Examples
