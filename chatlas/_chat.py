@@ -2119,7 +2119,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             List of tool names to exclude. This parameter and `include_tools`
             are mutually exclusive.
         namespace
-            A namespace to prepend to tool names (i.e., `namespace.tool_name`)
+            A namespace to prepend to tool names (i.e., `namespace_tool_name`)
             from this MCP server. This is primarily useful to avoid name
             collisions with other tools already registered with the chat. This
             namespace applies when tools are advertised to the LLM, so try
@@ -2258,7 +2258,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             List of tool names to exclude. This parameter and `include_tools`
             are mutually exclusive.
         namespace
-            A namespace to prepend to tool names (i.e., `namespace.tool_name`)
+            A namespace to prepend to tool names (i.e., `namespace_tool_name`)
             from this MCP server. This is primarily useful to avoid name
             collisions with other tools already registered with the chat. This
             namespace applies when tools are advertised to the LLM, so try

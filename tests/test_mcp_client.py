@@ -374,10 +374,10 @@ class TestMCPErrorHandling:
             # Should have both tools with different names
             tools = chat.get_tools()
             tool_names = {tool.name for tool in tools}
-            assert tool_names == {"add", "mcp.add"}
+            assert tool_names == {"add", "mcp_add"}
 
             # The namespaced tool should still call the server's own tool name
-            res = await chat._tools["mcp.add"].func(x=1, y=2)
+            res = await chat._tools["mcp_add"].func(x=1, y=2)
             assert res.value == {"result": 3}
 
             await chat.cleanup_mcp_tools()
