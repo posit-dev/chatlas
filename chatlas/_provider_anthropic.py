@@ -2084,14 +2084,19 @@ def anthropic_mcp_content(
 
     request = None
     for x in blocks:
+        if getattr(x, "type", None) != "mcp_tool_use":
+            continue
+        if getattr(x, "id", None) != param["tool_use_id"]:
+            continue
         call = anthropic_mcp_block(x)
-        if call is not None and call.get("id") == param["tool_use_id"]:
+        if call is not None:
             request = ContentMCPToolRequest(
                 id=call["id"],
                 name=call["name"],
                 arguments=call["input"],
                 server_name=call["server_name"],
             )
+        break
     if request is None:
         raise ValueError(f"No MCP tool call has the id '{param['tool_use_id']}'.")
 
