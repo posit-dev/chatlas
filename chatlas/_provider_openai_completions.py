@@ -284,7 +284,6 @@ class OpenAICompletionsProvider(
             **(kwargs or {}),
         }
 
-        # A seed from `set_model_params()` or the request kwargs takes precedence
         if self._seed is not None and "seed" not in kwargs_full:
             kwargs_full["seed"] = self._seed
 
