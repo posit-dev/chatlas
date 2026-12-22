@@ -72,7 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Token counts and cost estimates are now more accurate:
   * Usage is no longer under-reported for `ChatGoogle()`/`ChatVertex()` with built-in tools such as URL context and search, for streamed `ChatAnthropic()`/`ChatBedrockAnthropic()` turns that use server tools such as web search, or in `token_usage()` for structured-output responses that were billed but couldn't be used (e.g. because they were truncated). (#485, #466, #538)
   * Prompt-caching costs are now estimated correctly: `.get_tokens()` includes cache reads in totals and counts cache writes correctly for Claude and Bedrock, and costs for `ChatOpenAI()`, `ChatAzureOpenAI()`, and `ChatBedrock()` include GPT-5.6+ cache-write premiums. `.get_cost(token_price=...)` charges Claude cache writes at your input rate without a premium. (#517, #520, #521)
-  * `.get_cost()` now works for `ChatPerplexity()`, using the actual charge Perplexity reports for each request. Before, it always raised a `KeyError`.
+  * `.get_cost()` now works for `ChatPerplexity()`, using the actual charge Perplexity reports for each request. Before, it always raised a `KeyError`. (#552)
   * `token_usage()` costs now match `.get_cost()` for OpenAI's `flex` and `priority` service tiers. (#517)
   * `.get_tokens()` no longer errors when the conversation ends with an unanswered user turn or doesn't strictly alternate between user and assistant turns. (#445)
 * Several problems with tools are fixed:
