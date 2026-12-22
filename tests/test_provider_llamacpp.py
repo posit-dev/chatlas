@@ -91,7 +91,7 @@ def test_llamacpp_no_model_loaded(monkeypatch):
         "chatlas._provider_llamacpp.llamacpp_model_info", lambda base_url, api_key: []
     )
 
-    with pytest.raises(ValueError, match="No models are loaded"):
+    with pytest.raises(ValueError, match="no models available"):
         ChatLlamaCpp()
 
 
@@ -121,7 +121,7 @@ def test_llamacpp_unavailable_model(monkeypatch):
     with pytest.raises(
         ValueError,
         match=r"Model 'not-a-real-model' is not available in llama\.cpp\. "
-        r"Loaded models: gemma3-1b, old-server",
+        r"Available models: gemma3-1b, old-server",
     ):
         ChatLlamaCpp(model="not-a-real-model")
 

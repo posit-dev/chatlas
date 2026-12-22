@@ -67,9 +67,9 @@ def ChatLlamaCpp(
     Parameters
     ----------
     model
-        The model to use for the chat. If `None` (the default), uses whichever
-        model the llama.cpp server has loaded. Use `.list_models()` to see all
-        options.
+        The model to use for the chat. If `None` (the default), uses the first
+        model the server lists, which is the loaded model unless you've set the
+        server up to serve several. Use `.list_models()` to see all options.
     system_prompt
         A system prompt to set the behavior of the assistant.
     base_url
@@ -118,12 +118,12 @@ def ChatLlamaCpp(
 
     if model is None:
         if not model_ids:
-            raise ValueError("No models are loaded in the llama.cpp server.")
+            raise ValueError("The llama.cpp server has no models available.")
         model = Model(name=model_ids[0])
     elif model.name not in model_ids:
         raise ValueError(
             f"Model {model.name!r} is not available in llama.cpp. "
-            f"Loaded models: {', '.join(model_ids)}"
+            f"Available models: {', '.join(model_ids)}"
         )
 
     if isinstance(seed, MISSING_TYPE):
