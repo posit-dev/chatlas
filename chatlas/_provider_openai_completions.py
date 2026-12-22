@@ -284,7 +284,7 @@ class OpenAICompletionsProvider(
             **(kwargs or {}),
         }
 
-        if self._seed is not None:
+        if self._seed is not None and "seed" not in kwargs_full:
             kwargs_full["seed"] = self._seed
 
         if tool_schemas:
