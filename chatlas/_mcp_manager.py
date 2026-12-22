@@ -103,6 +103,9 @@ class SessionInfo(ABC):
                 self.make_transport(),
                 mode=self.protocol_version,
                 prior_discover=self.discover_result,
+                # Validating needs the output schema, which a fresh client would
+                # have to list the server's tools again to get, on every call
+                validate_tool_results=False,
             )
 
         return factory

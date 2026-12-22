@@ -14,6 +14,7 @@ import warnings
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import httpx
 import httpx2
@@ -879,6 +880,15 @@ class TestRegisterMCPToolsSync:
             assert not tool._is_async
             res = tool.func(x=1, y=2)
             assert res.value == {"result": 3}
+
+    def test_tool_calls_do_not_relist_tools(self, monkeypatch):
+        with ChatOpenAI() as chat, sync_http_mcp_server("http_add.py") as url:
+            chat.register_mcp_tools(url=url)
+            list_tools = AsyncMock(side_effect=AssertionError("listed tools again"))
+            monkeypatch.setattr("mcp.ClientSession.list_tools", list_tools)
+            tool = chat._tools["add"]
+            assert isinstance(tool, Tool)
+            assert tool.func(x=1, y=2).value == {"result": 3}
 
     def test_unreachable_server_error_names_the_url(self):
         url = f"http://localhost:{_free_port()}/mcp"
