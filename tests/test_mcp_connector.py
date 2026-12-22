@@ -552,6 +552,51 @@ def test_anthropic_replay():
     assert cast(Any, message)["content"][0]["type"] == "text"
 
 
+ANTHROPIC_IMAGE_BLOCKS: tuple[dict[str, Any], ...] = (
+    {
+        "type": "mcp_tool_use",
+        "id": "mcptoolu_2",
+        "name": "screenshot",
+        "server_name": "deepwiki",
+        "input": {},
+    },
+    {
+        "type": "mcp_tool_result",
+        "tool_use_id": "mcptoolu_2",
+        "is_error": False,
+        "content": [
+            {"type": "text", "text": "a chart"},
+            {
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": "image/png",
+                    "data": "aGVsbG8=",
+                },
+            },
+        ],
+    },
+)
+
+
+def test_anthropic_replay_non_text_result():
+    # A result mixing text with an image (or document) block is kept as-is
+    # (see `mcp_result_value()`), not collapsed to its text like an all-text
+    # result. Confirm that payload survives a JSON round trip and replay.
+    provider = anthropic_provider()
+    turn = anthropic_turn(*ANTHROPIC_IMAGE_BLOCKS)
+    result = turn.contents[-1]
+    assert isinstance(result, ContentMCPToolResult)
+    assert result.value == ANTHROPIC_IMAGE_BLOCKS[1]["content"]
+
+    restored = Turn.model_validate_json(turn.model_dump_json())
+    for x in (turn, restored):
+        (message,) = provider._as_message_params([x])
+        content = cast(list[dict[str, Any]], message["content"])
+        content[-1].pop("cache_control")
+        assert content == list(ANTHROPIC_IMAGE_BLOCKS)
+
+
 def test_anthropic_unpaired_request_dropped():
     turn = AssistantTurn(
         [
