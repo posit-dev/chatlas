@@ -696,20 +696,16 @@ def test_chat_posit_set_model_preserves_custom_name_across_family_switches():
     assert anthropic_provider.name == "Custom"
 
 
-def test_chat_posit_set_model_closes_old_provider_on_family_switch():
-    chat = ChatPosit(model="claude-sonnet-4-6", credentials=lambda: "test-token")
-    old_provider = chat.provider
-
-    chat.model = "qwen3-8b"
-
-    assert old_provider._client.is_closed()
-
-    chat = ChatPosit(model="qwen3-8b", credentials=lambda: "test-token")
-    old_provider = chat.provider
-
-    chat.model = "claude-sonnet-4-6"
-
-    assert old_provider._client.is_closed()
+@pytest.mark.parametrize(
+    "model, other",
+    [("claude-sonnet-4-6", "qwen3-8b"), ("qwen3-8b", "claude-sonnet-4-6")],
+)
+def test_switching_a_forks_model_leaves_the_original_usable(model: str, other: str):
+    chat = ChatPosit(model=model, credentials=lambda: "test-token")
+    fork = copy.deepcopy(chat)
+    fork.model = other
+    assert fork.provider is not chat.provider
+    assert not chat.provider._client.is_closed()
 
 
 def test_chat_posit_set_model_within_family_does_not_close_provider():
@@ -733,14 +729,10 @@ def test_posit_openai_provider_strict_keys_off_openai_prefix():
 
 def test_posit_swap_via_chat_model_doesnt_warn():
     chat = ChatPosit(model="claude-sonnet-4-6", credentials=lambda: "test-token")
-    old = chat.provider
-    closed: list[bool] = []
-    old.close = lambda: closed.append(True)  # type: ignore[method-assign]
     with warnings.catch_warnings():
         warnings.simplefilter("error", DeprecationWarning)
         chat.model = "openai/gpt-5"
     assert isinstance(chat.provider, PositOpenAIProvider)
-    assert closed == [True]
     assert chat.get_model_object().name == "openai/gpt-5"
     assert chat.provider._strict_flag(chat.get_model_object()) is True
 

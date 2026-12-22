@@ -1,5 +1,6 @@
 """ChatSnowflake() behavior that doesn't need live credentials."""
 
+import copy
 from unittest.mock import MagicMock
 
 import httpx2
@@ -70,6 +71,18 @@ def test_switching_models_keeps_settings_and_session(monkeypatch: pytest.MonkeyP
     session.close.assert_not_called()
     chat.close()
     session.close.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "model, other",
+    [("claude-sonnet-5-5", "llama3.1-70b"), ("llama3.1-70b", "claude-sonnet-5-5")],
+)
+def test_switching_a_forks_model_leaves_the_original_usable(model: str, other: str):
+    chat = make_chat(model)
+    fork = copy.deepcopy(chat)
+    fork.model = other
+    assert fork.provider is not chat.provider
+    assert not chat.provider._client.is_closed()
 
 
 def test_max_tokens_is_renamed_for_openai_flavor():
