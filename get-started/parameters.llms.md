@@ -29,3 +29,29 @@ When you initialize a `Chat` client, you can pass in a dictionary of HTTP parame
 [![Screenshot of IDE with typing support showing available parameters for HTTP client](../images/client-parameters.png)](../images/client-parameters.png "Screenshot of IDE with typing support showing available parameters for HTTP client")
 
 Screenshot of IDE with typing support showing available parameters for HTTP client
+
+### Custom headers
+
+Internal gateways sometimes require extra headers. For most providers, you can send them with every request via `default_headers`:
+
+``` python
+from chatlas import ChatOpenAICompletions
+
+chat = ChatOpenAICompletions(
+    base_url="https://gateway.example.com/v1",
+    kwargs={"default_headers": {"X-Team": "analytics"}},
+)
+```
+
+### Expiring tokens
+
+If your API key or bearer token expires, pass a function to `api_key` instead of a string. It’s called before each request, so a long-running chat (e.g., in a Shiny app) keeps working as the token changes.
+
+``` python
+chat = ChatOpenAICompletions(
+    base_url="https://gateway.example.com/v1",
+    api_key=lambda: get_token(),
+)
+```
+
+Here, `get_token()` is your own function that returns a current token, ideally caching it until it’s about to expire. This works with `ChatOpenAI()`, `ChatAnthropic()`, `ChatAzureOpenAI()`, and most OpenAI-compatible providers, but not `ChatGoogle()`.
