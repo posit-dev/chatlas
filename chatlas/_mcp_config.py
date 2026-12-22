@@ -68,6 +68,12 @@ def resolve_server(server: MCPServerConfig) -> MCPServerConfig:
         )
     if (server.command is None) == (server.url is None):
         raise ValueError("provide exactly one of `command` or `url`.")
+    if server.command is None and any(
+        x is not None for x in (server.args, server.env, server.cwd)
+    ):
+        raise ValueError("`args`, `env`, and `cwd` only apply with `command`.")
+    if server.url is None and server.headers is not None:
+        raise ValueError("`headers` only applies with `url`.")
     return MCPServerConfig(
         type=server.type,
         command=expand_optional(server.command),

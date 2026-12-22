@@ -103,6 +103,14 @@ class TestReadMCPConfig:
         with pytest.raises(ValueError, match="'a'.*`command` or `url`"):
             read_mcp_config(write_config(a=server))
 
+    @pytest.mark.parametrize(
+        "server",
+        [{"url": "http://x", "args": []}, {"command": "x", "headers": {"A": "b"}}],
+    )
+    def test_mismatched_options(self, write_config, server):
+        with pytest.raises(ValueError, match="'a'.*mcp.json.*only appl"):
+            read_mcp_config(write_config(a=server))
+
     def test_sse_is_unsupported(self, write_config):
         path = write_config(a={"type": "sse", "url": "http://localhost/sse"})
         with pytest.raises(ValueError, match="'a'.*SSE"):
