@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### New features
 
+* MCP tools now work in synchronous chats (e.g. `.chat()`), not just async ones. Register them with the new `Chat.register_mcp_tools()` (or `.register_mcp_tools_async()`), and remove them with `.unregister_mcp_tools()`. If you already have a JSON file of MCP servers (as used by Claude, Cursor, etc.), register them all with `.register_mcp_tools(config="mcp.json")`. These replace `.register_mcp_tools_http_stream_async()`, `.register_mcp_tools_stdio_async()`, and `.cleanup_mcp_tools()`, which are now deprecated. (#462, #546)
 * OpenTelemetry support now makes it easier to monitor and debug an app in production (#470, #447, #524):
   * **Metrics** are now emitted as well as traces: request latency, time to first token, token usage, tool execution time, and model/tool call counts, following the [GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-metrics/).
   * Chat spans also record the server address, request parameters (temperature, max tokens, reasoning level, etc.), finish reason, and, with content capture enabled, the tool definitions sent.
@@ -50,10 +51,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * An explicit `base_url` always wins, now including in `ChatLMStudio()`, where `LMSTUDIO_BASE_URL` used to silently override it.
   * To confirm which endpoint a chat uses, check `chat.provider.base_url` (`None` if the provider can't determine it).
 * `chat.provider.model` is deprecated; use `chat.model` instead. If you've written your own `Provider` subclass, pass `model=chatlas.types.Model("...")` to `Chat()` instead of to your provider, and accept the `model` argument its methods now receive (e.g. `chat_perform()`). (#502)
+* `.register_mcp_tools_http_stream_async()` no longer accepts an `http_client` in `transport_kwargs`. Use `.register_mcp_tools_async(url=..., http_client=lambda: httpx2.AsyncClient(...))` instead. (#462)
 * Structured output now works with more OpenAI-compatible providers, and with data models that have optional fields when using OpenAI models through `ChatOpenRouter()`. This is because most of these providers no longer use OpenAI's strict mode, which some backends reject; OpenAI itself, `ChatGroq()`, `ChatAzureOpenAICompletions()`, and `ChatPosit()` with `openai/` models are unchanged. If structured output becomes less reliable with your provider, pass `strict=True` to `ChatOpenAICompletions()`, `ChatOpenRouter()`, `ChatPortkey()`, or `ChatHuggingFace()`. (#446, #514)
 * When a response calls tools, `.chat_async()` and `.stream_async()` now return exactly the text the model wrote, as `.chat()` and `.stream()` do, instead of adding blank lines (`"\n\n"`) around tool calls. If you show streamed text in your own UI and want visual breaks there, use `content="all"` and handle the tool request/result objects. (#527)
 * OpenTelemetry's `gen_ai.provider.name` now uses the semantic conventions' well-known values (e.g. `gcp.gemini`, `gcp.vertex_ai`, `aws.bedrock`, `azure.ai.openai`, `mistral_ai`) instead of chatlas's own strings, and the `invoke_agent` span's kind is now `internal` (previously `client`). Update any dashboards or alerts that filter on the old values. chatlas also now requires `opentelemetry-api` 1.30 or later. (#470)
 * `pip install "chatlas[eval]"` now requires Python 3.11 or later. (#493)
+* MCP support now requires `mcp>=2.4.0` on Python 3.11 or later. (#462)
 
 ### Bug fixes
 
@@ -75,8 +78,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Several problems with tools are fixed:
   * A tool that returns `Content` objects (as MCP adapters do) no longer makes the next request fail with a 400. (#494)
   * Generator tools ("progressive results") now work with `.chat_async()` and `.stream_async()`. (#455)
-  * MCP tools registered with a `namespace` can now be called. (#458)
+  * MCP tools registered with a `namespace` now work. OpenAI and Anthropic rejected their names, so they're now `namespace_tool_name` instead of `namespace.tool_name`. (#458, #549)
   * `.register_tool()` now keeps the description and parameters of a `Tool` you built yourself, as `.set_tools()` does. (#496)
+  * All of an MCP server's tools are now registered when it lists them over several pages. Previously, only the first page was, without a warning. (#550)
 * `ChatBedrock()` and `ChatBedrockAnthropic()` now work with more models, regions, and inputs:
   * `ChatBedrock()` no longer fails with a read timeout when a non-streamed request, such as `.chat_structured()`, takes longer than 5 seconds to answer. It now waits up to 10 minutes, like `ChatAnthropic()` and `ChatOpenAI()`. (#530)
   * `ChatBedrock()` now automatically selects the right API for OpenAI GPT models (e.g. `"openai.gpt-6.1-sol"` or `"global.openai.gpt-5.6-terra"`), and for models that some AWS regions serve only through the Responses or Messages API (e.g. Gemma 4 in `eu-central-1`). Previously, these could fail with a 400 or 404 unless you specified `api`. (#525, #512)
@@ -100,6 +104,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Cancelled (`StreamController.cancel()`) or interrupted (e.g. an abandoned stream, Ctrl-C) requests and tool calls are now marked as errors in OpenTelemetry traces, with an `error.type`, instead of looking like successes. (#470)
 * The Inspect integration (e.g. `chat.to_solver()`) no longer crashes on conversations that include thinking content. (#493)
 * `params(top_k=)` is no longer sent as `top_logprobs` to OpenAI-based providers. (#412)
+* `ChatOpenAICompletions(seed=)` and the providers built on it no longer override a seed set with `.set_model_params(seed=)` or passed in a request's `kwargs`.
 * `ChatCloudflare()` no longer errors when a response is just a number. (#454)
 
 
