@@ -1,0 +1,804 @@
+interactions:
+- request:
+    body: '{"model": "deepseek-flash", "stream": false, "messages": [{"content": [{"type":
+      "text", "text": "\n# Apples are tasty\n\nBy Hadley Wickham\nApples are delicious
+      and tasty and I like to eat them.\nExcept for red delicious, that is. They are
+      NOT delicious.\n"}], "role": "user"}], "response_format": {"type": "json_schema",
+      "json_schema": {"name": "structured_data", "description": "Summary of the article",
+      "schema": {"description": "Summary of the article", "properties": {"title":
+      {"type": "string"}, "author": {"type": "string"}}, "required": ["title", "author"],
+      "type": "object", "additionalProperties": false}}}, "seed": 1014}'
+    headers:
+      accept:
+      - application/json
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '593'
+      content-type:
+      - application/json
+      host:
+      - api.deepseek.com
+      x-stainless-async:
+      - 'false'
+      x-stainless-read-timeout:
+      - '600'
+    method: POST
+    uri: https://api.deepseek.com/chat/completions
+  response:
+    body:
+      string: '{"id":"ed2284f2-c2e7-4f67-94be-dc2cf1312cdd","object":"chat.completion","created":1797969849,"model":"deepseek-flash","choices":[{"index":0,"message":{"role":"assistant","content":"{\"title\":\"Apples
+        are tasty\",\"author\":\"Hadley Wickham\"}","reasoning_content":"We need answer
+        must strictly adhere schema. Need output JSON object with description summary
+        and properties title author required etc. Need infer values. Article title
+        \"Apples are tasty\", author \"Hadley Wickham\". Description summary of article.
+        Need JSON valid. AdditionalProperties false at root? Schema says object with
+        description, properties, required, type, additionalProperties false. So only
+        those keys. \"properties\" is object containing title schema and author schema.
+        Need likely not actual article values? This is a structured output schema
+        request. They say Response Format: MUST strictly adhere to following schema
+        to reply: {\"description\": \"Summary of the article\", \"properties\": {\"title\":
+        {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\":
+        [\"title\", \"author\"], \"type\": \"object\", \"additionalProperties\": false}.
+        This is a JSON schema itself, not an example? It asks reply adhering to schema.
+        We need produce JSON matching schema: an object with description string, properties
+        object with title/author schemas, required array, type object, additionalProperties
+        false. But the schema''s \"description\" is \"Summary of the article\" not
+        actual summary? Hmm.\n\nThis is typical function schema? They want response
+        formatted according to schema, i.e., a JSON object with fields description,
+        properties, required, type, additionalProperties. But \"description\": \"Summary
+        of the article\" value? Wait the schema shown is not a schema for extraction?
+        It is a JSON Schema object whose \"description\" field describes the schema
+        as \"Summary of the article\"; properties define title and author. If we strictly
+        adhere, we output a JSON Schema document, not extracted data. But that seems
+        odd: user gave article and schema. In these tasks, \"Response Format\" usually
+        means output JSON conforming to schema. But schema here is itself a schema;
+        fields: description (string), properties (object), required (array), type
+        (string), additionalProperties (boolean). The values must match types. They
+        don''t say extract title/author. Hmm.\n\nLet''s parse: \"You MUST strictly
+        adhere to the following schema to reply:\n{\"description\": \"Summary of the
+        article\", \"properties\": {\"title\": {\"type\": \"string\"}, \"author\":
+        {\"type\": \"string\"}}, \"required\": [\"title\", \"author\"], \"type\":
+        \"object\", \"additionalProperties\": false}\"\n\nThis is a JSON Schema where
+        the intended instance has properties title and author? Wait no: In JSON Schema,
+        top-level keywords include \"description\", \"properties\", \"required\",
+        \"type\", \"additionalProperties\". This schema describes an object that has
+        properties \"title\" and \"author\"? Actually \"properties\" defines properties
+        of the instance. Thus an instance conforming to this schema should be an object
+        with title and author strings, required. The schema itself includes description.
+        But the schema is not the instance; the response must conform to schema. So
+        response should be {\"title\": \"...\", \"author\": \"...\"} only, because
+        additionalProperties false (in instance), required title/author. The \"description\"
+        in schema is metadata. The user says \"Response Format: ... schema\". Yes,
+        so output instance: title and author. Need summary? The schema description
+        \"Summary of the article\" maybe the object is summary? But properties only
+        title and author. So output title and author. Need JSON only. Use article
+        title and author. Ensure no markdown. Title \"Apples are tasty\", author \"Hadley
+        Wickham\". Final."},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":135,"completion_tokens":731,"total_tokens":866,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":715,"safety_tokens":0},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":135},"system_fingerprint":"73542ed2c8053d571c85d712aa4ac397"}'
+    headers:
+      access-control-allow-credentials:
+      - 'true'
+      connection:
+      - keep-alive
+      content-type:
+      - application/json
+      date:
+      - Tue, 22 Dec 2026 20:04:10 GMT
+      server:
+      - elb
+      strict-transport-security:
+      - max-age=31536000; includeSubDomains; preload
+      transfer-encoding:
+      - chunked
+      vary:
+      - accept-encoding,origin, access-control-request-method, access-control-request-headers
+      via:
+      - 1.1 06d82d76b8d29592f12bd05f6c83e016.cloudfront.net (CloudFront)
+      x-amz-cf-id:
+      - ians-_oyejVeSRcSo7S3YwpUltKXc77_Y3nfob0Uh3BJcbGUSucdPw==
+      x-amz-cf-pop:
+      - MSP50-P4
+      x-cache:
+      - Miss from cloudfront
+      x-content-type-options:
+      - nosniff
+      x-ds-request-id:
+      - ed2284f2-c2e7-4f67-94be-dc2cf1312cdd
+      x-ds-trace-id:
+      - abaab981782dace6203c67294098ce6b
+    http_version: HTTP/1.1
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"model": "deepseek-flash", "stream": false, "messages": [{"content": [{"type":
+      "text", "text": "\n# Apples are tasty\n\nBy Hadley Wickham\nApples are delicious
+      and tasty and I like to eat them.\nExcept for red delicious, that is. They are
+      NOT delicious.\n"}], "role": "user"}, {"role": "assistant", "content": [{"type":
+      "text", "text": "{\"title\":\"Apples are tasty\",\"author\":\"Hadley Wickham\"}"}],
+      "reasoning_content": "We need answer must strictly adhere schema. Need output
+      JSON object with description summary and properties title author required etc.
+      Need infer values. Article title \"Apples are tasty\", author \"Hadley Wickham\".
+      Description summary of article. Need JSON valid. AdditionalProperties false
+      at root? Schema says object with description, properties, required, type, additionalProperties
+      false. So only those keys. \"properties\" is object containing title schema
+      and author schema. Need likely not actual article values? This is a structured
+      output schema request. They say Response Format: MUST strictly adhere to following
+      schema to reply: {\"description\": \"Summary of the article\", \"properties\":
+      {\"title\": {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\":
+      [\"title\", \"author\"], \"type\": \"object\", \"additionalProperties\": false}.
+      This is a JSON schema itself, not an example? It asks reply adhering to schema.
+      We need produce JSON matching schema: an object with description string, properties
+      object with title/author schemas, required array, type object, additionalProperties
+      false. But the schema''s \"description\" is \"Summary of the article\" not actual
+      summary? Hmm.\n\nThis is typical function schema? They want response formatted
+      according to schema, i.e., a JSON object with fields description, properties,
+      required, type, additionalProperties. But \"description\": \"Summary of the
+      article\" value? Wait the schema shown is not a schema for extraction? It is
+      a JSON Schema object whose \"description\" field describes the schema as \"Summary
+      of the article\"; properties define title and author. If we strictly adhere,
+      we output a JSON Schema document, not extracted data. But that seems odd: user
+      gave article and schema. In these tasks, \"Response Format\" usually means output
+      JSON conforming to schema. But schema here is itself a schema; fields: description
+      (string), properties (object), required (array), type (string), additionalProperties
+      (boolean). The values must match types. They don''t say extract title/author.
+      Hmm.\n\nLet''s parse: \"You MUST strictly adhere to the following schema to
+      reply:\n{\"description\": \"Summary of the article\", \"properties\": {\"title\":
+      {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\": [\"title\",
+      \"author\"], \"type\": \"object\", \"additionalProperties\": false}\"\n\nThis
+      is a JSON Schema where the intended instance has properties title and author?
+      Wait no: In JSON Schema, top-level keywords include \"description\", \"properties\",
+      \"required\", \"type\", \"additionalProperties\". This schema describes an object
+      that has properties \"title\" and \"author\"? Actually \"properties\" defines
+      properties of the instance. Thus an instance conforming to this schema should
+      be an object with title and author strings, required. The schema itself includes
+      description. But the schema is not the instance; the response must conform to
+      schema. So response should be {\"title\": \"...\", \"author\": \"...\"} only,
+      because additionalProperties false (in instance), required title/author. The
+      \"description\" in schema is metadata. The user says \"Response Format: ...
+      schema\". Yes, so output instance: title and author. Need summary? The schema
+      description \"Summary of the article\" maybe the object is summary? But properties
+      only title and author. So output title and author. Need JSON only. Use article
+      title and author. Ensure no markdown. Title \"Apples are tasty\", author \"Hadley
+      Wickham\". Final."}, {"content": [{"type": "text", "text": "\n# Apples are tasty\n\nBy
+      Hadley Wickham\nApples are delicious and tasty and I like to eat them.\nExcept
+      for red delicious, that is. They are NOT delicious.\n"}], "role": "user"}],
+      "response_format": {"type": "json_schema", "json_schema": {"name": "structured_data",
+      "description": "Summary of the article", "schema": {"description": "Summary
+      of the article", "properties": {"title": {"type": "string"}, "author": {"type":
+      "string"}}, "required": ["title", "author"], "type": "object", "additionalProperties":
+      false}}}, "seed": 1014}'
+    headers:
+      accept:
+      - application/json
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '4480'
+      content-type:
+      - application/json
+      host:
+      - api.deepseek.com
+      x-stainless-async:
+      - 'false'
+      x-stainless-read-timeout:
+      - '600'
+    method: POST
+    uri: https://api.deepseek.com/chat/completions
+  response:
+    body:
+      string: '{"id":"52cf4ee2-f48d-49cd-adb5-9ed72e50dc1e","object":"chat.completion","created":1797969852,"model":"deepseek-flash","choices":[{"index":0,"message":{"role":"assistant","content":"{\"title\":\"Apples
+        are tasty\",\"author\":\"Hadley Wickham\"}","reasoning_content":"We need answer
+        to user. They gave article again. Need likely need extract structured JSON
+        according schema. Previous assistant did {\"title\":\"Apples are tasty\",\"author\":\"Hadley
+        Wickham\"}. Now same. Need provide JSON only? Format says MUST strictly adhere
+        schema. So reply JSON object with description summary, properties title author.
+        Need include description summary. In previous response omitted description?
+        Actually previous had only title author, not schema? Schema requires description
+        plus properties? Wait schema says object with description, properties, required,
+        type, additionalProperties false. This is a JSON Schema describing expected
+        output, not output itself? Hmm The \"Response Format:\" says You MUST strictly
+        adhere to following schema to reply: {\"description\": \"Summary of the article\",
+        \"properties\": {\"title\": {\"type\": \"string\"}, \"author\": {\"type\":
+        \"string\"}}, \"required\": [\"title\", \"author\"], \"type\": \"object\",
+        \"additionalProperties\": false}\n\nThis is ambiguous: It is a schema for
+        output object with properties title and author, additionalProperties false,
+        required title author. The \"description\" key in schema is metadata, not
+        output. So output should be {\"title\": ..., \"author\": ...}. Previous did
+        that. User repeats. Need answer same. Ensure valid JSON. Maybe include summary?
+        The schema''s top-level \"description\" is not a property? Wait the schema
+        object itself has keys description, properties, required, type, additionalProperties.
+        That''s a schema. It describes an object with properties title and author.
+        Thus output JSON should be {\"title\":\"Apples are tasty\",\"author\":\"Hadley
+        Wickham\"}. No extra. Final only. \nNeed not mention summary. Use exact title?
+        Article title \"Apples are tasty\". Author \"Hadley Wickham\". \nFinal JSON."},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":192,"completion_tokens":381,"total_tokens":573,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":365,"safety_tokens":0},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":192},"system_fingerprint":"73542ed2c8053d571c85d712aa4ac397"}'
+    headers:
+      access-control-allow-credentials:
+      - 'true'
+      connection:
+      - keep-alive
+      content-type:
+      - application/json
+      date:
+      - Tue, 22 Dec 2026 20:04:12 GMT
+      server:
+      - elb
+      strict-transport-security:
+      - max-age=31536000; includeSubDomains; preload
+      transfer-encoding:
+      - chunked
+      vary:
+      - accept-encoding,origin, access-control-request-method, access-control-request-headers
+      via:
+      - 1.1 06d82d76b8d29592f12bd05f6c83e016.cloudfront.net (CloudFront)
+      x-amz-cf-id:
+      - hQC1Fp9ZJ5mGKHY8lMgtfi9c7z0xfjiyvS0ORlXH1Oh9n-94FAtDsw==
+      x-amz-cf-pop:
+      - MSP50-P4
+      x-cache:
+      - Miss from cloudfront
+      x-content-type-options:
+      - nosniff
+      x-ds-request-id:
+      - 52cf4ee2-f48d-49cd-adb5-9ed72e50dc1e
+      x-ds-trace-id:
+      - 93922687c3834f42608dfd44ae5ca355
+    http_version: HTTP/1.1
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"model": "deepseek-flash", "stream": false, "messages": [{"content": [{"type":
+      "text", "text": "\n# Apples are tasty\n\nBy Hadley Wickham\nApples are delicious
+      and tasty and I like to eat them.\nExcept for red delicious, that is. They are
+      NOT delicious.\n"}], "role": "user"}, {"role": "assistant", "content": [{"type":
+      "text", "text": "{\"title\":\"Apples are tasty\",\"author\":\"Hadley Wickham\"}"}],
+      "reasoning_content": "We need answer must strictly adhere schema. Need output
+      JSON object with description summary and properties title author required etc.
+      Need infer values. Article title \"Apples are tasty\", author \"Hadley Wickham\".
+      Description summary of article. Need JSON valid. AdditionalProperties false
+      at root? Schema says object with description, properties, required, type, additionalProperties
+      false. So only those keys. \"properties\" is object containing title schema
+      and author schema. Need likely not actual article values? This is a structured
+      output schema request. They say Response Format: MUST strictly adhere to following
+      schema to reply: {\"description\": \"Summary of the article\", \"properties\":
+      {\"title\": {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\":
+      [\"title\", \"author\"], \"type\": \"object\", \"additionalProperties\": false}.
+      This is a JSON schema itself, not an example? It asks reply adhering to schema.
+      We need produce JSON matching schema: an object with description string, properties
+      object with title/author schemas, required array, type object, additionalProperties
+      false. But the schema''s \"description\" is \"Summary of the article\" not actual
+      summary? Hmm.\n\nThis is typical function schema? They want response formatted
+      according to schema, i.e., a JSON object with fields description, properties,
+      required, type, additionalProperties. But \"description\": \"Summary of the
+      article\" value? Wait the schema shown is not a schema for extraction? It is
+      a JSON Schema object whose \"description\" field describes the schema as \"Summary
+      of the article\"; properties define title and author. If we strictly adhere,
+      we output a JSON Schema document, not extracted data. But that seems odd: user
+      gave article and schema. In these tasks, \"Response Format\" usually means output
+      JSON conforming to schema. But schema here is itself a schema; fields: description
+      (string), properties (object), required (array), type (string), additionalProperties
+      (boolean). The values must match types. They don''t say extract title/author.
+      Hmm.\n\nLet''s parse: \"You MUST strictly adhere to the following schema to
+      reply:\n{\"description\": \"Summary of the article\", \"properties\": {\"title\":
+      {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\": [\"title\",
+      \"author\"], \"type\": \"object\", \"additionalProperties\": false}\"\n\nThis
+      is a JSON Schema where the intended instance has properties title and author?
+      Wait no: In JSON Schema, top-level keywords include \"description\", \"properties\",
+      \"required\", \"type\", \"additionalProperties\". This schema describes an object
+      that has properties \"title\" and \"author\"? Actually \"properties\" defines
+      properties of the instance. Thus an instance conforming to this schema should
+      be an object with title and author strings, required. The schema itself includes
+      description. But the schema is not the instance; the response must conform to
+      schema. So response should be {\"title\": \"...\", \"author\": \"...\"} only,
+      because additionalProperties false (in instance), required title/author. The
+      \"description\" in schema is metadata. The user says \"Response Format: ...
+      schema\". Yes, so output instance: title and author. Need summary? The schema
+      description \"Summary of the article\" maybe the object is summary? But properties
+      only title and author. So output title and author. Need JSON only. Use article
+      title and author. Ensure no markdown. Title \"Apples are tasty\", author \"Hadley
+      Wickham\". Final."}, {"content": [{"type": "text", "text": "\n# Apples are tasty\n\nBy
+      Hadley Wickham\nApples are delicious and tasty and I like to eat them.\nExcept
+      for red delicious, that is. They are NOT delicious.\n"}], "role": "user"}, {"role":
+      "assistant", "content": [{"type": "text", "text": "{\"title\":\"Apples are tasty\",\"author\":\"Hadley
+      Wickham\"}"}], "reasoning_content": "We need answer to user. They gave article
+      again. Need likely need extract structured JSON according schema. Previous assistant
+      did {\"title\":\"Apples are tasty\",\"author\":\"Hadley Wickham\"}. Now same.
+      Need provide JSON only? Format says MUST strictly adhere schema. So reply JSON
+      object with description summary, properties title author. Need include description
+      summary. In previous response omitted description? Actually previous had only
+      title author, not schema? Schema requires description plus properties? Wait
+      schema says object with description, properties, required, type, additionalProperties
+      false. This is a JSON Schema describing expected output, not output itself?
+      Hmm The \"Response Format:\" says You MUST strictly adhere to following schema
+      to reply: {\"description\": \"Summary of the article\", \"properties\": {\"title\":
+      {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\": [\"title\",
+      \"author\"], \"type\": \"object\", \"additionalProperties\": false}\n\nThis
+      is ambiguous: It is a schema for output object with properties title and author,
+      additionalProperties false, required title author. The \"description\" key in
+      schema is metadata, not output. So output should be {\"title\": ..., \"author\":
+      ...}. Previous did that. User repeats. Need answer same. Ensure valid JSON.
+      Maybe include summary? The schema''s top-level \"description\" is not a property?
+      Wait the schema object itself has keys description, properties, required, type,
+      additionalProperties. That''s a schema. It describes an object with properties
+      title and author. Thus output JSON should be {\"title\":\"Apples are tasty\",\"author\":\"Hadley
+      Wickham\"}. No extra. Final only. \nNeed not mention summary. Use exact title?
+      Article title \"Apples are tasty\". Author \"Hadley Wickham\". \nFinal JSON."},
+      {"content": [{"type": "text", "text": "Generate the name and age of a random
+      person."}], "role": "user"}], "response_format": {"type": "json_schema", "json_schema":
+      {"name": "structured_data", "description": "", "schema": {"properties": {"name":
+      {"type": "string"}, "age": {"type": "integer"}}, "required": ["name", "age"],
+      "type": "object", "additionalProperties": false}}}, "seed": 1014}'
+    headers:
+      accept:
+      - application/json
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '6471'
+      content-type:
+      - application/json
+      host:
+      - api.deepseek.com
+      x-stainless-async:
+      - 'false'
+      x-stainless-read-timeout:
+      - '600'
+    method: POST
+    uri: https://api.deepseek.com/chat/completions
+  response:
+    body:
+      string: '{"id":"494d38e6-9692-4957-8dc5-5fc8dc04659e","object":"chat.completion","created":1797969854,"model":"deepseek-flash","choices":[{"index":0,"message":{"role":"assistant","content":"{\"name\":\"Maya
+        Lindqvist\",\"age\":34}","reasoning_content":"The user asks a simple request,
+        but the system prompt enforces a strict JSON schema response with name and
+        age. I should just output that.\n\nNote the earlier turns show conflicting
+        responses (my previous replies didn''t match schema). But I must follow the
+        schema now."},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":212,"completion_tokens":66,"total_tokens":278,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":53,"safety_tokens":0},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":212},"system_fingerprint":"73542ed2c8053d571c85d712aa4ac397"}'
+    headers:
+      access-control-allow-credentials:
+      - 'true'
+      connection:
+      - keep-alive
+      content-type:
+      - application/json
+      date:
+      - Tue, 22 Dec 2026 20:04:14 GMT
+      server:
+      - elb
+      strict-transport-security:
+      - max-age=31536000; includeSubDomains; preload
+      transfer-encoding:
+      - chunked
+      vary:
+      - accept-encoding,origin, access-control-request-method, access-control-request-headers
+      via:
+      - 1.1 06d82d76b8d29592f12bd05f6c83e016.cloudfront.net (CloudFront)
+      x-amz-cf-id:
+      - 7IQ5C8hNIr2Bk4BSUennNkXJCnyD8iXOlPM2cIexPYo_rCfEIUxl3g==
+      x-amz-cf-pop:
+      - MSP50-P4
+      x-cache:
+      - Miss from cloudfront
+      x-content-type-options:
+      - nosniff
+      x-ds-request-id:
+      - 494d38e6-9692-4957-8dc5-5fc8dc04659e
+      x-ds-trace-id:
+      - f8d1a27c395b6bca8ce7115e5eb7a603
+    http_version: HTTP/1.1
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"model": "deepseek-flash", "stream": true, "messages": [{"content": [{"type":
+      "text", "text": "\n# Apples are tasty\n\nBy Hadley Wickham\nApples are delicious
+      and tasty and I like to eat them.\nExcept for red delicious, that is. They are
+      NOT delicious.\n"}], "role": "user"}, {"role": "assistant", "content": [{"type":
+      "text", "text": "{\"title\":\"Apples are tasty\",\"author\":\"Hadley Wickham\"}"}],
+      "reasoning_content": "We need answer must strictly adhere schema. Need output
+      JSON object with description summary and properties title author required etc.
+      Need infer values. Article title \"Apples are tasty\", author \"Hadley Wickham\".
+      Description summary of article. Need JSON valid. AdditionalProperties false
+      at root? Schema says object with description, properties, required, type, additionalProperties
+      false. So only those keys. \"properties\" is object containing title schema
+      and author schema. Need likely not actual article values? This is a structured
+      output schema request. They say Response Format: MUST strictly adhere to following
+      schema to reply: {\"description\": \"Summary of the article\", \"properties\":
+      {\"title\": {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\":
+      [\"title\", \"author\"], \"type\": \"object\", \"additionalProperties\": false}.
+      This is a JSON schema itself, not an example? It asks reply adhering to schema.
+      We need produce JSON matching schema: an object with description string, properties
+      object with title/author schemas, required array, type object, additionalProperties
+      false. But the schema''s \"description\" is \"Summary of the article\" not actual
+      summary? Hmm.\n\nThis is typical function schema? They want response formatted
+      according to schema, i.e., a JSON object with fields description, properties,
+      required, type, additionalProperties. But \"description\": \"Summary of the
+      article\" value? Wait the schema shown is not a schema for extraction? It is
+      a JSON Schema object whose \"description\" field describes the schema as \"Summary
+      of the article\"; properties define title and author. If we strictly adhere,
+      we output a JSON Schema document, not extracted data. But that seems odd: user
+      gave article and schema. In these tasks, \"Response Format\" usually means output
+      JSON conforming to schema. But schema here is itself a schema; fields: description
+      (string), properties (object), required (array), type (string), additionalProperties
+      (boolean). The values must match types. They don''t say extract title/author.
+      Hmm.\n\nLet''s parse: \"You MUST strictly adhere to the following schema to
+      reply:\n{\"description\": \"Summary of the article\", \"properties\": {\"title\":
+      {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\": [\"title\",
+      \"author\"], \"type\": \"object\", \"additionalProperties\": false}\"\n\nThis
+      is a JSON Schema where the intended instance has properties title and author?
+      Wait no: In JSON Schema, top-level keywords include \"description\", \"properties\",
+      \"required\", \"type\", \"additionalProperties\". This schema describes an object
+      that has properties \"title\" and \"author\"? Actually \"properties\" defines
+      properties of the instance. Thus an instance conforming to this schema should
+      be an object with title and author strings, required. The schema itself includes
+      description. But the schema is not the instance; the response must conform to
+      schema. So response should be {\"title\": \"...\", \"author\": \"...\"} only,
+      because additionalProperties false (in instance), required title/author. The
+      \"description\" in schema is metadata. The user says \"Response Format: ...
+      schema\". Yes, so output instance: title and author. Need summary? The schema
+      description \"Summary of the article\" maybe the object is summary? But properties
+      only title and author. So output title and author. Need JSON only. Use article
+      title and author. Ensure no markdown. Title \"Apples are tasty\", author \"Hadley
+      Wickham\". Final."}, {"content": [{"type": "text", "text": "\n# Apples are tasty\n\nBy
+      Hadley Wickham\nApples are delicious and tasty and I like to eat them.\nExcept
+      for red delicious, that is. They are NOT delicious.\n"}], "role": "user"}, {"role":
+      "assistant", "content": [{"type": "text", "text": "{\"title\":\"Apples are tasty\",\"author\":\"Hadley
+      Wickham\"}"}], "reasoning_content": "We need answer to user. They gave article
+      again. Need likely need extract structured JSON according schema. Previous assistant
+      did {\"title\":\"Apples are tasty\",\"author\":\"Hadley Wickham\"}. Now same.
+      Need provide JSON only? Format says MUST strictly adhere schema. So reply JSON
+      object with description summary, properties title author. Need include description
+      summary. In previous response omitted description? Actually previous had only
+      title author, not schema? Schema requires description plus properties? Wait
+      schema says object with description, properties, required, type, additionalProperties
+      false. This is a JSON Schema describing expected output, not output itself?
+      Hmm The \"Response Format:\" says You MUST strictly adhere to following schema
+      to reply: {\"description\": \"Summary of the article\", \"properties\": {\"title\":
+      {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\": [\"title\",
+      \"author\"], \"type\": \"object\", \"additionalProperties\": false}\n\nThis
+      is ambiguous: It is a schema for output object with properties title and author,
+      additionalProperties false, required title author. The \"description\" key in
+      schema is metadata, not output. So output should be {\"title\": ..., \"author\":
+      ...}. Previous did that. User repeats. Need answer same. Ensure valid JSON.
+      Maybe include summary? The schema''s top-level \"description\" is not a property?
+      Wait the schema object itself has keys description, properties, required, type,
+      additionalProperties. That''s a schema. It describes an object with properties
+      title and author. Thus output JSON should be {\"title\":\"Apples are tasty\",\"author\":\"Hadley
+      Wickham\"}. No extra. Final only. \nNeed not mention summary. Use exact title?
+      Article title \"Apples are tasty\". Author \"Hadley Wickham\". \nFinal JSON."},
+      {"content": [{"type": "text", "text": "Generate the name and age of a random
+      person."}], "role": "user"}, {"role": "assistant", "content": [{"type": "text",
+      "text": "{\"name\":\"Maya Lindqvist\",\"age\":34}"}], "reasoning_content": "The
+      user asks a simple request, but the system prompt enforces a strict JSON schema
+      response with name and age. I should just output that.\n\nNote the earlier turns
+      show conflicting responses (my previous replies didn''t match schema). But I
+      must follow the schema now."}, {"content": [{"type": "text", "text": "What is
+      the name of the person?"}], "role": "user"}], "seed": 1014, "stream_options":
+      {"include_usage": true}}'
+    headers:
+      accept:
+      - application/json
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '6739'
+      content-type:
+      - application/json
+      host:
+      - api.deepseek.com
+      x-stainless-async:
+      - 'false'
+      x-stainless-read-timeout:
+      - '600'
+    method: POST
+    uri: https://api.deepseek.com/chat/completions
+  response:
+    body:
+      string: 'data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"role":"assistant","content":null,"reasoning_content":""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"We"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        need"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        answer"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"."},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        Need"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        parse"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        conversation"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"."},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        User"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        gave"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        mark"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"down"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        then"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        assistant"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        repeated"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        JSON"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        title"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        author"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"."},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        Then"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        user"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        asked"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        generate"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        name"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        and"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        age"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        random"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        person"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":","},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        assistant"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        gave"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        JSON"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        {\""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"name"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"\":\""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"M"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"aya"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        Lind"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"qvist"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"\",\""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"age"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"\":"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"34"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"}."},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        Now"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        user"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        asks"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        \""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"What"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        is"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        the"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        name"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        of"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        the"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        person"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"?\""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        Need"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        answer"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        Maya"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        Lind"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"qvist"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"."},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        Keep"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        concise"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"."},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"M","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"aya","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"
+        Lind","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"qvist","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"","reasoning_content":null},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":178,"completion_tokens":70,"total_tokens":248,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":65,"safety_tokens":0},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":178}}
+
+
+        data: [DONE]
+
+
+        '
+    headers:
+      access-control-allow-credentials:
+      - 'true'
+      cache-control:
+      - no-cache
+      connection:
+      - keep-alive
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Tue, 22 Dec 2026 20:04:15 GMT
+      server:
+      - elb
+      strict-transport-security:
+      - max-age=31536000; includeSubDomains; preload
+      transfer-encoding:
+      - chunked
+      vary:
+      - accept-encoding,origin, access-control-request-method, access-control-request-headers
+      via:
+      - 1.1 06d82d76b8d29592f12bd05f6c83e016.cloudfront.net (CloudFront)
+      x-amz-cf-id:
+      - 8mI6WwiOfv_4Kg20vxVyPcBVfDT7qnBzktREm4EXq8qNQBcga4ci8A==
+      x-amz-cf-pop:
+      - MSP50-P4
+      x-cache:
+      - Miss from cloudfront
+      x-content-type-options:
+      - nosniff
+      x-ds-request-id:
+      - 60d7da53-c55a-4621-8840-a9e03e674408
+      x-ds-trace-id:
+      - 3cad098913b6d81eacb5c488779fa543
+    http_version: HTTP/1.1
+    status:
+      code: 200
+      message: OK
+version: 1

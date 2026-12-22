@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `ChatOpenRouter()` now uses prompt caching for Claude models by default, which makes follow-up turns in long conversations much cheaper. Use `cache="1h"` to cache for longer or `cache="none"` to opt out. (#553)
 * `ChatOpenRouter()` now reports the actual cost of each request (previously always `None`), and its `.list_models()` returns OpenRouter's own prices and context lengths. (#514)
 * `ChatBedrockAnthropic(reasoning=)` now accepts an effort level such as `"high"`, as `ChatAnthropic()` does. Before, there was no way to enable thinking with its default model. (#448)
+* `ChatDeepSeek()` gains a `reasoning_effort` parameter to control how much its models think: `"low"`, `"high"`, `"max"`, or `"none"` to turn thinking off. (#288)
 * `ChatOllama()` can be created without a `model`, so you can use `ChatOllama().list_models()` to see what's installed. (#166)
 * When a model sends invalid JSON tool arguments to `ChatOpenAI()`, `ChatOpenAICompletions()`, or a provider built on them, the error message now shows those arguments. (#472)
 * `ChatBedrockAnthropic()` now accepts `cache="1h"` to cache prompts for an hour, as `ChatAnthropic()` does. (#557)
@@ -68,6 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * OpenTelemetry's `gen_ai.provider.name` now uses the semantic conventions' well-known values (e.g. `gcp.gemini`, `gcp.vertex_ai`, `aws.bedrock`, `azure.ai.openai`, `mistral_ai`) instead of chatlas's own strings, and the `invoke_agent` span's kind is now `internal` (previously `client`). Update any dashboards or alerts that filter on the old values. chatlas also now requires `opentelemetry-api` 1.30 or later. (#470)
 * `pip install "chatlas[eval]"` now requires Python 3.11 or later. (#493)
 * MCP support now requires `mcp>=2.4.0` on Python 3.11 or later. (#462)
+* `ChatDeepSeek()` no longer sends `frequency_penalty` or `presence_penalty` to the API, since DeepSeek's current models ignore them; `.set_model_params()` now warns if you set either. (#288)
 
 ### Bug fixes
 
@@ -110,6 +112,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * Changing the model of a copied chat (e.g. `copy.deepcopy(chat)`) no longer changes the original chat's model too. (#502)
 * `chat.app()` no longer fails on startup with shinychat 0.8.0 or later when the chat already has turns, and those earlier turns now appear in the app. To show them, `.app()` turns off shinychat's own conversation history; pass `history=True` to keep it instead. (#512)
 * `ChatSnowflake()` no longer errors with `ValueError: Unexpected streaming delta type: anthropic` when `claude-sonnet-5` uses extended thinking. The thinking is now shown and kept for later turns. (#431)
+* `ChatDeepSeek()` no longer silently drops images from your messages. (#288)
 * `ChatOpenAI()` now supports multi-turn conversations with OpenAI-compatible servers such as llama.cpp, and Chat Completions-based providers no longer drop streamed text from servers that send an empty `reasoning` field. (#444, #483)
 * `ChatOpenAI()`, `ChatOpenAICompletions()`, and the providers built on them no longer return an empty response when the model refuses a request. You now get the refusal text and a warning, or a clear error for `.chat_structured()`. (#484, #566)
 * `ChatGoogle()` and `ChatVertex()` no longer return an empty response without a warning when Gemini blocks a prompt. You now get a warning, or a clear error for `.chat_structured()`. (#567)
