@@ -17,7 +17,7 @@ from ._content_pdf import content_pdf_file, content_pdf_url
 from ._files import FileManager
 from ._interpolate import interpolate, interpolate_file
 from ._parallel import parallel_chat, parallel_chat_structured, parallel_chat_text
-from ._prices import models_update_prices
+from ._prices import update_model_prices
 from ._provider import Provider
 from ._provider_anthropic import ChatAnthropic, ChatBedrockAnthropic
 from ._provider_bedrock import ChatBedrock
@@ -100,7 +100,7 @@ __all__ = (
     "Provider",
     "Round",
     "StreamController",
-    "models_update_prices",
+    "update_model_prices",
     "token_usage",
     "Tool",
     "ToolBuiltIn",

@@ -868,7 +868,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 raise KeyError(
                     f"We could not locate pricing information for model "
                     f"'{self._model.name}' from provider '{self.provider.name}'. "
-                    "Try `chatlas.models_update_prices()` to download the latest "
+                    "Try `chatlas.update_model_prices()` to download the latest "
                     "prices, or specify the pricing in `token_price`."
                 )
 

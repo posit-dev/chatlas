@@ -554,7 +554,7 @@ retry_api_call = retry(
 
 @pytest.fixture(scope="session", autouse=True)
 def ignore_real_prices_cache(tmp_path_factory: pytest.TempPathFactory):
-    """Keep prices from a developer's own `models_update_prices()` out of tests."""
+    """Keep prices from a developer's own `update_model_prices()` out of tests."""
     path = tmp_path_factory.mktemp("prices") / "prices.json"
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(_prices, "prices_cache_path", lambda: path)

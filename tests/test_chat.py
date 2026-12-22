@@ -750,7 +750,7 @@ def test_get_cost():
     )
     with pytest.raises(
         KeyError,
-        match=r"We could not locate pricing information for model 'BADBAD' from provider 'OpenAI'. Try `chatlas.models_update_prices\(\)`",
+        match=r"We could not locate pricing information for model 'BADBAD' from provider 'OpenAI'. Try `chatlas.update_model_prices\(\)`",
     ):
         chat2.get_cost(include="all")
 

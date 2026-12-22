@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 import requests
-from chatlas import _prices, models_update_prices
+from chatlas import _prices, update_model_prices
 from chatlas._prices import prices_bundled, prices_get
 from chatlas._tokens import get_token_cost
 
@@ -61,20 +61,20 @@ def test_update_applies_now_and_in_later_sessions(
     tokens = (1_000_000, 1_000_000, 0)
     assert get_token_cost("OpenAI", "brand-new-model", tokens) is None
 
-    assert models_update_prices() is True
+    assert update_model_prices() is True
     assert get_token_cost("OpenAI", "brand-new-model", tokens) == 3.0
 
     prices_get.cache_clear()
     assert get_token_cost("OpenAI", "brand-new-model", tokens) == 3.0
 
-    assert models_update_prices() is False
+    assert update_model_prices() is False
 
 
 def test_update_ignores_download_older_than_bundled_prices(
     cache_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     mock_download(monkeypatch, snapshot(updated_at="2000-01-01T00:00:00Z"))
-    assert models_update_prices() is False
+    assert update_model_prices() is False
     assert not cache_path.exists()
 
 
@@ -108,7 +108,7 @@ def test_failed_update_keeps_existing_cache(
     mock_download(monkeypatch, content, status_code)
 
     with pytest.raises(error, match=match):
-        models_update_prices()
+        update_model_prices()
 
     assert cache_path.read_bytes() == existing
     assert prices_get()["data"][0]["model"] == "brand-new-model"
@@ -142,7 +142,7 @@ def test_update_preserves_cache_if_write_fails(
     monkeypatch.setattr(_prices.os, "replace", broken_replace)
 
     with pytest.raises(OSError, match="disk full"):
-        models_update_prices()
+        update_model_prices()
 
     assert cache_path.read_bytes() == existing
     assert list(cache_path.parent.iterdir()) == [cache_path]

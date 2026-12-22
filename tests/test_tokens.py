@@ -379,7 +379,7 @@ def test_get_token_cost_long_prompt_with_variant(model, variant, rates):
 def test_get_token_cost_long_prompt_from_updated_cache(
     tmp_path: Any, monkeypatch: pytest.MonkeyPatch
 ):
-    """Long-prompt rates also apply to prices from `models_update_prices()`, not just the bundled ones."""
+    """Long-prompt rates also apply to prices from `update_model_prices()`, not just the bundled ones."""
     cache_path = tmp_path / "prices.json"
     monkeypatch.setattr(_prices, "prices_cache_path", lambda: cache_path)
     _prices.prices_get.cache_clear()

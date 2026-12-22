@@ -48,11 +48,11 @@ class PriceSnapshot(TypedDict):
     data: list[TokenPrice]
 
 
-def models_update_prices() -> bool:
+def update_model_prices() -> bool:
     """
-    Update model pricing data
+    Download the latest model prices
 
-    Downloads the latest model prices, so that costs (e.g., from
+    Updates the prices chatlas uses, so that costs (e.g., from
     :func:`~chatlas.token_usage`) are available for models released since your
     version of chatlas. The prices are saved to a local cache, so they also apply
     to future sessions. Usage that :func:`~chatlas.token_usage` has already
@@ -71,7 +71,7 @@ def models_update_prices() -> bool:
     ```python
     import chatlas as ctl
 
-    ctl.models_update_prices()
+    ctl.update_model_prices()
     ```
     """
     response = requests.get(PRICES_URL, timeout=30)
