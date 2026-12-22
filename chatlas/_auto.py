@@ -16,6 +16,7 @@ from ._provider_github import ChatGithub
 from ._provider_google import ChatGoogle, ChatVertex
 from ._provider_groq import ChatGroq
 from ._provider_huggingface import ChatHuggingFace
+from ._provider_llamacpp import ChatLlamaCpp
 from ._provider_lmstudio import ChatLMStudio
 from ._provider_mistral import ChatMistral
 from ._provider_ollama import ChatOllama
@@ -41,6 +42,7 @@ AutoProviders = Literal[
     "google",
     "groq",
     "hugging-face",
+    "llama-cpp",
     "lmstudio",
     "mistral",
     "ollama",
@@ -68,6 +70,7 @@ _provider_chat_model_map: dict[AutoProviders, Callable[..., Chat]] = {
     "google": ChatGoogle,
     "groq": ChatGroq,
     "hugging-face": ChatHuggingFace,
+    "llama-cpp": ChatLlamaCpp,
     "lmstudio": ChatLMStudio,
     "mistral": ChatMistral,
     "ollama": ChatOllama,

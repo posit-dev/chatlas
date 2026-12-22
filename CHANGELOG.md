@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * MCP support now covers the latest protocol revision (`2026-07-28`), and tool results keep more of what the server sends: `structuredContent` is passed to the model instead of being dropped, and `_meta` is available in `ContentToolResult.extra`, so servers can send client-only hints (e.g. shinychat display options) that the model never sees. (#456, #489, #490)
 * New `update_model_prices()` downloads the latest model prices, so you can see costs for newly released models without waiting for a chatlas release. (#554)
 * `ChatOpenAI()`, `ChatAnthropic()`, `ChatAzureOpenAI()`, and most OpenAI-compatible providers now accept a function for `api_key`, which is called before each request. This keeps a long-running chat (e.g., in a Shiny app) working when its token expires. (#563)
+* New `ChatLlamaCpp()` provider for chatting with local models served by [llama.cpp](https://github.com/ggml-org/llama.cpp)'s built-in server. (#PR)
 
 ### Improvements
 

@@ -155,6 +155,7 @@ quartodoc:
         - ChatGoogle
         - ChatGroq
         - ChatHuggingFace
+        - ChatLlamaCpp
         - ChatLMStudio
         - ChatMistral
         - ChatOllama
