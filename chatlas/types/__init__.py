@@ -23,17 +23,21 @@ from .._content import (
     ContentToolResponseSearch,
     ContentToolResult,
     ContentUploaded,
+    DocumentSource,
     ImageContentTypes,
+    SearchResult,
     Source,
     SupportsContent,
     ToolAnnotations,
     ToolInfo,
+    ToolSearchResults,
     WebSource,
 )
 from .._files import FileMetadata
 from .._model import Model, StructuredOutputMode
 from .._parallel import StructuredChatResult
 from .._provider import ModelInfo
+from .._rag import ChunkLike, RetrievalStore
 from .._tokens import TokenUsage
 from .._tool_context import ToolContext
 from .._turn import FinishReason
@@ -64,9 +68,14 @@ __all__ = (
     "StructuredChatResult",
     "ChatResponse",
     "ChatResponseAsync",
+    "ChunkLike",
     "ImageContentTypes",
+    "RetrievalStore",
+    "SearchResult",
     "Source",
     "SupportsContent",
+    "DocumentSource",
+    "ToolSearchResults",
     "WebSource",
     "SubmitInputArgsT",
     "TokenUsage",
