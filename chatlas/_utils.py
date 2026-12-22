@@ -9,6 +9,7 @@ import os
 import re
 import threading
 import weakref
+from contextlib import AbstractAsyncContextManager
 from typing import (
     Any,
     AsyncIterable,
@@ -17,13 +18,13 @@ from typing import (
     Coroutine,
     Generic,
     Iterable,
-    Sequence,
     TypeVar,
     cast,
 )
 
 import httpx
 import httpx2
+from anyio.from_thread import start_blocking_portal
 
 from ._typing_extensions import ParamSpec, TypedDict, TypeGuard
 
@@ -266,13 +267,8 @@ def run_coro_sync(coro: Coroutine[Any, Any, T]) -> T:
     except RuntimeError:
         return asyncio.run(coro)
 
-    loop_thread = LoopThread("run_coro_sync")
-    try:
-        # Not .run(), which cancels on interrupt: close() does too, and a second
-        # cancel would cut short the coroutine's cleanup
-        return loop_thread._submit(coro).result()
-    finally:
-        loop_thread.close()
+    with start_blocking_portal() as portal:
+        return portal.call(lambda: coro)
 
 
 class BlockingCall(Generic[T]):
@@ -311,26 +307,18 @@ class LoopThread:
         self.name = name
         self._closed = False
         self._lock = threading.Lock()
-        self._futures: weakref.WeakSet[concurrent.futures.Future[Any]] = (
-            weakref.WeakSet()
-        )
-        self._own_coros: weakref.WeakSet[Coroutine[Any, Any, Any]] = weakref.WeakSet()
-        self._loop = asyncio.new_event_loop()
-        self._thread = threading.Thread(
-            target=self._loop.run_forever, name=name, daemon=True
-        )
-        self._thread.start()
+        self._release: Callable[[], None] | None = None
+        self._portal_cm = start_blocking_portal()
+        self._portal = self._portal_cm.__enter__()
+        self._thread = self._portal.call(threading.current_thread)
+        self._thread.name = name
         open_loop_threads.add(self)
-
-    @property
-    def closed(self) -> bool:
-        return self._closed
 
     def run(self, coro: Coroutine[Any, Any, T]) -> T:
         future = self._submit(coro)
         try:
             return future.result()
-        except concurrent.futures.CancelledError:
+        except (Exception, concurrent.futures.CancelledError):
             if self._closed:
                 raise self._closed_error() from None
             raise
@@ -343,44 +331,61 @@ class LoopThread:
         future = self._submit(coro)
         try:
             return await asyncio.wrap_future(future)
+        except Exception:
+            if self._closed:
+                raise self._closed_error() from None
+            raise
         except asyncio.CancelledError:
             # Cancelled by close(), not by our caller
             if self._closed and future.cancelled():
                 raise self._closed_error() from None
             raise
 
-    def create_task(self, coro: Coroutine[Any, Any, T]) -> asyncio.Task[T]:
-        """Start a task that runs until `.close()`. Call this from the loop itself."""
-        self._own_coros.add(coro)
-        return asyncio.create_task(coro)
+    def hold(self, cm: AbstractAsyncContextManager[T]) -> concurrent.futures.Future[T]:
+        """
+        Enter `cm` on the loop, and exit it (in the same task) on `.close()`.
+
+        The result is a future for the entered value.
+        """
+        entered: concurrent.futures.Future[T] = concurrent.futures.Future()
+        # So that a cancelled waiter can't cancel it out from under the task
+        entered.set_running_or_notify_cancel()
+
+        async def enter_and_wait() -> None:
+            release = asyncio.Event()
+            try:
+                async with cm as value:
+                    self._release = release.set
+                    entered.set_result(value)
+                    await release.wait()
+            except BaseException as err:
+                if not entered.done():
+                    entered.set_exception(err)
+                raise
+
+        self._held = self._submit(enter_and_wait())
+        return entered
 
     def close(self, timeout: float = 5.0) -> None:
-        """Cancel everything on the loop, then stop it and its thread."""
-        if threading.current_thread() is self._thread:
-            raise RuntimeError(f"{self.name} can't be closed from its own thread.")
+        """Exit what's held, cancel everything else, then stop the loop."""
         with self._lock:
             if self._closed:
                 return
             self._closed = True
         open_loop_threads.discard(self)
 
-        cancelled = asyncio.run_coroutine_threadsafe(self._cancel_all(), self._loop)
         try:
-            cancelled.result(timeout)
-        except concurrent.futures.TimeoutError:
-            pass
-        except BaseException:
-            # e.g. Ctrl+C: finish cleaning up first, since there's no second try
-            concurrent.futures.wait([cancelled], timeout)
-            raise
+            if self._release is not None:
+                self._portal.call(self._release)
+                concurrent.futures.wait([self._held], timeout)
         finally:
-            self._loop.call_soon_threadsafe(self._loop.stop)
-            self._thread.join(timeout)
-            # Whatever is still pending never finishes, so release its callers
-            for future in list(self._futures):
-                future.cancel()
-            if not self._thread.is_alive():
-                self._loop.close()
+            try:
+                self._portal.call(self._portal.stop, True)
+                self._portal_cm.__exit__(None, None, None)
+            except BaseException:
+                # e.g. Ctrl+C: finish cleaning up first, since there's no second try
+                self._thread.join(timeout)
+                raise
 
     def __deepcopy__(self, memo: dict[int, Any]) -> LoopThread:
         return self
@@ -390,29 +395,10 @@ class LoopThread:
             if self._closed:
                 coro.close()
                 raise self._closed_error()
-            self._own_coros.add(coro)
-            future = asyncio.run_coroutine_threadsafe(coro, self._loop)
-            self._futures.add(future)
-            return future
+            return self._portal.start_task_soon(lambda: coro)
 
     def _closed_error(self) -> RuntimeError:
         return RuntimeError(f"{self.name} is closed")
-
-    async def _cancel_all(self) -> None:
-        # Our own tasks go first, since cleaning up can rely on tasks started by
-        # libraries (e.g. an MCP transport's, to tell the server it's ending)
-        await cancel_tasks(
-            [t for t in asyncio.all_tasks() if t.get_coro() in self._own_coros]
-        )
-        await cancel_tasks(
-            [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
-        )
-
-
-async def cancel_tasks(tasks: Sequence[asyncio.Task[Any]]) -> None:
-    for task in tasks:
-        task.cancel()
-    await asyncio.gather(*tasks, return_exceptions=True)
 
 
 open_loop_threads: weakref.WeakSet[LoopThread] = weakref.WeakSet()

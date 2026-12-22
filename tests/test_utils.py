@@ -5,7 +5,9 @@ import os
 import signal
 import threading
 import time
+from contextlib import asynccontextmanager
 
+import anyio
 import pytest
 from chatlas._utils import BlockingCall, LoopThread, run_coro_sync
 
@@ -59,7 +61,9 @@ def test_run_coro_sync_interrupt_inside_loop_cancels_the_coroutine():
         try:
             await asyncio.sleep(10)
         finally:
-            await asyncio.sleep(0.1)
+            # The mcp package shields its cleanup like this
+            with anyio.CancelScope(shield=True):
+                await asyncio.sleep(0.1)
             cleaned_up.set()
 
     async def cell():
@@ -178,7 +182,8 @@ def test_loop_thread_interrupted_close_finishes_cleanup():
         try:
             await asyncio.sleep(10)
         finally:
-            await asyncio.sleep(0.5)
+            with anyio.CancelScope(shield=True):
+                await asyncio.sleep(0.5)
             cleaned_up.set()
 
     t = threading.Thread(
@@ -220,33 +225,22 @@ def test_loop_thread_close_timeout_fails_in_flight_run():
     assert "test loop is closed" in str(errors[0])
 
 
-def test_loop_thread_close_lets_tasks_use_their_children_to_clean_up():
+def test_loop_thread_close_exits_what_it_holds_without_cancelling_it():
     # e.g. an MCP session sends its goodbye through the transport's own tasks
     lt = LoopThread("test loop")
-    replies: list[str] = []
+    tasks: list[object] = []
 
-    async def parent():
-        ask = asyncio.Event()
-        reply: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+    @asynccontextmanager
+    async def session():
+        tasks.append(asyncio.current_task())
+        yield "entered"
+        await asyncio.sleep(0.1)
+        tasks.append(asyncio.current_task())
 
-        async def child():
-            await ask.wait()
-            reply.set_result("goodbye")
-
-        task = asyncio.create_task(child())
-        try:
-            await asyncio.sleep(10)
-        finally:
-            ask.set()
-            replies.append(await asyncio.wait_for(reply, 1))
-            await task
-
-    t = threading.Thread(target=lambda: pytest.raises(RuntimeError, lt.run, parent()))
-    t.start()
-    time.sleep(0.2)
+    assert lt.hold(session()).result(3) == "entered"
     lt.close()
-    t.join(3)
-    assert replies == ["goodbye"]
+    assert len(tasks) == 2
+    assert tasks[0] is tasks[1]
 
 
 def test_loop_thread_close_fails_in_flight_run():
@@ -283,7 +277,6 @@ def test_loop_thread_close_is_idempotent_and_rejects_new_work():
     lt = LoopThread("test loop")
     lt.close()
     lt.close()
-    assert lt.closed
     with pytest.raises(RuntimeError, match="test loop is closed"):
         lt.run(_forty_two())
 

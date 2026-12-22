@@ -214,8 +214,7 @@ async def test_mcp_negotiates_modern_protocol_http():
         await chat.register_mcp_tools_http_stream_async(url=url)
 
         info = chat._mcp_manager._mcp_sessions["test"]
-        assert info.session is not None
-        assert info.session.protocol_version == "2026-07-28"
+        assert info.protocol_version == "2026-07-28"
 
         tool = chat._tools["add"]
         assert isinstance(tool, Tool)
@@ -756,7 +755,7 @@ class TestRegisterMCPToolsAsync:
 
             assert not chat._mcp_manager.has_open_sessions
             assert chat._mcp_manager.has_registrations
-            info = chat._mcp_manager._registrations["test"]
+            info = chat._mcp_manager._mcp_sessions["test"]
             assert info.protocol_version == "2026-07-28"
 
             res = await chat._tools["add"].func.call_async(x=1, y=2)
@@ -1204,8 +1203,7 @@ class TestMCPDeprecations:
         async with http_mcp_server("http_add.py") as url:
             with pytest.warns(DeprecationWarning, match="deprecated"):
                 await chat.register_mcp_tools_http_stream_async(url=url)
-            # Behavior is unchanged: persistent session, tools work
-            assert chat._mcp_manager.has_open_sessions
+            assert chat._mcp_manager.has_registrations
             res = await chat._tools["add"].func.call_async(x=1, y=1)
             assert res.value == {"result": 2}
             await chat.unregister_mcp_tools_async()

@@ -2131,61 +2131,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         Register tools from an MCP server (async).
 
         The async counterpart of `.register_mcp_tools()`, for async code (e.g.,
-        a Shiny app).
-
-        Pre-requisites
-        --------------
-
-        ::: {.callout-note}
-        Requires the `mcp` package to be installed. Install it with:
-
-        ```bash
-        pip install mcp
-        ```
-        :::
-
-        Parameters
-        ----------
-        url
-            URL of a running MCP server (e.g., `http://localhost:8000/mcp`).
-            Provide either `url` or `command`.
-        command
-            System command that starts a local (stdio) MCP server (e.g.,
-            `python`). Provide either `url` or `command`.
-        args
-            Arguments to pass to `command` (e.g., `["my_mcp_server.py"]`).
-        env
-            Environment variables for `command` (e.g., `{"API_KEY": key}`).
-            Your own environment variables aren't passed along automatically.
-        cwd
-            Directory to run `command` in. Defaults to the current one.
-        headers
-            HTTP headers to send to `url` (e.g.,
-            `{"Authorization": f"Bearer {token}"}`).
-        http_client
-            A function that returns a new `httpx2.AsyncClient` for connecting to
-            `url`, for anything `headers` can't do (e.g., OAuth or a proxy).
-            Set a generous read timeout, since tools can be slow to respond.
-        name
-            A unique name for this MCP server, for use with
-            `.unregister_mcp_tools_async()`. Defaults to the name the server reports.
-        include_tools
-            Names of the tools to register. By default, all are registered.
-        exclude_tools
-            Names of tools not to register. Mutually exclusive with
-            `include_tools`.
-        namespace
-            A prefix for tool names (i.e., `namespace.tool_name`), to avoid
-            collisions with other tools. The LLM sees it, so make it meaningful.
-
-        Returns
-        -------
-        None
+        a Shiny app). It takes the same parameters.
 
         See Also
         --------
-        * `.register_mcp_tools()` : Register tools from an MCP server from
-          synchronous code.
+        * `.register_mcp_tools()` : The same, for synchronous code, with a
+          description of each parameter.
         * `.unregister_mcp_tools_async()` : Remove registered MCP tools, and close any
           connections to their servers.
 
@@ -2548,11 +2499,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             DeprecationWarning,
             stacklevel=2,
         )
-        if isinstance(exclude_tools, str):
-            exclude_tools = [exclude_tools]
-        if isinstance(include_tools, str):
-            include_tools = [include_tools]
-
         info = mcp_session_info(
             url=url,
             name=name,
@@ -2561,12 +2507,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             namespace=namespace,
             transport_kwargs=transport_kwargs,
         )
-        session_info = await self._mcp_manager.register_held_tools_async(info)
-        try:
-            self._register_session_tools(session_info)
-        except ValueError:
-            await self._mcp_manager.close_sessions_async([session_info.name])
-            raise
+        await self._register_mcp_tools_async_impl(info)
 
     async def register_mcp_tools_stdio_async(
         self,
@@ -2686,11 +2627,6 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             DeprecationWarning,
             stacklevel=2,
         )
-        if isinstance(exclude_tools, str):
-            exclude_tools = [exclude_tools]
-        if isinstance(include_tools, str):
-            include_tools = [include_tools]
-
         info = mcp_session_info(
             command=command,
             args=args,
@@ -2700,12 +2636,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             namespace=namespace,
             transport_kwargs=transport_kwargs,
         )
-        session_info = await self._mcp_manager.register_held_tools_async(info)
-        try:
-            self._register_session_tools(session_info)
-        except ValueError:
-            await self._mcp_manager.close_sessions_async([session_info.name])
-            raise
+        await self._register_mcp_tools_async_impl(info)
 
     def unregister_mcp_tools(self, names: Optional[str | Sequence[str]] = None) -> None:
         """

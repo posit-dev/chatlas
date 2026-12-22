@@ -3,9 +3,17 @@ from __future__ import annotations
 import asyncio
 import warnings
 from abc import ABC, abstractmethod
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, AsyncIterator, Callable, Optional, Sequence
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    AsyncIterator,
+    Callable,
+    Iterator,
+    Optional,
+    Sequence,
+)
 
 import httpx2
 
@@ -41,13 +49,8 @@ class SessionInfo(ABC):
     protocol_version: str | None = None
     discover_result: DiscoverResult | None = None
 
-    # Held session management. The session opens, serves and closes on
-    # `loop_thread`, in `task`.
+    # The loop a held session lives on, or None if nothing is held open
     loop_thread: LoopThread | None = None
-    ready_event: asyncio.Event = field(default_factory=asyncio.Event)
-    exit_stack: AsyncExitStack = field(default_factory=AsyncExitStack)
-    task: asyncio.Task | None = None
-    error: asyncio.CancelledError | Exception | None = None
 
     @abstractmethod
     def make_transport(self) -> Any:
@@ -60,8 +63,13 @@ class SessionInfo(ABC):
         """Where the server is, for error messages (e.g. "at URL '...'")."""
         ...
 
-    async def open_session(self) -> None:
-        await self._connect(self.make_transport())
+    @asynccontextmanager
+    async def held_session(self) -> AsyncIterator[None]:
+        async with self.connect() as client:
+            self.client = client
+            self.session = client.session
+            await self.request_tools()
+            yield
 
     async def register_stateless(self) -> None:
         """Negotiate era and list tools with a short-lived client.
@@ -70,17 +78,11 @@ class SessionInfo(ABC):
         ephemeral per-call clients. Raises `LegacyMCPServerError` if the
         server only speaks a handshake-era protocol revision.
         """
-        mcp = try_import_mcp()
-        async with AsyncExitStack() as stack:
-            client = await stack.enter_async_context(
-                mcp.Client(self.make_transport(), mode="auto")
-            )
-            if not self.name:
-                server_info = client.server_info
-                self.name = (server_info.name if server_info else None) or "mcp"
+        async with self.connect() as client:
             self.protocol_version = client.session.protocol_version
             self.discover_result = client.session.discover_result
-            await self.request_tools(client, client_factory=self.client_factory())
+            if self.discover_result is not None:
+                await self.request_tools(client, client_factory=self.client_factory())
         if self.discover_result is None:
             raise LegacyMCPServerError(
                 f"MCP server '{self.name}' only speaks the legacy MCP protocol "
@@ -105,22 +107,17 @@ class SessionInfo(ABC):
 
         return factory
 
-    async def close_session(self) -> None:
-        await self.exit_stack.aclose()
-
-    async def _connect(self, transport: Any) -> None:
+    @asynccontextmanager
+    async def connect(self) -> AsyncIterator[Client]:
         mcp = try_import_mcp()
         # mode="auto" probes `server/discover` to negotiate a 2026-07-28+
         # (stateless) protocol revision, falling back to the legacy
         # `initialize` handshake for older servers.
-        client = await self.exit_stack.enter_async_context(
-            mcp.Client(transport, mode="auto")
-        )
-        self.client = client
-        self.session = client.session
-        if not self.name:
-            server_info = client.server_info
-            self.name = (server_info.name if server_info else None) or "mcp"
+        async with mcp.Client(self.make_transport(), mode="auto") as client:
+            if not self.name:
+                server_info = client.server_info
+                self.name = (server_info.name if server_info else None) or "mcp"
+            yield client
 
     async def request_tools(
         self,
@@ -250,62 +247,41 @@ class MCPSessionManager:
     """Manages MCP (Model Context Protocol) server connections and tools."""
 
     def __init__(self):
-        # Held (persistent) sessions: legacy servers and persistent stdio
         self._mcp_sessions: dict[str, SessionInfo] = {}
-        # Stateless registrations: nothing held open; tools call per-request
-        self._registrations: dict[str, SessionInfo] = {}
 
     @property
     def has_open_sessions(self) -> bool:
         """Whether any MCP server sessions with held resources exist."""
-        return bool(self._mcp_sessions)
+        return bool(self.open_session_names)
 
     @property
     def open_session_names(self) -> list[str]:
         """Names of the MCP server sessions with held resources."""
-        return list(self._mcp_sessions)
+        return [
+            name
+            for name, session in self._mcp_sessions.items()
+            if session.loop_thread is not None
+        ]
 
     @property
     def has_registrations(self) -> bool:
         """Whether any MCP servers (persistent or stateless) are registered."""
-        return bool(self._mcp_sessions or self._registrations)
+        return bool(self._mcp_sessions)
 
     async def register_stateless_tools(
         self, session_info: "SessionInfo"
     ) -> "SessionInfo":
-        try:
+        with registration_errors(session_info):
             await session_info.register_stateless()
-        except LegacyMCPServerError:
-            raise
-        # Not CancelledError, which must propagate (e.g. for asyncio.wait_for())
-        except Exception as err:
-            name = f" '{session_info.name}'" if session_info.name else ""
-            raise RuntimeError(
-                f"Failed to register tools from MCP server{name} "
-                f"{session_info.location}"
-            ) from lone_exception(err)
-        self.add_registration(session_info)
+        self.add_session(session_info)
         return session_info
-
-    def add_registration(self, session_info: "SessionInfo") -> None:
-        name = session_info.name
-        self.check_name(name)
-        self._registrations[name] = session_info
-
-    def remove_registration(self, name: str) -> "SessionInfo | None":
-        if name not in self._registrations:
-            warnings.warn(
-                f"Cannot remove MCP registration named '{name}' since it was not found.",
-                stacklevel=2,
-            )
-            return None
-        return self._registrations.pop(name)
 
     def register_held_tools(self, session_info: SessionInfo) -> SessionInfo:
         loop_thread = LoopThread(f"MCP server {session_info.location}")
         session_info.loop_thread = loop_thread
         try:
-            loop_thread.run(self.start_session(session_info))
+            with registration_errors(session_info):
+                loop_thread.hold(session_info.held_session()).result()
             self.add_session(session_info)
         except BaseException:
             loop_thread.close()
@@ -316,48 +292,13 @@ class MCPSessionManager:
         loop_thread = LoopThread(f"MCP server {session_info.location}")
         session_info.loop_thread = loop_thread
         try:
-            await loop_thread.run_async(self.start_session(session_info))
+            with registration_errors(session_info):
+                await asyncio.wrap_future(loop_thread.hold(session_info.held_session()))
             self.add_session(session_info)
         except BaseException:
             await asyncio.to_thread(loop_thread.close)
             raise
         return session_info
-
-    async def start_session(self, session_info: SessionInfo) -> None:
-        # The session must be opened and closed in the same task, so it lives
-        # in a task of its own on the session's loop
-        assert session_info.loop_thread is not None
-        session_info.task = session_info.loop_thread.create_task(
-            self.open_session(session_info)
-        )
-        await session_info.ready_event.wait()
-        err = session_info.error
-        if err is not None:
-            name = f" '{session_info.name}'" if session_info.name else ""
-            raise RuntimeError(
-                f"Failed to register tools from MCP server{name} "
-                f"{session_info.location}"
-            ) from (lone_exception(err) if isinstance(err, Exception) else err)
-
-    async def open_session(self, session_info: SessionInfo) -> None:
-        try:
-            await session_info.open_session()
-            await session_info.request_tools()
-        except (asyncio.CancelledError, Exception) as err:
-            session_info.error = err
-            try:
-                await session_info.close_session()
-            except Exception:
-                pass
-            return
-        finally:
-            session_info.ready_event.set()
-
-        # Serve until cancelled, by LoopThread.close()
-        try:
-            await asyncio.Event().wait()
-        finally:
-            await session_info.close_session()
 
     def close_sessions(self, names: Optional[Sequence[str]] = None):
         sessions = self.remove_sessions(names)
@@ -374,17 +315,14 @@ class MCPSessionManager:
     ) -> list[SessionInfo]:
         """Forget sessions without stopping them; see `stop_sessions()`."""
         if names is None:
-            names = [*self._mcp_sessions.keys(), *self._registrations.keys()]
+            names = list(self._mcp_sessions)
 
         if isinstance(names, str):
             names = [names]
 
         removed: list[SessionInfo] = []
         for x in names:
-            if x in self._registrations:
-                session = self.remove_registration(x)
-            else:
-                session = self.remove_session(x)
+            session = self.remove_session(x)
             if session is not None:
                 removed.append(session)
 
@@ -392,15 +330,12 @@ class MCPSessionManager:
 
     def add_session(self, session_info: SessionInfo) -> None:
         name = session_info.name
-        self.check_name(name)
-        self._mcp_sessions[name] = session_info
-
-    def check_name(self, name: str) -> None:
-        if name in self._mcp_sessions or name in self._registrations:
+        if name in self._mcp_sessions:
             raise ValueError(
                 f"Already connected to an MCP server named: '{name}'. "
                 "Provide a different `name=` to register another one."
             )
+        self._mcp_sessions[name] = session_info
 
     def remove_session(self, name: str) -> SessionInfo | None:
         if name not in self._mcp_sessions:
@@ -412,6 +347,20 @@ class MCPSessionManager:
         session = self._mcp_sessions[name]
         del self._mcp_sessions[name]
         return session
+
+
+@contextmanager
+def registration_errors(session_info: SessionInfo) -> Iterator[None]:
+    try:
+        yield
+    except LegacyMCPServerError:
+        raise
+    # Not CancelledError, which must propagate (e.g. for asyncio.wait_for())
+    except Exception as err:
+        name = f" '{session_info.name}'" if session_info.name else ""
+        raise RuntimeError(
+            f"Failed to register tools from MCP server{name} {session_info.location}"
+        ) from lone_exception(err)
 
 
 def stop_sessions(sessions: Sequence[SessionInfo]) -> None:
