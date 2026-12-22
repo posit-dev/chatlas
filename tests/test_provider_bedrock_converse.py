@@ -451,6 +451,28 @@ class TestContentSerialization:
         assert messages[0]["content"][-1] == {"text": "ok"}
         assert len(cast(list, messages[0]["content"])) == 2
 
+    def test_document_followed_by_non_text_content_is_padded(self):
+        import base64
+
+        from chatlas._content import ContentImageInline, ContentPDF
+        from chatlas._provider_bedrock_converse import as_converse_messages
+
+        turns = [
+            UserTurn(
+                [
+                    ContentPDF(data=b"doc", filename="report.pdf"),
+                    ContentImageInline(
+                        image_content_type="image/png",
+                        data=base64.b64encode(b"\x89PNG").decode(),
+                    ),
+                ]
+            )
+        ]
+        messages = as_converse_messages(turns)
+        # The document isn't last, but the message still has no text block,
+        # so Converse would 400 without padding.
+        assert messages[0]["content"][-1] == {"text": " "}
+
     def test_thinking_becomes_a_reasoning_content_block(self):
         from chatlas._content import ContentThinking
         from chatlas._provider_bedrock_converse import as_converse_content

@@ -347,10 +347,14 @@ def as_converse_messages(turns: list[Turn]) -> list[MessageUnionTypeDef]:
         if role == "assistant" and not content:
             content = [{"text": "[empty string]"}]
 
-        if content and "document" in content[-1]:
-            # Converse 400s unless a message with a document also has a text
-            # block, and (Nova only) 400s when a cachePoint lands directly
-            # after a document -- padding the trailing document covers both.
+        has_document = any("document" in c for c in content)
+        has_text = any("text" in c for c in content)
+        if content and (
+            (has_document and not has_text)
+            # (Nova only) Converse also 400s when a cachePoint lands directly
+            # after a document, regardless of text elsewhere in the message.
+            or "document" in content[-1]
+        ):
             content = [*content, {"text": " "}]
 
         messages.append({"role": role, "content": content})
