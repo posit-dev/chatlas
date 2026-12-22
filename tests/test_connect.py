@@ -12,6 +12,7 @@ from chatlas._connect import (
     connect_viewer_credentials,
     connect_viewer_headers,
 )
+from chatlas._snowflake_auth import resolve_access
 
 GATEWAY_URL = "https://connect.example.com/__gateway__/anthropic/guid/v1"
 
@@ -228,6 +229,16 @@ def test_matching_integration_is_picked_from_several(connect):
     }
     assert snowflake_credentials() is not None
     assert [x["audience"] for x in connect.exchanges] == ["guid-1"]
+
+
+def test_snowflake_account_names_match_despite_underscores(connect, monkeypatch):
+    connect.integrations = {
+        "guid-1": ("snowflake", "Viewer", "https://org-my_acct.snowflakecomputing.com")
+    }
+    monkeypatch.setenv("SNOWFLAKE_TOKEN", "shared")
+    for account in ("org-my_acct", "org-my-acct"):
+        access = resolve_access(account=account)
+        assert access.authorization() == "Bearer token-1"
 
 
 def test_viewer_not_logged_in(connect):

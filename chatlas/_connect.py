@@ -84,7 +84,9 @@ def connect_viewer_credentials(
 
 
 def hostname(url: str) -> Optional[str]:
-    return urlparse(url if "://" in url else f"https://{url}").hostname
+    host = urlparse(url if "://" in url else f"https://{url}").hostname
+    # Snowflake treats these as equivalent, and a valid hostname has no underscores
+    return host and host.replace("_", "-")
 
 
 class ConnectCredentialsError(RuntimeError):
