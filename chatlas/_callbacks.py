@@ -1,3 +1,4 @@
+import inspect
 from collections import OrderedDict
 from typing import Any, Callable
 
@@ -39,10 +40,9 @@ class CallbackManager:
         # Invoke in reverse insertion order
         for callback_id in reversed(list(self._callbacks.keys())):
             callback = self._callbacks[callback_id]
-            if is_async_callable(callback):
-                await callback(*args, **kwargs)
-            else:
-                callback(*args, **kwargs)
+            result = callback(*args, **kwargs)
+            if inspect.isawaitable(result):
+                await result
 
     def count(self) -> int:
         return len(self._callbacks)

@@ -22,11 +22,12 @@ from chatlas._batch_chat import (
     batch_chat_completed,
     batch_chat_structured,
     batch_chat_text,
+    structured_result_from_turn,
 )
 from chatlas._model import Model
 from chatlas._provider import BatchStatus
-from chatlas._turn import Turn
-from chatlas.types import ContentImageInline
+from chatlas._turn import StructuredOutputError, Turn
+from chatlas.types import ContentImageInline, ContentJson, ContentText
 from pydantic import BaseModel
 
 from .conftest import VCR_MATCH_ON_WITHOUT_BODY, make_vcr_config
@@ -445,3 +446,231 @@ def test_batch_chat_returns_none_when_incomplete():
             chat, prompts, temp_file.name, CountryCapital, wait=False
         )
         assert result_structured is None
+
+
+class Person(BaseModel):
+    name: str
+    age: int
+
+
+def test_structured_result_from_turn_passes_through_missing_turn():
+    """A turn that's None (request failed, or never performed) stays None,
+    matching how `batch_chat_structured()` already represents that case."""
+    assert structured_result_from_turn(None, Person) is None
+
+
+def test_structured_result_from_turn_passes_through_unusable_response():
+    error = StructuredOutputError("Response was truncated.")
+    assert structured_result_from_turn(error, Person) is error
+
+
+def test_structured_result_from_turn_extracts_valid_data():
+    turn = AssistantTurn(
+        [ContentJson(value={"name": "Alex", "age": 42})],
+        finish_reason="success",
+    )
+
+    result = structured_result_from_turn(turn, Person)
+
+    assert result == Person(name="Alex", age=42)
+
+
+def test_structured_result_from_turn_returns_missing_json_error():
+    """A response with no JSON content (e.g. a prose refusal) doesn't crash
+    the whole batch; the error is returned for that one prompt."""
+    turn = AssistantTurn(
+        [ContentText(text="I'm sorry, I can't do that.")],
+        finish_reason="success",
+    )
+
+    result = structured_result_from_turn(turn, Person)
+
+    assert isinstance(result, ValueError)
+    assert "Data extraction failed" in str(result)
+
+
+def test_structured_result_from_turn_returns_schema_mismatch_error():
+    turn = AssistantTurn(
+        [ContentJson(value={"name": "Alex"})],  # missing required `age`
+        finish_reason="success",
+    )
+
+    result = structured_result_from_turn(turn, Person)
+
+    assert isinstance(result, ValueError)
+
+
+def test_batch_chat_structured_warns_once_for_unusable_responses(monkeypatch):
+    """Unusable responses come back as None, with one warning (as in ellmer)
+    naming each failed prompt. A failed request (None turn) isn't included."""
+    turns = [
+        StructuredOutputError("Response was truncated."),
+        AssistantTurn(
+            [ContentJson(value={"name": "Alex", "age": 42})],
+            finish_reason="success",
+        ),
+        None,
+        AssistantTurn([ContentText(text="I can't.")], finish_reason="success"),
+    ]
+    monkeypatch.setattr(BatchJob, "step_until_done", lambda self: True)
+    monkeypatch.setattr(BatchJob, "result_turns", lambda self: turns)
+
+    with tempfile.NamedTemporaryFile(suffix=".json") as temp_file:
+        chat = ChatOpenAIMockBatchSubmit()
+        with pytest.warns(UserWarning) as record:
+            res = batch_chat_structured(
+                chat, ["a", "b", "c", "d"], temp_file.name, Person
+            )
+
+    assert res == [None, Person(name="Alex", age=42), None, None]
+    assert len(record) == 1
+    msg = str(record[0].message)
+    assert "Failed to extract data from 2/4 prompts" in msg
+    assert "* 0: Response was truncated." in msg
+    assert "* 3: Data extraction failed" in msg
+
+
+def test_result_turns_recovers_from_a_bad_result():
+    """One result whose structured output is unusable doesn't prevent the
+    rest of the batch from being retrieved."""
+    with tempfile.NamedTemporaryFile(suffix=".json") as temp_file:
+        chat = ChatOpenAIMockBatchSubmit()
+        job = BatchJob(chat, ["a", "b"], temp_file.name, data_model=Person, wait=False)
+        job.results = [{"bad": True}, {"x": 1}]
+
+        def flaky_batch_result_turn(result, has_data_model=False):
+            if result.get("bad"):
+                raise StructuredOutputError("boom")
+            return AssistantTurn(
+                [ContentJson(value={"name": "Alex", "age": 42})],
+                finish_reason="success",
+            )
+
+        chat.provider.batch_result_turn = flaky_batch_result_turn
+
+        turns = job.result_turns()
+
+        assert isinstance(turns[0], StructuredOutputError)
+        assert isinstance(turns[1], AssistantTurn)
+
+
+def test_result_turns_raises_unrelated_errors():
+    """Only unusable structured output is recorded as None; anything else
+    (e.g. a bug converting the result) still raises."""
+    with tempfile.NamedTemporaryFile(suffix=".json") as temp_file:
+        chat = ChatOpenAIMockBatchSubmit()
+        job = BatchJob(chat, ["a"], temp_file.name, data_model=Person, wait=False)
+        job.results = [{"x": 1}]
+
+        def broken_batch_result_turn(result, has_data_model=False):
+            raise KeyError("output")
+
+        chat.provider.batch_result_turn = broken_batch_result_turn
+
+        with pytest.raises(KeyError):
+            job.result_turns()
+
+
+def openai_batch_line(i: int, text: str) -> dict[str, Any]:
+    return {
+        "id": f"batch_req_{i}",
+        "custom_id": f"request-{i}",
+        "response": {
+            "status_code": 200,
+            "request_id": f"req_{i}",
+            "body": {
+                "id": f"resp_{i}",
+                "object": "response",
+                "created_at": 0,
+                "model": "gpt-4.1",
+                "status": "completed",
+                "output": [
+                    {
+                        "type": "message",
+                        "id": f"msg_{i}",
+                        "role": "assistant",
+                        "status": "completed",
+                        "content": [
+                            {"type": "output_text", "text": text, "annotations": []}
+                        ],
+                    }
+                ],
+            },
+        },
+        "error": None,
+    }
+
+
+def test_openai_batch_retrieve_keeps_failed_requests_in_their_slot(monkeypatch):
+    # OpenAI writes failed requests to a separate error file, so the output
+    # file alone is missing their lines.
+    files = {
+        "file-out": [openai_batch_line(0, "Paris"), openai_batch_line(2, "Rome")],
+        "file-err": [
+            {
+                "id": "batch_req_1",
+                "custom_id": "request-1",
+                "response": None,
+                "error": {"code": "batch_expired", "message": "Batch expired."},
+            }
+        ],
+    }
+    provider = ChatOpenAI(api_key="dummy").provider
+    monkeypatch.setattr(
+        provider._client.files,  # type: ignore[attr-defined]
+        "content",
+        lambda file_id: type(
+            "F", (), {"text": "\n".join(map(json.dumps, files[file_id]))}
+        ),
+    )
+    batch = {
+        "id": "batch_1",
+        "object": "batch",
+        "endpoint": "/v1/responses",
+        "input_file_id": "file-in",
+        "completion_window": "24h",
+        "status": "completed",
+        "created_at": 0,
+        "output_file_id": "file-out",
+        "error_file_id": "file-err",
+    }
+
+    results = provider.batch_retrieve(batch)
+
+    assert [r["custom_id"] for r in results] == ["request-0", "request-1", "request-2"]
+    turns = [
+        provider.batch_result_turn(results[0]),
+        provider.batch_result_turn(results[2]),
+    ]
+    assert [t.text for t in turns if t is not None] == ["Paris", "Rome"]
+    with pytest.warns(UserWarning, match="Batch expired"):
+        assert provider.batch_result_turn(results[1]) is None
+
+
+def test_openai_batch_retrieve_when_every_request_failed(monkeypatch):
+    error_line = {
+        "id": "batch_req_0",
+        "custom_id": "request-0",
+        "response": None,
+        "error": {"code": "batch_expired", "message": "Batch expired."},
+    }
+    provider = ChatOpenAI(api_key="dummy").provider
+    monkeypatch.setattr(
+        provider._client.files,  # type: ignore[attr-defined]
+        "content",
+        lambda file_id: type("F", (), {"text": json.dumps(error_line)}),
+    )
+    batch = {
+        "id": "batch_1",
+        "object": "batch",
+        "endpoint": "/v1/responses",
+        "input_file_id": "file-in",
+        "completion_window": "24h",
+        "status": "expired",
+        "created_at": 0,
+        "output_file_id": None,
+        "error_file_id": "file-err",
+    }
+
+    assert not provider.batch_status(batch).working
+    assert provider.batch_retrieve(batch) == [error_line]

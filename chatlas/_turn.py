@@ -4,13 +4,15 @@ import inspect
 import json
 import os
 import warnings
-from typing import Any, Generic, Literal, Optional, Sequence, TypeVar, cast
+from typing import Any, Generic, Literal, Optional, Sequence, TypeVar, Union, cast
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+import orjson
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from ._content import (
     Content,
     ContentInput,
+    ContentJson,
     ContentText,
     ContentToolRequest,
     ContentToolResult,
@@ -407,6 +409,13 @@ class AssistantTurn(Turn, Generic[CompletionT]):
         super().__init__(contents, **kwargs)
 
 
+# A field typed as the concrete subclasses (rather than the shared `Turn`
+# base) so pydantic validation/serialization round-trips each turn's
+# subclass-specific fields (e.g. `AssistantTurn.tokens`), instead of
+# collapsing every turn down to a bare `Turn` with just `role`/`contents`.
+TurnUnion = Union[SystemTurn, UserTurn, AssistantTurn]
+
+
 def user_turn(
     *args: ContentInput,
     prior_turns: Optional[list[Turn]] = None,
@@ -472,8 +481,30 @@ def check_finish_reason(
         return
 
     if signal == "error":
-        raise ValueError(msg)
+        raise StructuredOutputError(msg)
     warnings.warn(msg, UserWarning, stacklevel=caller_stacklevel())
+
+
+def parse_structured_json(data: str | dict[str, Any]) -> ContentJson:
+    try:
+        parsed = orjson.loads(data) if isinstance(data, str) else data
+        return ContentJson(value=parsed)
+    except (orjson.JSONDecodeError, ValidationError):
+        raise StructuredOutputError(
+            "The model didn't return data in the expected shape.",
+            reply=str(data)[:200],
+        ) from None
+
+
+def warn_extraction_failures(failures: dict[int, Exception], total: int) -> None:
+    if not failures:
+        return
+    details = "\n".join(f"* {i}: {e}" for i, e in failures.items())
+    warnings.warn(
+        f"Failed to extract data from {len(failures)}/{total} prompts:\n{details}",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 def caller_stacklevel() -> int:
@@ -523,3 +554,23 @@ class ToolNotInvokedError(Exception):
     """Raised when a tool was requested but not invoked before chat ended."""
 
     pass
+
+
+class StructuredOutputError(ValueError):
+    """
+    A response arrived but holds no usable structured data: it was truncated,
+    or isn't JSON of the requested shape. Parallel and batch extraction record
+    it against that one prompt rather than treating it as a failed request.
+    """
+
+    def __init__(self, message: str, *, reply: str | None = None):
+        self.message = message
+        # Kept apart from `message` so telemetry can omit it: it's model
+        # output, which tracing records only with content capture enabled.
+        self.reply = reply
+        if reply is not None:
+            message = f"{message} It replied: {reply!r}"
+        super().__init__(message)
+
+    def without_reply(self) -> StructuredOutputError:
+        return StructuredOutputError(self.message).with_traceback(self.__traceback__)

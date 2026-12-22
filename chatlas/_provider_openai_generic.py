@@ -4,11 +4,13 @@ import json
 import os
 import re
 import tempfile
+import warnings
 from abc import abstractmethod
 from datetime import datetime
 from typing import (
     TYPE_CHECKING,
     Any,
+    Awaitable,
     Callable,
     Generic,
     Iterable,
@@ -39,7 +41,7 @@ from ._provider import (
 from ._tokens import get_price_info
 from ._tools import Tool, ToolBuiltIn
 from ._turn import AssistantTurn, Turn
-from ._utils import split_http_client_kwargs
+from ._utils import split_http_client_kwargs, wrap_async
 
 if TYPE_CHECKING:
     from openai.types.model import Model as OpenAIModel
@@ -81,6 +83,13 @@ def create_openai_client(
 ) -> OpenAIClientT:
     # OpenAI supports legacy httpx clients at runtime but omits them from its types.
     return constructor(**cast(Any, kwargs))
+
+
+def async_api_key(
+    api_key: Optional[str | Callable[[], str]],
+) -> Optional[str | Callable[[], Awaitable[str]]]:
+    # Unlike OpenAI, AsyncOpenAI awaits the result of an `api_key` function.
+    return wrap_async(api_key) if callable(api_key) else api_key
 
 
 # The OpenAI SDK's `Model` type allows extra fields (`model_config = {"extra":
@@ -144,13 +153,27 @@ def openai_models_to_info(
 class BatchResult(BaseModel):
     id: str
     custom_id: str
-    response: BatchResultResponse
+    # `None` for a request that failed without an HTTP response (e.g. it expired)
+    response: Optional[BatchResultResponse] = None
+    error: Optional[dict[str, Any]] = None
 
 
 class BatchResultResponse(BaseModel):
     status_code: int
     request_id: str
     body: dict[str, Any]
+
+
+def batch_result_body(result: dict[str, Any]) -> dict[str, Any] | None:
+    """The response body of a successful batch request, else warn and return None."""
+    parsed = BatchResult.model_validate(result)
+    response = parsed.response
+    if response is None or response.status_code != 200:
+        # TODO: offer advice on what to do?
+        detail = parsed.error if response is None else response.body
+        warnings.warn(f"Batch request failed: {detail}")
+        return None
+    return response.body
 
 
 class OpenAIAbstractProvider(
@@ -178,7 +201,7 @@ class OpenAIAbstractProvider(
     def __init__(
         self,
         *,
-        api_key: Optional[str] = None,
+        api_key: Optional[str | Callable[[], str]] = None,
         base_url: str = "https://api.openai.com/v1",
         name: str = "OpenAI",
         kwargs: Optional["ChatClientArgs"] = None,
@@ -186,7 +209,6 @@ class OpenAIAbstractProvider(
         super().__init__(name=name)
 
         kwargs_full: "ChatClientArgs" = {
-            "api_key": api_key,
             "base_url": base_url,
             **(kwargs or {}),
         }
@@ -194,8 +216,10 @@ class OpenAIAbstractProvider(
         # Avoid passing the wrong sync/async client to the OpenAI constructor.
         sync_kwargs, async_kwargs = split_http_client_kwargs(kwargs_full)
 
-        self._client = create_openai_client(OpenAI, sync_kwargs)
-        self._async_client = create_openai_client(AsyncOpenAI, async_kwargs)
+        self._client = create_openai_client(OpenAI, {"api_key": api_key, **sync_kwargs})
+        self._async_client = create_openai_client(
+            AsyncOpenAI, {"api_key": async_api_key(api_key), **async_kwargs}
+        )
         self._base_url = str(self._client.base_url)
 
     def close(self) -> None:
@@ -328,7 +352,7 @@ class OpenAIAbstractProvider(
             failed = counts.failed
 
         return BatchStatus(
-            working=batch.status not in ["completed", "failed", "cancelled"],
+            working=batch.status not in ["completed", "failed", "cancelled", "expired"],
             n_processing=total - completed - failed,
             n_succeeded=completed,
             n_failed=failed,
@@ -336,18 +360,22 @@ class OpenAIAbstractProvider(
 
     def batch_retrieve(self, batch):
         batch = Batch.model_validate(batch)
-        if batch.output_file_id is None:
+        # Failed requests are written to a separate error file
+        file_ids = [
+            x for x in (batch.output_file_id, batch.error_file_id) if x is not None
+        ]
+        if not file_ids:
             raise ValueError("Batch has no output file")
 
-        # Download and parse JSONL results
-        response = self._client.files.content(batch.output_file_id)
         results: list[dict[str, Any]] = []
-        for line in response.text.splitlines():
-            try:
-                results.append(json.loads(line))
-            except json.JSONDecodeError:
-                # Fall back to regex extraction if JSON is malformed
-                results.append(_openai_json_fallback(line))
+        for file_id in file_ids:
+            response = self._client.files.content(file_id)
+            for line in response.text.splitlines():
+                try:
+                    results.append(json.loads(line))
+                except json.JSONDecodeError:
+                    # Fall back to regex extraction if JSON is malformed
+                    results.append(_openai_json_fallback(line))
 
         # Sort by custom_id to maintain order
         def extract_id(x: str):

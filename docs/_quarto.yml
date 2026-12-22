@@ -192,6 +192,8 @@ quartodoc:
       contents:
         - Tool
         - ToolRejectError
+        - tool_context
+        - with_tool_context
     - title: Built-in tools
       desc: Provider-agnostic access to built-in web search and fetch capabilities.
       contents:
@@ -219,9 +221,11 @@ quartodoc:
         - UserTurn
         - SystemTurn
         - Turn
+        - Round
     - title: Query token usage
       contents:
         - token_usage
+        - update_model_prices
     - title: Implement a model provider
       contents:
         - Provider
@@ -256,6 +260,7 @@ quartodoc:
         - types.SubmitInputArgsT
         - types.SupportsContent
         - types.TokenUsage
+        - types.ToolContext
         - types.ToolAnnotations
         - types.ToolInfo
         - types.WebSource

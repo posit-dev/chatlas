@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Optional
 import orjson
 
 from ._chat import Chat
+from ._logging import logger
 from ._model import Model
 from ._provider import ModelInfo
 from ._provider_openai_completions import OpenAICompletionsProvider
@@ -19,10 +20,10 @@ if TYPE_CHECKING:
 
 
 def ChatLMStudio(
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     *,
     system_prompt: Optional[str] = None,
-    base_url: str = "http://localhost:1234",
+    base_url: Optional[str] = None,
     api_key: Optional[str] = None,
     seed: int | None | MISSING_TYPE = MISSING,
     kwargs: Optional["ChatClientArgs"] = None,
@@ -72,9 +73,8 @@ def ChatLMStudio(
     system_prompt
         A system prompt to set the behavior of the assistant.
     base_url
-        The base URL to the endpoint. The default uses the LM Studio local
-        server. You can also set the `LMSTUDIO_BASE_URL` environment variable
-        to override this default.
+        The base URL to the endpoint; the default is the `LMSTUDIO_BASE_URL`
+        environment variable if set, and `"http://localhost:1234"` otherwise.
     api_key
         An optional API key. LM Studio doesn't require credentials for local
         usage. If you're accessing an LM Studio instance behind a reverse proxy
@@ -90,8 +90,7 @@ def ChatLMStudio(
     This function is a lightweight wrapper around [](`~chatlas.ChatOpenAICompletions`) with
     the defaults tweaked for LM Studio.
     """
-    base_url = os.getenv("LMSTUDIO_BASE_URL", base_url)
-    base_url = re.sub("/+$", "", base_url)
+    base_url = re.sub("/+$", "", resolve_lmstudio_base_url(base_url))
 
     if api_key is None:
         api_key = os.getenv("LMSTUDIO_API_KEY", "")
@@ -107,9 +106,12 @@ def ChatLMStudio(
             f"Must specify model. Locally loaded models: {', '.join(model_ids)}"
         )
 
-    if model not in model_ids:
+    if isinstance(model, str):
+        model = Model(name=model)
+
+    if model.name not in model_ids:
         raise ValueError(
-            f"Model '{model}' is not available in LM Studio. "
+            f"Model '{model.name}' is not available in LM Studio. "
             f"Load the model using the LM Studio GUI. "
             f"Locally loaded models: {', '.join(model_ids)}"
         )
@@ -125,7 +127,7 @@ def ChatLMStudio(
             name="LM Studio",
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
     )
 
@@ -184,6 +186,21 @@ def lmstudio_max_context_lengths(
 
     by_key = {m["key"]: m.get("max_context_length") for m in data.get("models", [])}
     return {id_: by_key.get(id_) for id_ in ids}
+
+
+def resolve_lmstudio_base_url(base_url: Optional[str]) -> str:
+    """
+    Resolve the LM Studio URL: `base_url` if given, then the
+    `LMSTUDIO_BASE_URL` env var, then LM Studio's default local address.
+    """
+    if base_url:
+        return base_url
+    env_url = os.environ.get("LMSTUDIO_BASE_URL")
+    if env_url:
+        # The URL itself isn't logged, since it may contain credentials
+        logger.info("Using `base_url` from the LMSTUDIO_BASE_URL env var.")
+        return env_url
+    return "http://localhost:1234"
 
 
 def has_lmstudio(base_url: str = "http://localhost:1234", api_key: str = "") -> bool:

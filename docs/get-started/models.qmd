@@ -76,6 +76,21 @@ If the provider doesn't provide these type hints, try using the `.list_models()`
 :::
 
 
+### Model settings
+
+`model` also accepts a [`Model`](../reference/types.Model.qmd) object, which pairs the model's name with its settings.
+This is handy for settings that have no argument of their own in the `Chat*()` function:
+
+```python
+from chatlas import ChatAnthropic
+from chatlas.types import Model
+
+chat = ChatAnthropic(
+    model=Model(name="claude-sonnet-5-5", params={"temperature": 0})
+)
+```
+
+
 ### Auto provider
 
 [`ChatAuto()`](../reference/ChatAuto.qmd) provides access to any provider/model combination through one simple string.
@@ -133,7 +148,7 @@ pd.DataFrame(models)
 Different providers may include different metadata fields in the model information, but they all generally include the following key details:
 
 - **`id`**: Model identifier to use with the `Chat` constructor
-- **`input`/`output`/`cached_input`**: Token pricing in USD per million tokens
+- **`input`/`output`/`cached_input`**: Token pricing in USD per million tokens. If a newly released model has no pricing yet, call `chatlas.update_model_prices()` to download the latest.
 - **`max_context_length`**: The model's maximum context length in tokens, when the provider reports one
 
 For the `Chat` you're currently using, [`.get_max_context_length()`](`~chatlas.Chat.get_max_context_length`) looks up this value for the current model, so you can compare it against [`.token_count(include="complete")`](`~chatlas.Chat.token_count`) to see how much of the context window a conversation has used:

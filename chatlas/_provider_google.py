@@ -35,9 +35,8 @@ from ._content import (
 )
 from ._content_file import ensure_bytes
 from ._files import FileMetadata, maybe_write
-from ._logging import log_model_default
 from ._merge import merge_dicts
-from ._model import Model
+from ._model import Model, as_model
 from ._provider import (
     BatchStatus,
     ModelInfo,
@@ -55,6 +54,7 @@ from ._turn import (
     Turn,
     UserTurn,
     check_finish_reason,
+    parse_structured_json,
 )
 
 if TYPE_CHECKING:
@@ -87,7 +87,7 @@ ReasoningEffort = Literal["minimal", "low", "medium", "high"]
 def ChatGoogle(
     *,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     reasoning: Optional["int | ReasoningEffort | ThinkingConfigDict"] = None,
     api_key: Optional[str] = None,
     kwargs: Optional["ChatClientArgs"] = None,
@@ -195,8 +195,7 @@ def ChatGoogle(
     ```
     """
 
-    if model is None:
-        model = log_model_default("gemini-3.8-flash")
+    model = as_model(model, default="gemini-3.8-flash")
 
     kwargs_chat: "SubmitInputArgs" = {}
     if reasoning is not None:
@@ -222,7 +221,7 @@ def ChatGoogle(
             api_key=api_key,
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
@@ -275,6 +274,12 @@ class GoogleProvider(
                 "Install it with `pip install google-genai`."
             )
         super().__init__(name=name)
+
+        if callable(api_key):
+            raise TypeError(
+                "`api_key` must be a string. Unlike other providers, Google's client "
+                "can't refresh an API key, so a function isn't supported."
+            )
 
         kwargs_full: "ChatClientArgs" = {
             "api_key": api_key,
@@ -547,9 +552,7 @@ class GoogleProvider(
         for merged_candidate in completion.get("candidates") or []:
             grounding_metadata = merged_candidate.get("grounding_metadata")
             if grounding_metadata:
-                citation_contents.extend(
-                    google_grounding_citations(grounding_metadata)
-                )
+                citation_contents.extend(google_grounding_citations(grounding_metadata))
                 activity_contents.extend(google_search_contents(grounding_metadata))
             url_context_metadata = merged_candidate.get("url_context_metadata")
             if url_context_metadata:
@@ -827,9 +830,7 @@ class GoogleProvider(
         for part in parts:
             text = part.get("text")
             if text:
-                if parse_json:
-                    contents.append(ContentJson(value=orjson.loads(text)))
-                elif part.get("thought"):
+                if part.get("thought"):
                     thinking_extra: dict[str, object] = {}
                     thought_signature = part.get("thought_signature")
                     if thought_signature is not None:
@@ -837,6 +838,8 @@ class GoogleProvider(
                     contents.append(
                         ContentThinking(thinking=text, extra=thinking_extra)
                     )
+                elif parse_json:
+                    contents.append(parse_structured_json(text))
                 else:
                     contents.append(ContentText(text=text))
             function_call = part.get("function_call")
@@ -1263,7 +1266,7 @@ def normalize_retrieval_status(raw: object) -> Optional[Literal["success", "erro
 
 def ChatVertex(
     *,
-    model: Optional[str] = None,
+    model: Optional[str | Model] = None,
     project: Optional[str] = None,
     location: Optional[str] = None,
     api_key: Optional[str] = None,
@@ -1346,8 +1349,7 @@ def ChatVertex(
     kwargs["project"] = project
     kwargs["location"] = location
 
-    if model is None:
-        model = log_model_default("gemini-3.8-flash")
+    model = as_model(model, default="gemini-3.8-flash")
 
     return Chat(
         provider=GoogleProvider(
@@ -1355,7 +1357,7 @@ def ChatVertex(
             name="Google/Vertex",
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
     )
 

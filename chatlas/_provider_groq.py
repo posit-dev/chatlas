@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 from ._chat import Chat
-from ._logging import log_model_default
-from ._model import Model
+from ._model import Model, as_model
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
@@ -17,8 +16,8 @@ if TYPE_CHECKING:
 def ChatGroq(
     *,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
-    api_key: Optional[str] = None,
+    model: Optional[str | Model] = None,
+    api_key: Optional[str | Callable[[], str]] = None,
     base_url: str = "https://api.groq.com/openai/v1",
     seed: Optional[int] | MISSING_TYPE = MISSING,
     kwargs: Optional["ChatClientArgs"] = None,
@@ -59,6 +58,8 @@ def ChatGroq(
     api_key
         The API key to use for authentication. You generally should not supply
         this directly, but instead set the `GROQ_API_KEY` environment variable.
+        Can also be a function that returns the key, which is called before each
+        request (useful for tokens that expire).
     base_url
         The base URL to the endpoint; the default uses Groq's API.
     seed
@@ -113,8 +114,7 @@ def ChatGroq(
     export GROQ_API_KEY=...
     ```
     """
-    if model is None:
-        model = log_model_default("openai/gpt-oss-20b")
+    model = as_model(model, default="openai/gpt-oss-20b")
 
     if api_key is None:
         api_key = os.getenv("GROQ_API_KEY")
@@ -132,6 +132,6 @@ def ChatGroq(
             strict=True,
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
     )

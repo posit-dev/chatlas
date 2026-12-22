@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 from ._chat import Chat
-from ._logging import log_model_default
-from ._model import Model
+from ._model import Model, as_model
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._utils import drop_none
 
@@ -17,8 +16,8 @@ if TYPE_CHECKING:
 def ChatPortkey(
     *,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
-    api_key: Optional[str] = None,
+    model: Optional[str | Model] = None,
+    api_key: Optional[str | Callable[[], str]] = None,
     virtual_key: Optional[str] = None,
     base_url: str = "https://api.portkey.ai/v1",
     strict: bool = False,
@@ -64,6 +63,8 @@ def ChatPortkey(
     api_key
         The API key to use for authentication. You generally should not supply
         this directly, but instead set the `PORTKEY_API_KEY` environment variable.
+        Can also be a function that returns the key, which is called before each
+        request (useful for tokens that expire).
     virtual_key
         An (optional) virtual identifier, storing the LLM provider's API key. See
         [documentation](https://portkey.ai/docs/product/ai-gateway/virtual-keys).
@@ -90,26 +91,35 @@ def ChatPortkey(
     the defaults tweaked for PortkeyAI.
 
     """
-    if model is None:
-        model = log_model_default("gpt-5.4")
+    model = as_model(model, default="gpt-5.4")
     if api_key is None:
         api_key = os.getenv("PORTKEY_API_KEY")
 
     kwargs2 = add_default_headers(
         kwargs or {},
-        api_key=api_key,
+        api_key=None if callable(api_key) else api_key,
         virtual_key=virtual_key,
     )
 
-    return Chat(
-        provider=OpenAICompletionsProvider(
+    if callable(api_key):
+        provider = PortkeyProvider(
+            get_api_key=api_key,
+            base_url=base_url,
+            strict=strict,
+            kwargs=kwargs2,
+        )
+    else:
+        provider = OpenAICompletionsProvider(
             api_key=api_key,
             base_url=base_url,
             name="Portkey",
             strict=strict,
             kwargs=kwargs2,
-        ),
-        model=Model(name=model),
+        )
+
+    return Chat(
+        provider=provider,
+        model=model,
         system_prompt=system_prompt,
     )
 
@@ -131,6 +141,39 @@ def add_default_headers(
 
 
 class PortkeyProvider(OpenAICompletionsProvider):
+    # Used when `api_key` is a function. The OpenAI client can refresh the
+    # `Authorization` header, but not `x-portkey-api-key`, so set both here.
+    def __init__(
+        self,
+        *,
+        get_api_key: Callable[[], str],
+        base_url: str,
+        strict: bool = False,
+        kwargs: Optional["ChatClientArgs"] = None,
+    ):
+        super().__init__(
+            api_key="not-used",
+            base_url=base_url,
+            name="Portkey",
+            strict=strict,
+            kwargs=kwargs,
+        )
+        self._get_api_key = get_api_key
+
+    def _chat_perform_args(
+        self, stream, turns, tools, data_model=None, kwargs=None, *, model: Model
+    ) -> "SubmitInputArgs":
+        res = super()._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
+        key = self._get_api_key()
+        res["extra_headers"] = {
+            "x-portkey-api-key": key,
+            "Authorization": f"Bearer {key}",
+            **(res.get("extra_headers") or {}),
+        }
+        return res
+
     def list_models(self):
         raise NotImplementedError(
             ".list_models() is not yet implemented for Portkey. "

@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 import base64
-import warnings
-from typing import TYPE_CHECKING, Any, Optional, cast
+from typing import TYPE_CHECKING, Any, Callable, Optional, cast
 from urllib.parse import urlparse
 
 import orjson
@@ -37,13 +36,12 @@ from ._content import (
     check_image_content_type_supported,
 )
 from ._content_file import ensure_bytes
-from ._logging import log_model_default
 from ._merge import merge_dicts
-from ._model import Model
+from ._model import Model, as_model
 from ._provider import StandardModelParamNames, StandardModelParams
 from ._provider_openai_generic import (
-    BatchResult,
     OpenAIAbstractProvider,
+    batch_result_body,
     resolve_openai_base_url,
 )
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
@@ -54,6 +52,7 @@ from ._turn import (
     Turn,
     UserTurn,
     check_finish_reason,
+    parse_structured_json,
 )
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
@@ -79,8 +78,8 @@ def ChatOpenAICompletions(
     *,
     base_url: Optional[str] = None,
     system_prompt: Optional[str] = None,
-    model: "Optional[ChatModel | str]" = None,
-    api_key: Optional[str] = None,
+    model: "Optional[ChatModel | str | Model]" = None,
+    api_key: Optional[str | Callable[[], str]] = None,
     seed: int | None | MISSING_TYPE = MISSING,
     preserve_thinking: bool = False,
     strict: Optional[bool] = None,
@@ -111,7 +110,8 @@ def ChatOpenAICompletions(
     api_key
         The API key to use for authentication. You generally should not supply
         this directly, but instead set the `OPENAI_API_KEY` environment
-        variable.
+        variable. Can also be a function that returns the key, which is called
+        before each request (useful for tokens that expire).
     seed
         Optional seed for reproducible output.
     preserve_thinking
@@ -133,8 +133,7 @@ def ChatOpenAICompletions(
 
     base_url, _ = resolve_openai_base_url(base_url, kwargs)
 
-    if model is None:
-        model = log_model_default("gpt-6.1-terra")
+    model = as_model(model, default="gpt-6.1-terra")
 
     if strict is None:
         strict = urlparse(base_url).hostname == "api.openai.com"
@@ -148,7 +147,7 @@ def ChatOpenAICompletions(
             strict=strict,
             kwargs=kwargs,
         ),
-        model=Model(name=model),
+        model=model,
         system_prompt=system_prompt,
     )
 
@@ -212,7 +211,7 @@ class OpenAICompletionsProvider(
     def __init__(
         self,
         *,
-        api_key: str | None = None,
+        api_key: Optional[str | Callable[[], str]] = None,
         base_url: str = "https://api.openai.com/v1",
         name: str = "OpenAI",
         seed: int | None = None,
@@ -260,8 +259,9 @@ class OpenAICompletionsProvider(
         )
         return await self._async_client.chat.completions.create(**kwargs)  # type: ignore
 
-    def _use_strict(self, model: Model) -> bool:
-        return self._strict
+    def _strict_flag(self, model: Model) -> bool | None:
+        """The structured-output `strict` flag to send, or None to omit it."""
+        return True if self._strict else None
 
     def _chat_perform_args(
         self,
@@ -288,7 +288,7 @@ class OpenAICompletionsProvider(
             **(kwargs or {}),
         }
 
-        if self._seed is not None:
+        if self._seed is not None and "seed" not in kwargs_full:
             kwargs_full["seed"] = self._seed
 
         if tool_schemas:
@@ -309,8 +309,9 @@ class OpenAICompletionsProvider(
             # Strict mode (constrained decoding) is an OpenAI implementation
             # detail, not part of JSON Schema; only opt in for backends that
             # actually enforce it.
-            if self._use_strict(model):
-                json_schema["strict"] = True
+            strict = self._strict_flag(model)
+            if strict is not None:
+                json_schema["strict"] = strict
             kwargs_full["response_format"] = {
                 "type": "json_schema",
                 "json_schema": json_schema,
@@ -363,8 +364,9 @@ class OpenAICompletionsProvider(
     def value_tokens(self, completion):
         usage, x_groq_usage = self._usage_and_x_groq_usage(completion)
         if usage is None:
-            # For some reason ChatGroq() includes tokens under completion.x_groq
-            # Groq does not support caching, so we set cached_tokens to 0
+            # For some reason ChatGroq() includes tokens under completion.x_groq.
+            # Groq does support prompt caching today, but x_groq's usage dict
+            # has no cached-token field, so cached_tokens is 0 here.
             if x_groq_usage is not None:
                 return (
                     x_groq_usage["prompt_tokens"],
@@ -572,11 +574,8 @@ class OpenAICompletionsProvider(
 
         if message.content:
             if parse_json:
-                data = message.content
                 # Some providers (e.g., Cloudflare) may already provide a dict
-                if not isinstance(data, dict):
-                    data = orjson.loads(data)
-                contents.append(ContentJson(value=data))
+                contents.append(parse_structured_json(message.content))
             else:
                 contents.append(ContentText(text=message.content))
 
@@ -645,13 +644,11 @@ class OpenAICompletionsProvider(
         }
 
     def batch_result_turn(self, result, has_data_model: bool = False):
-        response = BatchResult.model_validate(result).response
-        if response.status_code != 200:
-            # TODO: offer advice on what to do?
-            warnings.warn(f"Batch request failed: {response.body}")
+        body = batch_result_body(result)
+        if body is None:
             return None
 
-        completion = ChatCompletion.construct(**response.body)
+        completion = ChatCompletion.construct(**body)
         return self._response_as_turn(completion, has_data_model)
 
     @staticmethod

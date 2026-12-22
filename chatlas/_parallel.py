@@ -25,7 +25,7 @@ from ._chat import Chat
 from ._content import ContentToolRequest, ContentToolResult, ToolInfo
 from ._progress import ProgressTracker
 from ._stream_controller import StreamController
-from ._turn import user_turn
+from ._turn import StructuredOutputError, user_turn, warn_extraction_failures
 
 if TYPE_CHECKING:
     from ._batch_job import ContentT
@@ -313,7 +313,7 @@ async def parallel_chat_structured(
     on_error: Literal["stop"],
     include_tools: bool = True,
     kwargs: Optional[dict[str, Any]] = None,
-) -> Sequence[StructuredChatResult[BaseModelT, ChatT]]: ...
+) -> Sequence[StructuredChatResult[BaseModelT, ChatT] | Exception]: ...
 
 
 @overload
@@ -381,6 +381,10 @@ async def parallel_chat_structured(
              wait for in-flight requests to finish, then return.
           * `"continue"`: keep going, performing every request.
           * `"stop"`: stop processing and throw an error.
+
+        A response that arrives but can't be converted to `data_model` (e.g.,
+        it was truncated) isn't a failed request: whatever `on_error` is, it's
+        returned as an error in that prompt's slot.
     include_tools
         Whether the model can call the chat's registered tools. Set to `False`
         if the provider doesn't support tools with structured output.
@@ -391,9 +395,11 @@ async def parallel_chat_structured(
     -------
     A list with one element for each prompt. Each element is either a
     `~chatlas.types.StructuredChatResult` (if successful), `None` (if the
-    request wasn't submitted), or an error object (if it failed). Note that the
-    `StructuredChatResult` contains both the extracted data (for convenience)
-    and the full Chat object (for completeness).
+    request wasn't submitted), or an error object (if the request failed, or
+    if the response arrived but structured data couldn't be extracted from
+    it, e.g. because it was truncated or didn't match `data_model`). Note
+    that the `StructuredChatResult` contains both the extracted data (for
+    convenience) and the full Chat object (for completeness).
 
     Examples
     --------
@@ -445,18 +451,33 @@ async def parallel_chat_structured(
         kwargs=kwargs,
     )
 
-    results: list[StructuredChatResult[BaseModelT, ChatT] | Exception | None] = []
-    for x in chats:
-        if not isinstance(x, Chat):
-            results.append(x)
-        else:
-            turn = x.get_last_turn(role="assistant")
-            assert turn is not None
-            dat = Chat._extract_turn_json(turn)
-            d = data_model.model_validate(dat)
-            results.append(StructuredChatResult(data=d, chat=x))
-
+    results = [structured_chat_result(x, data_model) for x in chats]
+    warn_extraction_failures(
+        {
+            i: r
+            for i, (x, r) in enumerate(zip(chats, results))
+            if isinstance(r, StructuredOutputError)
+            or (isinstance(x, Chat) and isinstance(r, Exception))
+        },
+        len(results),
+    )
     return results
+
+
+def structured_chat_result(
+    x: ChatT | Exception | None,
+    data_model: type[BaseModelT],
+) -> StructuredChatResult[BaseModelT, ChatT] | Exception | None:
+    if not isinstance(x, Chat):
+        return x
+
+    turn = x.get_last_turn(role="assistant")
+    assert turn is not None
+    try:
+        dat = Chat._extract_turn_json(turn)
+        return StructuredChatResult(data=data_model.model_validate(dat), chat=x)
+    except ValueError as e:
+        return e
 
 
 async def _parallel_chat_impl(
@@ -534,6 +555,9 @@ async def _parallel_chat_impl(
                 async for _ in response:
                     pass
 
+            except StructuredOutputError as e:
+                # The request succeeded, so `on_error` doesn't apply.
+                conv.error = e
             except Exception as e:
                 conv.error = e
                 error_controller.record_error(e)
