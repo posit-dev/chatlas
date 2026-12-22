@@ -4794,6 +4794,7 @@ def mcp_session_infos(
             include_tools=include_tools,
             exclude_tools=exclude_tools,
             namespace=namespace,
+            config_location=f"(see '{server_name}' in config file '{config}')",
         )
         for server_name, server in selected.items()
     ]
@@ -4813,6 +4814,7 @@ def mcp_session_info(
     exclude_tools: Sequence[str],
     namespace: Optional[str],
     transport_kwargs: Optional[dict[str, Any]] = None,
+    config_location: Optional[str] = None,
 ) -> SessionInfo:
     transport_kwargs = transport_kwargs or {}
     if isinstance(include_tools, str):
@@ -4840,6 +4842,7 @@ def mcp_session_info(
             exclude_tools=exclude_tools,
             namespace=namespace,
             transport_kwargs=transport_kwargs,
+            config_location=config_location,
         )
 
     assert command is not None
@@ -4857,6 +4860,7 @@ def mcp_session_info(
         exclude_tools=exclude_tools,
         namespace=namespace,
         transport_kwargs=transport_kwargs,
+        config_location=config_location,
     )
 
 

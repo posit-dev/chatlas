@@ -1,5 +1,6 @@
 import json
 import sys
+import traceback
 from pathlib import Path
 
 import pytest
@@ -147,6 +148,37 @@ class TestRegisterFromConfig:
                 )
             assert not chat._tools
             assert not chat._mcp_manager.has_registrations
+
+    @pytest.mark.parametrize(
+        "server",
+        [
+            {"command": sys.executable, "args": ["-c", "exit(1)", "${MY_TOKEN}"]},
+            {"url": "http://127.0.0.1:1/mcp?key=${MY_TOKEN}"},
+        ],
+    )
+    def test_failure_does_not_reveal_secrets(self, write_config, monkeypatch, server):
+        monkeypatch.setenv("MY_TOKEN", "hunter2")
+        with pytest.raises(RuntimeError, match="'a' in config file") as excinfo:
+            ChatOpenAI().register_mcp_tools(config=write_config(a=server))
+        assert "hunter2" not in "".join(traceback.format_exception(excinfo.value))
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="Uses SIGKILL")
+    def test_lost_connection_does_not_reveal_secrets(self, write_config, monkeypatch):
+        monkeypatch.setenv("MY_TOKEN", "hunter2")
+        code = (
+            "import os\n"
+            "from mcp.server.mcpserver import MCPServer\n"
+            "app = MCPServer('dies')\n"
+            "@app.tool()\n"
+            "def die() -> None: os._exit(1)\n"
+            "app.run('stdio')"
+        )
+        server = {"command": sys.executable, "args": ["-c", code, "${MY_TOKEN}"]}
+        with ChatOpenAI() as chat:
+            chat.register_mcp_tools(config=write_config(a=server))
+            with pytest.raises(RuntimeError, match="Lost connection") as excinfo:
+                chat._tools["die"].func()
+        assert "hunter2" not in str(excinfo.value)
 
     def test_tool_name_collision(self, write_config):
         with ChatOpenAI() as chat:
