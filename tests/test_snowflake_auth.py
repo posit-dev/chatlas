@@ -171,6 +171,36 @@ def test_connections_from_environment_variable(
     assert access.authorization() == "Bearer env"
 
 
+def test_connections_file_path(snowflake_home: Path, tmp_path: Path):
+    connection = '[main]\naccount = "{0}"\nauthenticator = "oauth"\ntoken = "{1}"\n'
+    write_connections(snowflake_home, connection.format("default", "default"))
+    custom = tmp_path / "custom.toml"
+    custom.write_text(connection.format("custom", "one"))
+    access = resolve_access(
+        connection_name="main", kwargs={"connections_file_path": str(custom)}
+    )
+    assert access.base_url == "https://custom.snowflakecomputing.com"
+    assert access.authorization() == "Bearer one"
+    custom.write_text(connection.format("custom", "two"))
+    assert access.authorization() == "Bearer two"
+
+
+@pytest.mark.parametrize(
+    "account,region,expected",
+    [
+        ("xy12345", "us-east-1", "xy12345.us-east-1.snowflakecomputing.com"),
+        ("xy12345.us-east-1", "eu-west-1", "xy12345.eu-west-1.snowflakecomputing.com"),
+        ("xy12345", "us-west-2", "xy12345.snowflakecomputing.com"),
+        ("xy12345", "cn-north-1", "xy12345.cn-north-1.snowflakecomputing.cn"),
+    ],
+)
+def test_region(account: str, region: str, expected: str):
+    access = resolve_access(
+        account=account, credentials=lambda: "t", kwargs={"region": region}
+    )
+    assert access.base_url == f"https://{expected}"
+
+
 def test_ambient_token(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("SNOWFLAKE_ACCOUNT", "a")
     monkeypatch.setenv("SNOWFLAKE_TOKEN", "t")
