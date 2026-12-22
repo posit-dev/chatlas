@@ -141,7 +141,7 @@ class SessionInfo(ABC):
             raise ValueError("Session must be opened before requesting tools.")
 
         # Request the MCP tools available
-        tools = await list_all_tools(client)
+        tools = await list_tools(client, self.include_tools)
         tool_names = set(x.name for x in tools)
 
         # Warn if tools are mis-specified
@@ -361,13 +361,18 @@ class MCPSessionManager:
         return session
 
 
-async def list_all_tools(client: Client) -> list[MCPTool]:
+async def list_tools(client: Client, include: Sequence[str] = ()) -> list[MCPTool]:
+    """List every page of tools, or just enough of them to find all of `include`."""
     tools: list[MCPTool] = []
+    missing = set(include)
     cursor: str | None = None
     seen: set[str] = set()
     while True:
         response = await client.list_tools(cursor=cursor)
         tools.extend(response.tools)
+        missing.difference_update(x.name for x in response.tools)
+        if include and not missing:
+            return tools
         cursor = response.next_cursor
         # A repeated cursor would otherwise loop forever
         if cursor is None or cursor in seen:

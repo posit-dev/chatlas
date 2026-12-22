@@ -19,6 +19,8 @@ TOOL_PAGES = {
     "one": {None: (["echo"], None)},
     "two": {None: (["echo"], "2"), "2": (["echo2"], None)},
     "looping": {None: (["echo"], "2"), "2": (["echo2"], "2")},
+    # Requesting the second page fails
+    "broken": {None: (["echo"], "2")},
 }[os.getenv("MCP_TOOL_PAGES", "one")]
 
 session_ids = itertools.count(1)
