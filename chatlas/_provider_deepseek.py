@@ -56,6 +56,8 @@ def ChatDeepSeek(
     --------------
 
     * PDFs are not supported.
+    * Structured data extraction can fail, since DeepSeek doesn't always follow
+      the requested schema.
 
     Parameters
     ----------
@@ -156,9 +158,7 @@ def ChatDeepSeek(
 
 
 class DeepSeekProvider(OpenAICompletionsProvider):
-    # DeepSeek no longer supports frequency_penalty/presence_penalty on its
-    # current models (tidyverse/ellmer#1257), so drop them instead of sending
-    # values the API will ignore.
+    # DeepSeek's current models ignore frequency_penalty and presence_penalty
     def translate_model_params(self, params: StandardModelParams) -> "SubmitInputArgs":
         res = super().translate_model_params(params)
         res.pop("frequency_penalty", None)

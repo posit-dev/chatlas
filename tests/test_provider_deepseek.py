@@ -1,7 +1,6 @@
 import pytest
 from chatlas import ChatDeepSeek
 from chatlas._content import ContentImageRemote
-from chatlas._provider_openai_completions import OpenAICompletionsProvider
 from chatlas._turn import UserTurn
 from openai.types import Model
 
@@ -65,6 +64,8 @@ async def test_deepseek_tool_variations_async():
     await assert_tools_async(chat_fun)
 
 
+# DeepSeek sometimes returns the schema itself instead of data, so re-recording
+# this cassette may take more than one try.
 @pytest.mark.vcr
 def test_deepseek_data_extraction():
     assert_data_extraction(ChatDeepSeek)
@@ -109,7 +110,7 @@ def test_deepseek_list_models_reports_context_window(monkeypatch: pytest.MonkeyP
 
 def test_deepseek_turns_as_inputs_keeps_image_content():
     """Image content parts must survive serialization, not get flattened away."""
-    provider = OpenAICompletionsProvider()
+    provider = ChatDeepSeek(api_key="fake-key").provider
     turn = UserTurn(
         [ContentImageRemote(url="https://example.com/test.png")],
     )
