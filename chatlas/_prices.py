@@ -3,6 +3,7 @@ from __future__ import annotations
 import functools
 import importlib.resources as resources
 import os
+import tempfile
 from pathlib import Path
 from typing import Annotated
 
@@ -81,9 +82,14 @@ def models_update_prices() -> bool:
 
     path = prices_cache_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = path.with_suffix(f"{path.suffix}.tmp")
-    tmp_path.write_bytes(response.content)
-    os.replace(tmp_path, path)
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f"{path.name}.")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(response.content)
+        os.replace(tmp_name, path)
+    except BaseException:
+        os.unlink(tmp_name)
+        raise
     prices_get.cache_clear()
     return True
 

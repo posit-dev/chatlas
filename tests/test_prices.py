@@ -145,3 +145,4 @@ def test_update_preserves_cache_if_write_fails(
         models_update_prices()
 
     assert cache_path.read_bytes() == existing
+    assert list(cache_path.parent.iterdir()) == [cache_path]
