@@ -88,6 +88,11 @@ def ChatSnowflake(
     programmatic access token) or `SNOWFLAKE_USER` and `SNOWFLAKE_PRIVATE_KEY`
     (a PEM-encoded private key, or a path to one). On Posit Workbench, it uses
     your Workbench-managed Snowflake credentials.
+
+    Password and single sign-on logins hold a Snowflake session open. In
+    long-lived applications that create a chat per session (e.g., Shiny), call
+    [`Chat.close()`](`chatlas.Chat.close`) when the session ends to release it --
+    for example, `session.on_ended(chat.close)`.
     :::
 
     Examples
