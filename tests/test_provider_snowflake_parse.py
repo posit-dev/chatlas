@@ -5,7 +5,12 @@ from typing import Any, Literal
 
 import pytest
 from chatlas import AssistantTurn, UserTurn
-from chatlas._content import ContentText, ContentThinking, ContentToolRequest
+from chatlas._content import (
+    ContentText,
+    ContentThinking,
+    ContentToolRequest,
+    ContentToolResult,
+)
 from chatlas._model import Model
 from chatlas._turn import SystemTurn, Turn
 
@@ -170,6 +175,29 @@ def test_cache_control_skips_trailing_thinking_block():
     content_list = messages[-1].content_list
     assert content_list is not None
     assert "cache_control" not in content_list[-1]
+
+
+def test_cache_control_marks_trailing_tool_result_without_altering_payload():
+    request = ContentToolRequest(id="t1", name="get_weather", arguments={})
+    result = ContentToolResult(value="72°F and sunny", request=request)
+    turns: list[Turn] = [
+        UserTurn("what's the weather?"),
+        AssistantTurn([request]),
+        UserTurn([result]),
+    ]
+    provider = make_provider(cache="5m")
+    messages = provider._as_request_messages(turns, Model(name="claude-sonnet-5"))
+
+    content_list = messages[-1].content_list
+    assert content_list is not None
+    tool_result_block = content_list[-1]
+    assert tool_result_block["type"] == "tool_results"
+    assert tool_result_block["tool_results"] == {
+        "tool_use_id": "t1",
+        "name": "get_weather",
+        "content": [{"type": "text", "text": "72°F and sunny"}],
+    }
+    assert tool_result_block["cache_control"] == {"type": "ephemeral"}
 
 
 def test_stream_merge_concatenates_thinking_and_signature_fragments():
