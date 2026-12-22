@@ -99,6 +99,15 @@ def ChatOllama(
     This function is a lightweight wrapper around [](`~chatlas.ChatOpenAICompletions`) with
     the defaults tweaked for ollama.
 
+    Context window
+    --------------
+    The size of the context window is a setting on the ollama server, not
+    something `ChatOllama` can set per chat. To change it, start ollama with the
+    `OLLAMA_CONTEXT_LENGTH` environment variable (e.g.
+    `OLLAMA_CONTEXT_LENGTH=64000 ollama serve`), or
+    [create a model](https://docs.ollama.com/modelfile) with a different
+    `num_ctx`. Run `ollama ps` to see the size currently in use.
+
     Limitations
     -----------
     `ChatOllama` currently doesn't work with streaming tools, and tool calling more
