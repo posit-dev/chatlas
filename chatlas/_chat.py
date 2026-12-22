@@ -72,6 +72,7 @@ from ._mcp_manager import (
     STDIOSessionInfo,
     stop_sessions,
     stop_sessions_async,
+    try_import_mcp,
 )
 from ._model import Model, copy_model
 from ._otel import AgentOtel, ChatOtel, ToolOtel, activate_span
@@ -2245,7 +2246,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         Requires the `mcp` package to be installed. Install it with:
 
         ```bash
-        pip install mcp
+        pip install 'chatlas[mcp]'
         ```
         :::
 
@@ -2412,7 +2413,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         Requires the `mcp` package to be installed. Install it with:
 
         ```bash
-        pip install mcp
+        pip install 'chatlas[mcp]'
         ```
         :::
 
@@ -2546,7 +2547,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         Requires the `mcp` package to be installed. Install it with:
 
         ```bash
-        pip install mcp
+        pip install 'chatlas[mcp]'
         ```
         :::
 
@@ -4689,6 +4690,10 @@ def mcp_session_info(
 
     if (url is None) == (command is None):
         raise ValueError("Exactly one of `url` or `command` must be provided.")
+    if include_tools and exclude_tools:
+        raise ValueError("Cannot specify both `include_tools` and `exclude_tools`.")
+
+    try_import_mcp()
 
     if url is not None:
         if args is not None or env is not None or cwd is not None:

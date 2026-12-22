@@ -136,9 +136,6 @@ class SessionInfo(ABC):
         if client is None:
             raise ValueError("Session must be opened before requesting tools.")
 
-        if self.include_tools and self.exclude_tools:
-            raise ValueError("Cannot specify both include_tools and exclude_tools.")
-
         # Request the MCP tools available
         response = await client.list_tools()
         tool_names = set(x.name for x in response.tools)
@@ -390,5 +387,5 @@ def try_import_mcp():
     except ImportError:
         raise ImportError(
             "The `mcp` package is required to connect to MCP servers. "
-            "Install it with `pip install mcp`."
+            "Install it with `pip install 'chatlas[mcp]'`."
         )

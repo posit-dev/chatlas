@@ -394,13 +394,18 @@ class TestMCPErrorHandling:
         """Test error when both include_tools and exclude_tools are specified."""
         chat = ChatOpenAI()
 
-        with pytest.raises(RuntimeError, match="Failed to register tools"):
-            await chat.register_mcp_tools_stdio_async(
-                command=sys.executable,
-                args=[str(MCP_SERVER_DIR / "stdio_subtract_multiply.py")],
+        with pytest.raises(ValueError, match="both `include_tools` and"):
+            await chat.register_mcp_tools_async(
+                command="never-started",
                 include_tools=["subtract"],
                 exclude_tools=["multiply"],
             )
+
+    @pytest.mark.parametrize("server", [{"command": "x"}, {"url": "http://x"}])
+    def test_mcp_not_installed(self, monkeypatch, server):
+        monkeypatch.setitem(sys.modules, "mcp", None)
+        with pytest.raises(ImportError, match=r"pip install 'chatlas\[mcp\]'"):
+            ChatOpenAI().register_mcp_tools(**server)
 
     @pytest.mark.asyncio
     async def test_register_overlapping_tool_names_error(self):
