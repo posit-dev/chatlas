@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * New `update_model_prices()` downloads the latest model prices, so you can see costs for newly released models without waiting for a chatlas release. (#554)
 * `ChatOpenAI()`, `ChatAnthropic()`, `ChatAzureOpenAI()`, and most OpenAI-compatible providers now accept a function for `api_key`, which is called before each request. This keeps a long-running chat (e.g., in a Shiny app) working when its token expires. (#563)
 * New `ChatLlamaCpp()` provider for chatting with local models served by [llama.cpp](https://github.com/ggml-org/llama.cpp)'s built-in server. (#570)
+* New `content_audio_file()` lets you hand a chat an audio file the same way `content_image_file()` already handles images, e.g. `chat.chat(content_audio_file("standup.mp3"), "What action items were assigned?")`. `ChatGoogle()`/`ChatVertex()` accept wav, mp3, aiff, aac, ogg, and flac; `ChatOpenAICompletions()` accepts wav/mp3 only. `ChatAnthropic()` and `ChatOpenAI()` raise a clear error, since neither supports audio input. (#346)
 
 ### Improvements
 
@@ -128,7 +129,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `params(top_k=)` is no longer sent as `top_logprobs` to OpenAI-based providers. (#412)
 * `ChatOpenAICompletions(seed=)` and the providers built on it no longer override a seed set with `.set_model_params(seed=)` or passed in a request's `kwargs`.
 * `ChatCloudflare()` no longer errors when a response is just a number. (#454)
-
+* `ChatGoogle()` no longer crashes with a validation error on a response that contains audio, such as Gemini text-to-speech or native-audio output; the audio is now represented as content you can inspect instead. (#346)
 
 ## [0.23.0] - 2026-09-04
 

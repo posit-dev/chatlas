@@ -11,6 +11,7 @@ from chatlas import (
     ContentToolResult,
     UserTurn,
     _prices,
+    content_audio_file,
     content_document_file,
     content_image_file,
     content_image_url,
@@ -438,6 +439,17 @@ def assert_pdf_local(chat_fun: ChatFun):
 # The questions below can only be answered by reading the attachment, so a
 # provider that silently drops the document (or receives bytes it can't parse)
 # fails rather than bluffing from the prompt text.
+
+
+def assert_audio_local(chat_fun: ChatFun):
+    chat = chat_fun()
+    tone = Path(__file__).parent / "audio" / "tone.wav"
+    response = chat.chat(
+        "In one word, is this a musical tone/beep, or human speech?",
+        content_audio_file(tone),
+    )
+    text = str(response).lower()
+    assert any(word in text for word in ("tone", "beep", "music"))
 
 
 def assert_document_local(chat_fun: ChatFun):
