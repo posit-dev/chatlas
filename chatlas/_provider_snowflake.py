@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Callable, Literal, Optional
 
 import httpx2
@@ -239,11 +238,9 @@ class SnowflakeAnthropicProvider(AnthropicProvider):
     ) -> "SnowflakeAnthropicProvider | SnowflakeOpenAIProvider":
         if is_claude(value):
             return self
-        provider = snowflake_provider(
+        return snowflake_provider(
             value, access=self._access, cache=self._cache, name=self.name
         )
-        self._access = without_close(self._access)
-        return provider
 
     def close(self) -> None:
         super().close()
@@ -317,11 +314,9 @@ class SnowflakeOpenAIProvider(OpenAICompletionsProvider):
     ) -> "SnowflakeAnthropicProvider | SnowflakeOpenAIProvider":
         if not is_claude(value):
             return self
-        provider = snowflake_provider(
+        return snowflake_provider(
             value, access=self._access, cache=self._cache, name=self.name
         )
-        self._access = without_close(self._access)
-        return provider
 
     def close(self) -> None:
         super().close()
@@ -370,9 +365,3 @@ def snowflake_headers(access: SnowflakeAccess) -> dict[str, str]:
     if access.role:
         headers["X-Snowflake-Role"] = access.role
     return headers
-
-
-def without_close(access: SnowflakeAccess) -> SnowflakeAccess:
-    # `Chat.model` closes the provider it switches away from, but the new
-    # provider still needs the session.
-    return replace(access, close=lambda: None)

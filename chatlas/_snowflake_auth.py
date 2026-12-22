@@ -76,9 +76,11 @@ def resolve_access(
             "password": password,
             "private_key_file": private_key_file,
             "private_key_file_pwd": private_key_file_pwd,
-            **(kwargs or {}),
+            # Like Snowpark, ignore case
+            **{k.lower(): v for k, v in (kwargs or {}).items()},
         }
     )
+    connection_name = explicit.pop("connection_name", connection_name)
 
     if connection_name is None:
         env_account = os.environ.get("SNOWFLAKE_ACCOUNT")
@@ -346,27 +348,33 @@ def read_connection(name: Optional[str]) -> dict[str, Any]:
     """
     if name is None:
         return {}
+
+    env_connections = os.environ.get("SNOWFLAKE_CONNECTIONS")
+    if env_connections:
+        return parse_toml(env_connections).get(name, {})
+
     home = Path(os.environ.get("SNOWFLAKE_HOME", "~/.snowflake")).expanduser()
     if not home.exists():
         home = user_config_path("snowflake", appauthor=False)
 
     # When it exists, connections.toml replaces config.toml's [connections].
     if (home / "connections.toml").exists():
-        connections = read_toml(home / "connections.toml")
+        connections = parse_toml((home / "connections.toml").read_text("utf-8"))
     elif (home / "config.toml").exists():
-        connections = read_toml(home / "config.toml").get("connections", {})
+        config = parse_toml((home / "config.toml").read_text("utf-8"))
+        connections = config.get("connections", {})
     else:
         connections = {}
     return connections.get(name, {})
 
 
-def read_toml(path: Path) -> dict[str, Any]:
+def parse_toml(text: str) -> dict[str, Any]:
     if tomllib is None:
         raise ImportError(
             "Reading Snowflake connections requires the `tomli` package. "
             "Install it with `pip install 'chatlas[snowflake]'`."
         )
-    return tomllib.loads(path.read_text(encoding="utf-8"))
+    return tomllib.loads(text)
 
 
 def create_session(configs: dict[str, Any]) -> "Session":

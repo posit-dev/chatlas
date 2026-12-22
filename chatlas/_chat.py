@@ -673,7 +673,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         new_provider = old_provider.set_model(value)
         self._model.name = value
         if new_provider is not old_provider:
-            old_provider.close()
+            # Don't close the old one: copies of this chat may still be using it
             new_provider._chat_model = self._model
         self.provider = new_provider
 

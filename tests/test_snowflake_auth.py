@@ -43,7 +43,7 @@ def decode(authorization: str) -> dict[str, Any]:
 
 @pytest.fixture(autouse=True)
 def snowflake_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    for name in ("ACCOUNT", "TOKEN", "USER", "PRIVATE_KEY"):
+    for name in ("ACCOUNT", "CONNECTIONS", "TOKEN", "USER", "PRIVATE_KEY"):
         monkeypatch.delenv(f"SNOWFLAKE_{name}", raising=False)
     monkeypatch.delenv("SF_PARTNER", raising=False)
     home = tmp_path / "posit-workbench"
@@ -160,6 +160,17 @@ def test_config_toml_connections(snowflake_home: Path):
     assert resolve_access(connection_name="pat").authorization() == "Bearer t"
 
 
+def test_connections_from_environment_variable(
+    snowflake_home: Path, monkeypatch: pytest.MonkeyPatch
+):
+    connection = '[main]\naccount = "{0}"\nauthenticator = "oauth"\ntoken = "{0}"\n'
+    write_connections(snowflake_home, connection.format("file"))
+    monkeypatch.setenv("SNOWFLAKE_CONNECTIONS", connection.format("env"))
+    access = resolve_access(connection_name="main")
+    assert access.base_url == "https://env.snowflakecomputing.com"
+    assert access.authorization() == "Bearer env"
+
+
 def test_ambient_token(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("SNOWFLAKE_ACCOUNT", "a")
     monkeypatch.setenv("SNOWFLAKE_TOKEN", "t")
@@ -228,6 +239,28 @@ def test_explicit_login_beats_ambient_token(
     monkeypatch.setenv("SNOWFLAKE_TOKEN", "t")
     access = resolve_access(account="a", user="u", password="p")
     assert access.authorization() == 'Snowflake Token="tok-1"'
+
+
+def test_uppercase_login_kwargs_beat_ambient_token(
+    snowpark: MagicMock, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("SNOWFLAKE_TOKEN", "ambient")
+    access = resolve_access(account="acct", kwargs={"USER": "u", "PASSWORD": "p"})
+    assert access.authorization() == 'Snowflake Token="tok-1"'
+
+
+def test_connection_name_in_kwargs_beats_ambient_token(
+    snowflake_home: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("SNOWFLAKE_ACCOUNT", "ambient")
+    monkeypatch.setenv("SNOWFLAKE_TOKEN", "ambient")
+    write_connections(
+        snowflake_home,
+        '[main]\naccount = "acct"\nauthenticator = "oauth"\ntoken = "file"\n',
+    )
+    access = resolve_access(kwargs={"connection_name": "main"})
+    assert access.base_url == "https://acct.snowflakecomputing.com"
+    assert access.authorization() == "Bearer file"
 
 
 def test_credentials_callable(monkeypatch: pytest.MonkeyPatch):
