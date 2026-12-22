@@ -131,7 +131,9 @@ def ChatBedrock(
     cache
         Prompt caching for `api="converse"` and `api="messages"`. The Responses
         API caches automatically, so this must be left at `"auto"` when
-        `api="responses"`.
+        `api="responses"`. With `api="converse"`, `"auto"` enables caching for
+        Claude and Nova models. It can't identify the model behind an
+        application inference profile ARN, so set `"5m"` or `"1h"` for those.
     kwargs
         Additional client arguments. For `api="converse"`, these are raw
         `httpx.Client` arguments (except `auth` and `base_url`, which
