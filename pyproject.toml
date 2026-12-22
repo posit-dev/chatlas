@@ -84,7 +84,7 @@ dev = [
     "tiktoken",
     "databricks-sdk",
     "snowflake-core>=1.5.0",
-    "snowflake-snowpark-python",
+    "snowflake-snowpark-python>=1.37.0",
     "tenacity",
     "opentelemetry-sdk>=1.30",
 ]
@@ -140,7 +140,7 @@ posit = ["anthropic>=1.0.0"]
 # The provider talks to the Cortex REST API via snowflake.core and manages
 # connections via snowflake.snowpark -- snowflake-ml-python is not needed
 # (and its torch dependency chain doesn't support recent Python versions).
-snowflake = ["snowflake-core>=1.5.0", "snowflake-snowpark-python"]
+snowflake = ["snowflake-core>=1.5.0", "snowflake-snowpark-python>=1.37.0"]
 vertex = ["google-genai>=2.0.0"]
 
 [dependency-groups]
