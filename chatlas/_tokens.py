@@ -1,15 +1,13 @@
 from __future__ import annotations
 
 import copy
-import importlib.resources as resources
 import re
 from threading import Lock
 from typing import TYPE_CHECKING
 
-import orjson
-
 from ._logging import logger
-from ._typing_extensions import NotRequired, TypedDict
+from ._prices import TokenPrice, prices_get
+from ._typing_extensions import TypedDict
 
 if TYPE_CHECKING:
     from ._provider import Provider
@@ -111,32 +109,6 @@ def tokens_reset() -> None:
     _token_counter = ThreadSafeTokenCounter()
 
 
-class TokenPrice(TypedDict):
-    """
-    Defines the necessary information to look up pricing for a given turn.
-    """
-
-    provider: str
-    """The provider name (e.g., "OpenAI", "Anthropic", etc.)"""
-    model: str
-    """The model name (e.g., "gpt-3.5-turbo", "claude-2", etc.)"""
-    cached_input: NotRequired[float]
-    """The cost per user token in USD per million tokens for cached input"""
-    input: NotRequired[float]
-    """The cost per user token in USD per million tokens (absent for some output-only models, e.g. video generation)"""
-    output: NotRequired[float]
-    """The cost per assistant token in USD per million tokens"""
-    variant: NotRequired[str]
-    """The pricing variant (e.g., "flex", "priority", "batches")"""
-
-
-# Load in pricing pulled from ellmer. ellmer's prices.json is an object with
-# metadata (schema_version, min_ellmer_version, updated_at) wrapping the
-# actual price list under "data".
-f = resources.files("chatlas").joinpath("data/prices.json").read_text(encoding="utf-8")
-pricing_list: list[TokenPrice] = orjson.loads(f)["data"]
-
-
 def get_price_info(name: str, model_name: str, variant: str = "") -> TokenPrice | None:
     """
     Get token pricing information given a provider name and model name
@@ -159,6 +131,8 @@ def get_price_info(name: str, model_name: str, variant: str = "") -> TokenPrice 
     -------
     TokenPrice | None
     """
+    pricing_list = prices_get()["data"]
+
     # First, try to find an exact match with the variant
     result = next(
         (
@@ -237,7 +211,7 @@ def long_prompt_price(price: TokenPrice, prompt_tokens: int) -> TokenPrice:
     within the limit or the model has no such rate.
     """
     result, limit = price, 0
-    for item in pricing_list:
+    for item in prices_get()["data"]:
         if (item["provider"], item["model"]) != (price["provider"], price["model"]):
             continue
         match = LONG_PROMPT_VARIANT_RE.match(item.get("variant", ""))

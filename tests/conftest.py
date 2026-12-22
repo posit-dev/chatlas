@@ -10,6 +10,7 @@ from chatlas import (
     ContentToolRequest,
     ContentToolResult,
     UserTurn,
+    _prices,
     content_document_file,
     content_image_file,
     content_image_url,
@@ -549,6 +550,15 @@ retry_api_call = retry(
     stop=stop_after_attempt(3),
     reraise=True,
 )
+
+
+@pytest.fixture(scope="session", autouse=True)
+def ignore_real_prices_cache(tmp_path_factory: pytest.TempPathFactory):
+    """Keep prices from a developer's own `update_model_prices()` out of tests."""
+    path = tmp_path_factory.mktemp("prices") / "prices.json"
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(_prices, "prices_cache_path", lambda: path)
+        yield
 
 
 @pytest.fixture
