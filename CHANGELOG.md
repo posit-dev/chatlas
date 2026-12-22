@@ -128,7 +128,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `params(top_k=)` is no longer sent as `top_logprobs` to OpenAI-based providers. (#412)
 * `ChatOpenAICompletions(seed=)` and the providers built on it no longer override a seed set with `.set_model_params(seed=)` or passed in a request's `kwargs`.
 * `ChatCloudflare()` no longer errors when a response is just a number. (#454)
-
+* Streaming responses from `ChatOllama()`, `ChatGroq()`, `ChatDeepSeek()`, `ChatOpenRouter()`, `ChatDatabricks()`, `ChatGoogle()`, and `ChatOpenAICompletions()` no longer silently drop text when a chunk exactly repeats everything streamed so far (e.g. a response that starts with two `"\n"` chunks). (#436)
 
 ## [0.23.0] - 2026-09-04
 
