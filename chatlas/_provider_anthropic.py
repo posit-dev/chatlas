@@ -395,17 +395,18 @@ class AnthropicProvider(
             starts_native=supports_structured_outputs
         )
 
-        kwargs_full: "ChatClientArgs"
+        kwargs_full: "ChatClientArgs" = {
+            "api_key": None if callable(api_key) else api_key,
+            **(kwargs or {}),
+        }
+
         if callable(api_key):
 
             def credentials(*, force_refresh: bool = False) -> AccessToken:
                 # An `expires_at` of 0 makes the SDK ask again for each request.
                 return AccessToken(token=api_key(), expires_at=0)
 
-            kwargs_full = {"credentials": credentials}
-        else:
-            kwargs_full = {"api_key": api_key}
-        kwargs_full.update(kwargs or {})
+            kwargs_full["credentials"] = credentials
 
         sync_kwargs, async_kwargs = split_http_client_kwargs(kwargs_full)
 
