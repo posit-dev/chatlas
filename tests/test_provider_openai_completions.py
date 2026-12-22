@@ -110,7 +110,7 @@ def test_streamed_refusal_is_yielded_and_ends_the_turn():
             }
         )
 
-    provider = OpenAICompletionsProvider(model="test-model", api_key="test-key")
+    provider = OpenAICompletionsProvider(api_key="test-key")
     chunks = [
         chunk({"role": "assistant", "content": None}),
         chunk({"refusal": "I'm sorry, "}),
@@ -151,7 +151,7 @@ def test_streamed_refusal_with_empty_content_is_yielded():
         }
     )
 
-    provider = OpenAICompletionsProvider(model="test-model", api_key="test-key")
+    provider = OpenAICompletionsProvider(api_key="test-key")
     contents = provider.stream_content(chunk, provider.stream_merge_chunks(None, chunk))
 
     assert [x.text for x in contents] == ["I can't help."]
