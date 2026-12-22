@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 import os
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Callable, Optional
 
 from ._chat import Chat
 from ._model import Model, as_model
@@ -18,7 +18,7 @@ def ChatPerplexity(
     *,
     system_prompt: Optional[str] = None,
     model: Optional[str | Model] = None,
-    api_key: Optional[str] = None,
+    api_key: Optional[str | Callable[[], str]] = None,
     base_url: str = "https://api.perplexity.ai/",
     seed: Optional[int] | MISSING_TYPE = MISSING,
     kwargs: Optional["ChatClientArgs"] = None,
@@ -62,7 +62,8 @@ def ChatPerplexity(
     api_key
         The API key to use for authentication. You generally should not supply
         this directly, but instead set the `PERPLEXITY_API_KEY` environment
-        variable.
+        variable. Can also be a function that returns the key, which is called
+        before each request (useful for tokens that expire).
     base_url
         The base URL to the endpoint; the default uses Perplexity's API.
     seed

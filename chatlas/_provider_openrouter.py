@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import os
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Any, Literal, Optional, cast
+from typing import TYPE_CHECKING, Any, Callable, Literal, Optional, cast
 
 from pydantic import BaseModel
 
@@ -29,7 +29,7 @@ def ChatOpenRouter(
     *,
     system_prompt: Optional[str] = None,
     model: Optional[str | Model] = None,
-    api_key: Optional[str] = None,
+    api_key: Optional[str | Callable[[], str]] = None,
     base_url: str = "https://openrouter.ai/api/v1",
     seed: Optional[int] | MISSING_TYPE = MISSING,
     cache: Literal["5m", "1h", "none"] = "5m",
@@ -73,7 +73,9 @@ def ChatOpenRouter(
         for available models.
     api_key
         The API key to use for authentication. You generally should not supply
-        this directly, but instead set the `OPENROUTER_API_KEY` environment variable.
+        this directly, but instead set the `OPENROUTER_API_KEY` environment
+        variable. Can also be a function that returns the key, which is called
+        before each request (useful for tokens that expire).
     base_url
         The base URL to the endpoint; the default uses OpenRouter's API.
     seed
@@ -197,7 +199,7 @@ class OpenRouterProvider(OpenAICompletionsProvider):
     def __init__(
         self,
         *,
-        api_key: str | None = None,
+        api_key: Optional[str | Callable[[], str]] = None,
         base_url: str = "https://openrouter.ai/api/v1",
         name: str = "OpenRouter",
         seed: int | None = None,

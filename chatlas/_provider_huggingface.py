@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 from ._chat import Chat
 from ._model import Model, as_model
@@ -17,7 +17,7 @@ def ChatHuggingFace(
     *,
     system_prompt: Optional[str] = None,
     model: Optional[str | Model] = None,
-    api_key: Optional[str] = None,
+    api_key: Optional[str | Callable[[], str]] = None,
     strict: bool = False,
     kwargs: Optional["ChatClientArgs"] = None,
 ) -> Chat["SubmitInputArgs", ChatCompletion]:
@@ -63,7 +63,8 @@ def ChatHuggingFace(
     api_key
         The API key to use for authentication. You generally should not supply
         this directly, but instead set the `HUGGINGFACE_API_KEY` environment
-        variable.
+        variable. Can also be a function that returns the key, which is called
+        before each request (useful for tokens that expire).
     strict
         Whether to use OpenAI's strict mode for structured outputs
         (`response_format`). Only enable this if the inference provider
@@ -146,7 +147,7 @@ class HuggingFaceProvider(OpenAICompletionsProvider):
     def __init__(
         self,
         *,
-        api_key: Optional[str] = None,
+        api_key: Optional[str | Callable[[], str]] = None,
         strict: bool = False,
         kwargs: Optional["ChatClientArgs"] = None,
     ):

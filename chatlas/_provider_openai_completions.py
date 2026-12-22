@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import base64
-from typing import TYPE_CHECKING, Any, Optional, cast
+from typing import TYPE_CHECKING, Any, Callable, Optional, cast
 from urllib.parse import urlparse
 
 import orjson
@@ -79,7 +79,7 @@ def ChatOpenAICompletions(
     base_url: Optional[str] = None,
     system_prompt: Optional[str] = None,
     model: "Optional[ChatModel | str | Model]" = None,
-    api_key: Optional[str] = None,
+    api_key: Optional[str | Callable[[], str]] = None,
     seed: int | None | MISSING_TYPE = MISSING,
     preserve_thinking: bool = False,
     strict: Optional[bool] = None,
@@ -110,7 +110,8 @@ def ChatOpenAICompletions(
     api_key
         The API key to use for authentication. You generally should not supply
         this directly, but instead set the `OPENAI_API_KEY` environment
-        variable.
+        variable. Can also be a function that returns the key, which is called
+        before each request (useful for tokens that expire).
     seed
         Optional seed for reproducible output.
     preserve_thinking
@@ -207,7 +208,7 @@ class OpenAICompletionsProvider(
     def __init__(
         self,
         *,
-        api_key: str | None = None,
+        api_key: Optional[str | Callable[[], str]] = None,
         base_url: str = "https://api.openai.com/v1",
         name: str = "OpenAI",
         seed: int | None = None,

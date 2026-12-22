@@ -275,6 +275,12 @@ class GoogleProvider(
             )
         super().__init__(name=name)
 
+        if callable(api_key):
+            raise TypeError(
+                "`api_key` must be a string. Unlike other providers, Google's client "
+                "can't refresh an API key, so a function isn't supported."
+            )
+
         kwargs_full: "ChatClientArgs" = {
             "api_key": api_key,
             **(kwargs or {}),
