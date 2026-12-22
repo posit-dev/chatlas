@@ -234,7 +234,11 @@ class OpenRouterProvider(OpenAICompletionsProvider):
             stream, turns, tools, data_model, kwargs, model=model
         )
         cache_control = self._cache_control()
-        if cache_control is not None and is_openrouter_claude_model(model.name):
+        # A per-call `kwargs={"model": ...}` override (a supported
+        # SubmitInputArgs field) replaces `model.name` in the merged
+        # request, so the Claude check needs to follow it there too.
+        request_model = kwargs_full.get("model") or model.name
+        if cache_control is not None and is_openrouter_claude_model(request_model):
             messages = list(kwargs_full.get("messages") or [])
             kwargs_full["messages"] = add_cache_control(messages, cache_control)
         return kwargs_full

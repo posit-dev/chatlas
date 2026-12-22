@@ -284,6 +284,41 @@ def test_openrouter_cache_marks_last_message_when_it_is_a_tool_result():
     }
 
 
+def test_openrouter_cache_follows_kwargs_model_override_to_claude():
+    # The `model` argument says non-Claude, but a per-call `kwargs={"model": ...}`
+    # override (a supported SubmitInputArgs field) actually sends the request
+    # to Claude, so the marker should still be added.
+    provider = OpenRouterProvider(api_key="fake")
+    args = provider._chat_perform_args(
+        stream=False,
+        turns=_SIMPLE_TURNS,
+        tools={},
+        model=MODEL,
+        kwargs={"model": "anthropic/claude-haiku-4.5"},
+    )
+    messages = cast(list[dict], list(args.get("messages") or []))
+    assert messages[0]["content"][-1]["cache_control"] == {
+        "type": "ephemeral",
+        "ttl": "5m",
+    }
+
+
+def test_openrouter_cache_follows_kwargs_model_override_away_from_claude():
+    # The `model` argument says Claude, but the per-call override sends the
+    # request elsewhere, so no marker should be added.
+    provider = OpenRouterProvider(api_key="fake")
+    args = provider._chat_perform_args(
+        stream=False,
+        turns=_SIMPLE_TURNS,
+        tools={},
+        model=CLAUDE_MODEL,
+        kwargs={"model": "openai/gpt-4o-mini"},
+    )
+    messages = cast(list[dict], list(args.get("messages") or []))
+    assert messages[0]["content"] == "be terse"
+    assert "cache_control" not in messages[-1]["content"][-1]
+
+
 def _completion_with_cost(cost: object) -> "ChatCompletion":
     return ChatCompletion.construct(
         id="c1",
