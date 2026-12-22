@@ -3,15 +3,24 @@ from __future__ import annotations
 import math
 import os
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Literal, Optional, cast
+
+from pydantic import BaseModel
 
 from ._chat import Chat
 from ._model import Model, as_model
 from ._provider import ModelInfo
 from ._provider_openai_completions import OpenAICompletionsProvider
+from ._tools import Tool, ToolBuiltIn
+from ._turn import Turn
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
 if TYPE_CHECKING:
+    from anthropic.types.cache_control_ephemeral_param import (
+        CacheControlEphemeralParam,
+    )
+    from openai.types.chat import ChatCompletionMessageParam
+
     from ._provider_openai_completions import ChatCompletion
     from .types.openai import ChatClientArgs, SubmitInputArgs
 
@@ -23,6 +32,7 @@ def ChatOpenRouter(
     api_key: Optional[str] = None,
     base_url: str = "https://openrouter.ai/api/v1",
     seed: Optional[int] | MISSING_TYPE = MISSING,
+    cache: Literal["5m", "1h", "none"] = "5m",
     strict: bool = False,
     kwargs: Optional["ChatClientArgs"] = None,
 ) -> Chat["SubmitInputArgs", ChatCompletion]:
@@ -69,6 +79,10 @@ def ChatOpenRouter(
     seed
         Optional integer seed that the model uses to try and make output more
         reproducible.
+    cache
+        How long to cache inputs for Claude models. Defaults to "5m" (five
+        minutes). Set to "1h" to cache for one hour or "none" to disable
+        caching. Other models are unaffected.
     strict
         Whether to use OpenAI's strict mode for structured outputs
         (`response_format`). Only enable this if the underlying model's
@@ -143,6 +157,7 @@ def ChatOpenRouter(
             name="OpenRouter",
             preserve_thinking=True,
             strict=strict,
+            cache=cache,
             kwargs=kwargs2,
         ),
         model=model,
@@ -173,10 +188,61 @@ class OpenRouterProvider(OpenAICompletionsProvider):
       has no entries for OpenRouter.
     * `list_models()` parses OpenRouter's own `/models` pricing fields
       instead of relying on the static price snapshot.
+    * For Claude models, explicit `cache_control` markers are added to the
+      system message and the last message, since OpenRouter requires an
+      explicit breakpoint for Claude (unlike e.g. OpenAI or Gemini models,
+      which cache automatically).
     """
+
+    def __init__(
+        self,
+        *,
+        api_key: str | None = None,
+        base_url: str = "https://openrouter.ai/api/v1",
+        name: str = "OpenRouter",
+        seed: int | None = None,
+        preserve_thinking: bool = False,
+        strict: bool = False,
+        cache: Literal["5m", "1h", "none"] = "5m",
+        kwargs: Optional["ChatClientArgs"] = None,
+    ):
+        super().__init__(
+            api_key=api_key,
+            base_url=base_url,
+            name=name,
+            seed=seed,
+            preserve_thinking=preserve_thinking,
+            strict=strict,
+            kwargs=kwargs,
+        )
+        self._cache: Literal["5m", "1h", "none"] = cache
 
     def _strict_flag(self, model: Model) -> bool | None:
         return self._strict
+
+    def _chat_perform_args(
+        self,
+        stream: bool,
+        turns: list[Turn],
+        tools: dict[str, "Tool | ToolBuiltIn"],
+        data_model: Optional[type[BaseModel]] = None,
+        kwargs: Optional["SubmitInputArgs"] = None,
+        *,
+        model: Model,
+    ) -> "SubmitInputArgs":
+        kwargs_full = super()._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
+        cache_control = self._cache_control()
+        if cache_control is not None and is_openrouter_claude_model(model.name):
+            messages = list(kwargs_full.get("messages") or [])
+            kwargs_full["messages"] = add_cache_control(messages, cache_control)
+        return kwargs_full
+
+    def _cache_control(self) -> "Optional[CacheControlEphemeralParam]":
+        if self._cache == "none":
+            return None
+        return {"type": "ephemeral", "ttl": self._cache}
 
     def value_cost(
         self,
@@ -216,6 +282,42 @@ class OpenRouterProvider(OpenAICompletionsProvider):
 
         res.sort(key=lambda x: x.get("created_at") or date.min, reverse=True)
         return res
+
+
+def is_openrouter_claude_model(model_id: str) -> bool:
+    # Kept strict because marking other models can backfire: explicit markers
+    # doubled Gemini's reported input tokens and raised its cost.
+    base = model_id.removeprefix("~").split(":", 1)[0]
+    return base.startswith("anthropic/claude-")
+
+
+def add_cache_control(
+    messages: list["ChatCompletionMessageParam"],
+    cache_control: "CacheControlEphemeralParam",
+) -> list["ChatCompletionMessageParam"]:
+    # OpenRouter also has a top-level `cache_control` field, but it only marks
+    # the end of the request, so separate chats that share a system prompt
+    # would never share a cache.
+    if not messages:
+        return messages
+
+    is_system_first = messages[0].get("role") == "system"
+    targets = {0, len(messages) - 1} if is_system_first else {len(messages) - 1}
+
+    result: list[dict[str, Any]] = [dict(m) for m in messages]
+    for idx in targets:
+        content = result[idx].get("content")
+        if not content:
+            continue
+        blocks: list[dict[str, Any]] = (
+            [{"type": "text", "text": content}]
+            if isinstance(content, str)
+            else [dict(b) for b in content]
+        )
+        blocks[-1]["cache_control"] = cache_control
+        result[idx]["content"] = blocks
+
+    return cast(list["ChatCompletionMessageParam"], result)
 
 
 def openrouter_actual_cost(
