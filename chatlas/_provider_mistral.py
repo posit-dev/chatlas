@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 from ._chat import Chat
-from ._logging import log_model_default
+from ._model import Model, as_model
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
@@ -17,8 +17,8 @@ if TYPE_CHECKING:
 def ChatMistral(
     *,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
-    api_key: Optional[str] = None,
+    model: Optional[str | Model] = None,
+    api_key: Optional[str | Callable[[], str]] = None,
     base_url: str = "https://api.mistral.ai/v1/",
     seed: int | None | MISSING_TYPE = MISSING,
     kwargs: Optional["ChatClientArgs"] = None,
@@ -64,7 +64,8 @@ def ChatMistral(
     api_key
         The API key to use for authentication. You generally should not supply
         this directly, but instead set the `MISTRAL_API_KEY` environment
-        variable.
+        variable. Can also be a function that returns the key, which is called
+        before each request (useful for tokens that expire).
     base_url
         The base URL to the endpoint; the default uses Mistral AI.
     seed
@@ -118,8 +119,7 @@ def ChatMistral(
     if isinstance(seed, MISSING_TYPE):
         seed = 1014 if is_testing() else None
 
-    if model is None:
-        model = log_model_default("mistral-large-latest")
+    model = as_model(model, default="mistral-large-latest")
 
     if api_key is None:
         api_key = os.getenv("MISTRAL_API_KEY")
@@ -127,11 +127,11 @@ def ChatMistral(
     return Chat(
         provider=MistralProvider(
             api_key=api_key,
-            model=model,
             base_url=base_url,
             seed=seed,
             kwargs=kwargs,
         ),
+        model=model,
         system_prompt=system_prompt,
     )
 
@@ -140,8 +140,7 @@ class MistralProvider(OpenAICompletionsProvider):
     def __init__(
         self,
         *,
-        api_key: Optional[str] = None,
-        model: str,
+        api_key: Optional[str | Callable[[], str]] = None,
         base_url: str = "https://api.mistral.ai/v1/",
         seed: Optional[int] = None,
         name: str = "Mistral",
@@ -149,7 +148,6 @@ class MistralProvider(OpenAICompletionsProvider):
     ):
         super().__init__(
             api_key=api_key,
-            model=model,
             base_url=base_url,
             seed=seed,
             name=name,
@@ -160,10 +158,12 @@ class MistralProvider(OpenAICompletionsProvider):
     # We _could_ bring in the Mistral SDK and use it directly for more precise typing,
     # etc., but for now that doesn't seem worth it.
     def _chat_perform_args(
-        self, stream, turns, tools, data_model=None, kwargs=None
+        self, stream, turns, tools, data_model=None, kwargs=None, *, model: Model
     ) -> "SubmitInputArgs":
         # Get the base arguments from OpenAI provider
-        kwargs2 = super()._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs2 = super()._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
 
         # Mistral doesn't support stream_options
         if "stream_options" in kwargs2:

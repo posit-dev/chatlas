@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 from ._chat import Chat
-from ._logging import log_model_default
+from ._model import Model, as_model
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
@@ -12,14 +12,15 @@ if TYPE_CHECKING:
     from openai.types.chat import ChatCompletion
     from openai.types.shared.reasoning_effort import ReasoningEffort
 
+    from ._provider import StandardModelParamNames, StandardModelParams
     from .types.openai import ChatClientArgs, SubmitInputArgs
 
 
 def ChatDeepSeek(
     *,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
-    api_key: Optional[str] = None,
+    model: Optional[str | Model] = None,
+    api_key: Optional[str | Callable[[], str]] = None,
     base_url: str = "https://api.deepseek.com",
     reasoning_effort: "Optional[ReasoningEffort]" = None,
     seed: Optional[int] | MISSING_TYPE = MISSING,
@@ -66,7 +67,9 @@ def ChatDeepSeek(
         a model for all but the most casual use.
     api_key
         The API key to use for authentication. You generally should not supply
-        this directly, but instead set the `DEEPSEEK_API_KEY` environment variable.
+        this directly, but instead set the `DEEPSEEK_API_KEY` environment
+        variable. Can also be a function that returns the key, which is called
+        before each request (useful for tokens that expire).
     base_url
         The base URL to the endpoint; the default uses DeepSeek's API.
     reasoning_effort
@@ -125,8 +128,7 @@ def ChatDeepSeek(
     export DEEPSEEK_API_KEY=...
     ```
     """
-    if model is None:
-        model = log_model_default("deepseek-v4-flash")
+    model = as_model(model, default="deepseek-flash")
 
     if api_key is None:
         api_key = os.getenv("DEEPSEEK_API_KEY")
@@ -139,15 +141,32 @@ def ChatDeepSeek(
         kwargs_chat["reasoning_effort"] = reasoning_effort
 
     return Chat(
-        provider=OpenAICompletionsProvider(
+        provider=DeepSeekProvider(
             api_key=api_key,
-            model=model,
             base_url=base_url,
             seed=seed,
             preserve_thinking=True,
             name="DeepSeek",
             kwargs=kwargs,
         ),
+        model=model,
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
+
+
+class DeepSeekProvider(OpenAICompletionsProvider):
+    # DeepSeek no longer supports frequency_penalty/presence_penalty on its
+    # current models (tidyverse/ellmer#1257), so drop them instead of sending
+    # values the API will ignore.
+    def translate_model_params(self, params: StandardModelParams) -> "SubmitInputArgs":
+        res = super().translate_model_params(params)
+        res.pop("frequency_penalty", None)
+        res.pop("presence_penalty", None)
+        return res
+
+    def supported_model_params(self) -> set[StandardModelParamNames]:
+        return super().supported_model_params() - {
+            "frequency_penalty",
+            "presence_penalty",
+        }

@@ -67,6 +67,43 @@ primary_shape='rectangle' primary_colour='blue'
 :::
 
 
+## Using tools
+
+If the chat has [tools](tools.qmd) registered, the model can call them before it returns the data.
+This is useful when some of the data isn't in the input and has to be looked up:
+
+```python
+def get_current_temperature(city: str) -> float:
+    """Get the current temperature (in Celsius) for a city."""
+    return 21.0
+
+class CityWeather(BaseModel):
+    city: str
+    temperature_celsius: float
+
+chat = ctl.ChatOpenAI()
+chat.register_tool(get_current_temperature)
+chat.chat_structured("What's the weather like in Paris?", data_model=CityWeather)
+```
+
+::: chatlas-response-container
+
+```python
+city='Paris' temperature_celsius=21.0
+```
+
+:::
+
+Some providers don't accept tools and structured output in the same request.
+If yours rejects the request, pass `include_tools=False` to leave the tools out of that call (they stay registered on the chat):
+
+```python
+chat.chat_structured("Paris is 21 degrees today.", data_model=CityWeather, include_tools=False)
+```
+
+Not every structured output mode can call tools.
+When chatlas extracts the data with a forced tool call (`structured_output_mode="tool"`, older Claude models, and Bedrock models without native structured output), the tools are sent, but the model has to answer with the data straight away.
+
 
 ## Add descriptions
 
@@ -219,3 +256,44 @@ This example only works with Claude, not GPT or Gemini, because only Claude supp
 
 That said, you could prompt an LLM to suggest a `BaseModel` for you from the unstructured input, and then use that to extract the data. This is a bit more work, but it can be done.
 :::
+
+
+## Streaming structured data
+
+To see structured data as it's generated, pass `data_model` to [`.stream()`](../reference/Chat.qmd#stream) (or `.stream_async()`).
+Each chunk is a fragment of JSON, so join the chunks and parse once at the end:
+
+```python
+import chatlas as ctl
+from pydantic import BaseModel
+
+class Person(BaseModel):
+    name: str
+    age: int
+
+chat = ctl.ChatOpenAI()
+chunks = list(chat.stream("John, age 15, won first prize", data_model=Person))
+person = Person.model_validate_json("".join(chunks))
+```
+
+Some models can't stream structured data, for example when chatlas extracts it with a tool call because the model doesn't support native structured output for that schema.
+In that case, chatlas warns and yields the complete JSON as a single chunk, so the same code still works.
+
+
+## Native output or a tool call
+
+With Claude models, and with `ChatBedrock()`, chatlas can extract the data in two ways: the model's native structured output, or a tool call that takes the data as its arguments.
+By default it uses native output, which streams, and falls back to the tool call when the model or the schema isn't supported (e.g., Claude's native output rejects a recursive model).
+
+You rarely need to choose, but you can by setting `structured_output_mode` on the [`Model`](../reference/types.Model.qmd):
+
+```python
+import chatlas as ctl
+from chatlas.types import Model
+
+chat = ctl.ChatBedrock(
+    model=Model(name="us.anthropic.claude-sonnet-5-5", structured_output_mode="tool")
+)
+```
+
+`"native"` uses only native output, so an unsupported model or schema is an error; `"tool"` uses only the tool call.

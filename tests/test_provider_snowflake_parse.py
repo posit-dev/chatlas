@@ -1,0 +1,215 @@
+"""Parsing tests for Snowflake responses that don't need live credentials."""
+
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from chatlas import AssistantTurn, UserTurn
+from chatlas._content import ContentText, ContentThinking, ContentToolRequest
+from chatlas._turn import Turn
+
+pytest.importorskip("snowflake.core")
+
+import snowflake.core.cortex.inference_service._generated.models as models  # noqa: E402
+from chatlas._provider_snowflake import SnowflakeProvider  # noqa: E402
+
+
+def make_provider() -> SnowflakeProvider:
+    # The methods under test don't touch the connection, so skip __init__
+    # (which needs one).
+    return object.__new__(SnowflakeProvider)
+
+
+def test_structured_text_beside_tool_use_stays_text():
+    completion = models.NonStreamingCompleteResponse.from_dict(
+        {
+            "choices": [
+                {
+                    "message": {
+                        "content_list": [
+                            {"type": "text", "text": "Let me check."},
+                            {
+                                "type": "tool_use",
+                                "tool_use_id": "t1",
+                                "name": "get_temp",
+                                "input": '{"city": "Paris"}',
+                            },
+                        ]
+                    }
+                }
+            ]
+        }
+    )
+    assert completion is not None
+    turn = make_provider()._as_turn(completion, has_data_model=True)
+    assert [type(c) for c in turn.contents] == [ContentText, ContentToolRequest]
+
+
+def test_thinking_block_parsed_with_signature():
+    completion = models.NonStreamingCompleteResponse.from_dict(
+        {
+            "choices": [
+                {
+                    "message": {
+                        "content_list": [
+                            {
+                                "type": "anthropic",
+                                "anthropic": {
+                                    "thinking": {
+                                        "thinking": "reasoning text",
+                                        "signature": "sig",
+                                    }
+                                },
+                            },
+                            {"type": "text", "text": "hello"},
+                        ]
+                    }
+                }
+            ]
+        }
+    )
+    assert completion is not None
+    turn = make_provider()._as_turn(completion, has_data_model=False)
+    assert turn.contents == [
+        ContentThinking(thinking="reasoning text", extra={"signature": "sig"}),
+        ContentText(text="hello"),
+    ]
+
+
+def test_thinking_block_serialized_into_outgoing_request():
+    turns: list[Turn] = [
+        UserTurn("hi"),
+        AssistantTurn(
+            [
+                ContentThinking(thinking="reasoning text", extra={"signature": "sig"}),
+                ContentText(text="hello"),
+            ]
+        ),
+    ]
+
+    messages = make_provider()._as_request_messages(turns)
+
+    content_list = messages[1].content_list
+    assert content_list is not None
+    assert content_list[0] == {
+        "type": "anthropic",
+        "anthropic": {"thinking": {"thinking": "reasoning text", "signature": "sig"}},
+    }
+
+
+def test_thinking_block_dropped_when_unreplayable():
+    provider = make_provider()
+
+    # Snowflake signs even "no visible reasoning" blocks for short prompts,
+    # but rejects them when replayed.
+    turns: list[Turn] = [
+        AssistantTurn([ContentThinking(thinking="", extra={"signature": "sig"})])
+    ]
+    assert not provider._as_request_messages(turns)[0].content_list
+
+    turns = [AssistantTurn([ContentThinking(thinking="reasoning text")])]
+    assert not provider._as_request_messages(turns)[0].content_list
+
+
+def test_stream_merge_concatenates_thinking_and_signature_fragments():
+    chunks = [
+        thinking_chunk({"thinking": "step "}),
+        thinking_chunk({"thinking": "one"}),
+        thinking_chunk({"signature": "sig-part-1"}),
+        thinking_chunk({"signature": "-part-2"}),
+    ]
+
+    content_list = merge_chunks(chunks)
+
+    assert len(content_list) == 1
+    assert content_list[0]["anthropic"]["thinking"] == {
+        "thinking": "step one",
+        "signature": "sig-part-1-part-2",
+    }
+
+
+def test_stream_merge_keeps_interleaved_blocks_apart():
+    chunks = [
+        text_chunk("text "),
+        text_chunk("A"),
+        thinking_chunk({"thinking": "thought A", "signature": "sig-A"}),
+        text_chunk("text B"),
+        thinking_chunk({"thinking": "thought B", "signature": "sig-B"}),
+    ]
+
+    content_list = merge_chunks(chunks)
+
+    assert content_list == [
+        {"type": "text", "text": "text A"},
+        {
+            "type": "anthropic",
+            "anthropic": {"thinking": {"thinking": "thought A", "signature": "sig-A"}},
+        },
+        {"type": "text", "text": "text B"},
+        {
+            "type": "anthropic",
+            "anthropic": {"thinking": {"thinking": "thought B", "signature": "sig-B"}},
+        },
+    ]
+
+
+def test_stream_merge_ignores_trailing_empty_text():
+    chunks = [
+        text_chunk("Let me check."),
+        make_chunk(
+            {
+                "type": "tool_use",
+                "tool_use_id": "toolu_1",
+                "name": "get_weather",
+                "content_list": [{"tool_use_id": "toolu_1", "name": "get_weather"}],
+                "text": "",
+            }
+        ),
+        make_chunk(
+            {
+                "type": "tool_use",
+                "input": "{}",
+                "content_list": [{"input": "{}"}],
+                "text": "",
+            }
+        ),
+        text_chunk(""),
+    ]
+
+    content_list = merge_chunks(chunks)
+
+    assert [c.get("type") for c in content_list] == ["text", "tool_use"]
+
+
+def make_chunk(delta: dict[str, Any]) -> Any:
+    # stream_merge_chunks only reads .choices[0].delta, so a SimpleNamespace
+    # stands in for snowflake-core's (hard to construct) streaming model.
+    return SimpleNamespace(choices=[SimpleNamespace(delta=delta)])
+
+
+def text_chunk(text: str) -> Any:
+    return make_chunk(
+        {"type": "text", "text": text, "content_list": [{"type": "text", "text": text}]}
+    )
+
+
+def thinking_chunk(thinking: dict[str, str]) -> Any:
+    return make_chunk(
+        {
+            "type": "anthropic",
+            "content_list": [
+                {"type": "anthropic", "anthropic": {"thinking": thinking}}
+            ],
+        }
+    )
+
+
+def merge_chunks(chunks: list[Any]) -> list[dict[str, Any]]:
+    provider = make_provider()
+    completion = None
+    for chunk in chunks:
+        completion = provider.stream_merge_chunks(completion, chunk)
+    assert completion is not None and completion.choices is not None
+    delta = completion.choices[0].delta
+    assert delta is not None
+    return delta["content_list"]

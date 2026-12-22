@@ -27,7 +27,7 @@ def fake_download(provider: OpenAIProvider, data: bytes) -> None:
 # creates), and Google only serves model-GENERATED files. So exercise chatlas's
 # own write-through logic here rather than a real upload/download round trip.
 def test_download_returns_bytes_and_writes_to_path(tmp_path):
-    provider = OpenAIProvider(model="gpt-4o", api_key="dummy", kwargs=None)
+    provider = OpenAIProvider(api_key="dummy", kwargs=None)
     fake_download(provider, b"%PDF-1.4 payload")
 
     dest = tmp_path / "out.pdf"
@@ -38,7 +38,7 @@ def test_download_returns_bytes_and_writes_to_path(tmp_path):
 
 
 def test_download_without_path_writes_nothing(tmp_path):
-    provider = OpenAIProvider(model="gpt-4o", api_key="dummy", kwargs=None)
+    provider = OpenAIProvider(api_key="dummy", kwargs=None)
     fake_download(provider, b"bytes")
 
     assert provider.file_download("file-abc") == b"bytes"
@@ -123,8 +123,7 @@ def test_chat_inputs_accept_file_metadata_directly():
 def test_files_accessor_type(monkeypatch):
     monkeypatch.setattr("chatlas._provider_ollama.has_ollama", lambda base_url: True)
     monkeypatch.setattr(
-        "chatlas._provider_ollama.ollama_model_info",
-        lambda base_url: [{"id": "llama3.1", "created_at": "x", "size": 1}],
+        "chatlas._provider_ollama.ollama_model_ids", lambda base_url: ["llama3.1"]
     )
     chat = ChatOllama(model="llama3.1")
     assert isinstance(chat.files, FileManager)
@@ -133,8 +132,7 @@ def test_files_accessor_type(monkeypatch):
 def test_unsupported_provider_raises(monkeypatch):
     monkeypatch.setattr("chatlas._provider_ollama.has_ollama", lambda base_url: True)
     monkeypatch.setattr(
-        "chatlas._provider_ollama.ollama_model_info",
-        lambda base_url: [{"id": "llama3.1", "created_at": "x", "size": 1}],
+        "chatlas._provider_ollama.ollama_model_ids", lambda base_url: ["llama3.1"]
     )
     chat = ChatOllama(model="llama3.1")
     with pytest.raises(NotImplementedError, match="file management"):

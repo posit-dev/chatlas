@@ -1,11 +1,10 @@
 interactions:
 - request:
-    body: '{"model": "deepseek-v4-flash", "stream": true, "messages": [{"content":
-      "Always use a tool to help you answer. Reply with ''It is ____.''.", "role":
-      "system"}, {"content": [{"type": "text", "text": "What''s the current date in
-      YYYY-MM-DD format?"}], "role": "user"}], "seed": 1014, "stream_options": {"include_usage":
-      true}, "tools": [{"type": "function", "function": {"name": "get_date", "description":
-      "Gets the current date", "parameters": {"properties": {}, "type": "object",
+    body: '{"model": "deepseek-flash", "stream": true, "messages": [{"content": "Always use
+      a tool to help you answer. Reply with ''It is ____.''.", "role": "system"}, {"content":
+      "What''s the current date in YYYY-MM-DD format?", "role": "user"}], "seed": 1014, "stream_options":
+      {"include_usage": true}, "tools": [{"type": "function", "function": {"name": "get_date",
+      "description": "Gets the current date", "parameters": {"properties": {}, "type": "object",
       "additionalProperties": false, "required": []}}}]}'
     headers:
       accept:
@@ -15,7 +14,7 @@ interactions:
       connection:
       - keep-alive
       content-length:
-      - '490'
+      - '462'
       content-type:
       - application/json
       host:
@@ -28,17 +27,22 @@ interactions:
     uri: https://api.deepseek.com/chat/completions
   response:
     body:
-      string: !!binary |
-        KLUv/QBIvAcAhtM6IVBnrANBSNZNTRLErSEkQohiIjOTLn6JXxRQi2dE1SZlAjIAMQAwAK3Q0E1+
-        CQRshalQO/tsTNDAp7NSu9qwQhJlHItSw2GYxOAAZ43DaZRX19nXXQHAdOoGiaLW2We7mIj8tHMO
-        CJ7yQD4dkvoco4BZJpj37I8XIp6UQSWLWsw62JencmxPL+gICrN1Sielnp0fjFew63y8TwZ2A952
-        VwiwS24OQu3pi1FNE1XkWKss7VjKKsWwNGQZCQTC4r2o2flRGT0NLN6Lmr2hVI4HSLp2jmxgTDzw
-        PS3+w9OuoVSOT+9FzT6bZ8P29AIAS5HPgIs5BZQDAKLGFxxgTduDQ+8hjlHr0MZo6XLRGPzPA/kd
-        qoAIAEBdiuf58ZB225rloUffVpW9y/Hb1H2C6O6xTq5Zxy/j9NEHAYKgGQ0JAhBxGBxnUVhNNVtM
-        Jg6pKMms6XjFmDUlv9cBBABt5jqPXTB0W+SuTNQCApQAABhke30EAGFaCZWWC67FwZsCV3QEAOJF
-        FRqAuQ1OP/+MrP/epMyMDM1xdI2VbYoKYLoQBogGwYAQKBRofxvxPTXUuYWcpZIrXn6nXfFyLigd
-        W/veyQBU2X77NMeRRg1F6RI/tE+vIA2h5MJYIukTAEAV9NOv6jeLIQurHLhmg6kcyELCoBYhCDLX
-        1LezADbl3SBkA1IKDggSDlmQP/wXBlgpcAUBAAA=
+      string: 'data: {"id":"77ec9788-bc9d-4e06-83e5-3fe405cff42d","object":"chat.completion.chunk","created":1797384492,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"role":"assistant","content":null,"reasoning_content":""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"77ec9788-bc9d-4e06-83e5-3fe405cff42d","object":"chat.completion.chunk","created":1797384492,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_00_ET_Cu1F2ltOxr6FtauaaLcf4950","type":"function","function":{"name":"get_date","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"77ec9788-bc9d-4e06-83e5-3fe405cff42d","object":"chat.completion.chunk","created":1797384492,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{}"}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"77ec9788-bc9d-4e06-83e5-3fe405cff42d","object":"chat.completion.chunk","created":1797384492,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"","reasoning_content":null},"logprobs":null,"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":313,"completion_tokens":22,"total_tokens":335,"prompt_tokens_details":{"cached_tokens":128},"completion_tokens_details":{"reasoning_tokens":0},"prompt_cache_hit_tokens":128,"prompt_cache_miss_tokens":185}}
+
+
+        data: [DONE]
+
+
+        '
     headers:
       access-control-allow-credentials:
       - 'true'
@@ -46,12 +50,10 @@ interactions:
       - no-cache
       connection:
       - keep-alive
-      content-encoding:
-      - zstd
       content-type:
       - text/event-stream; charset=utf-8
       date:
-      - Wed, 16 Dec 2026 01:25:03 GMT
+      - Wed, 16 Dec 2026 01:28:12 GMT
       server:
       - elb
       strict-transport-security:
@@ -61,31 +63,30 @@ interactions:
       vary:
       - accept-encoding,origin, access-control-request-method, access-control-request-headers
       via:
-      - 1.1 43cd35d154fe606336f72858d8bd76ec.cloudfront.net (CloudFront)
+      - 1.1 e42faeee3dccd0591cfa6a78cb071aba.cloudfront.net (CloudFront)
       x-amz-cf-id:
-      - tS7EnnrQjTl4jNENl-fxSSCfMjhACT6FETo46MAMuVXOkat_SX7YbA==
+      - xbu-u79MYjUaAgOGoY4mOxe9Z0P0UwhicATwUMOvUC6oelxSFYzMPQ==
       x-amz-cf-pop:
-      - MSP50-P1
+      - MSP50-P5
       x-cache:
       - Miss from cloudfront
       x-content-type-options:
       - nosniff
       x-ds-trace-id:
-      - b416584568709a906da76e4df1d572d9
+      - 1fe715c2522ed2ba565427b253285602
     status:
       code: 200
       message: OK
 - request:
-    body: '{"model": "deepseek-v4-flash", "stream": true, "messages": [{"content":
-      "Always use a tool to help you answer. Reply with ''It is ____.''.", "role":
-      "system"}, {"content": [{"type": "text", "text": "What''s the current date in
-      YYYY-MM-DD format?"}], "role": "user"}, {"role": "assistant", "tool_calls":
-      [{"id": "call_00_ET_pfitdmfCbyyDqv1Qwjht5926", "function": {"name": "get_date",
+    body: '{"model": "deepseek-flash", "stream": true, "messages": [{"content": "Always use
+      a tool to help you answer. Reply with ''It is ____.''.", "role": "system"}, {"content":
+      "What''s the current date in YYYY-MM-DD format?", "role": "user"}, {"role": "assistant",
+      "tool_calls": [{"id": "call_00_ET_Cu1F2ltOxr6FtauaaLcf4950", "function": {"name": "get_date",
       "arguments": "{}"}, "type": "function"}]}, {"content": "2024-01-01", "tool_call_id":
-      "call_00_ET_pfitdmfCbyyDqv1Qwjht5926", "role": "tool"}], "seed": 1014, "stream_options":
-      {"include_usage": true}, "tools": [{"type": "function", "function": {"name":
-      "get_date", "description": "Gets the current date", "parameters": {"properties":
-      {}, "type": "object", "additionalProperties": false, "required": []}}}]}'
+      "call_00_ET_Cu1F2ltOxr6FtauaaLcf4950", "role": "tool"}], "seed": 1014, "stream_options":
+      {"include_usage": true}, "tools": [{"type": "function", "function": {"name": "get_date",
+      "description": "Gets the current date", "parameters": {"properties": {}, "type": "object",
+      "additionalProperties": false, "required": []}}}]}'
     headers:
       accept:
       - application/json
@@ -94,7 +95,7 @@ interactions:
       connection:
       - keep-alive
       content-length:
-      - '729'
+      - '701'
       content-type:
       - application/json
       host:
@@ -107,16 +108,48 @@ interactions:
     uri: https://api.deepseek.com/chat/completions
   response:
     body:
-      string: !!binary |
-        KLUv/QBIzAcAhlM7IUCHVgdz1tCtpsJW9OhaKyZTLsPYFJi++w/rikm4PIzJATMAMQAwAI7QElaO
-        C4V0hLqOe3t1PICQRy8giyGWpVJahUOtwh7MmHUkSVnHWlZaEOfe/uAZAG3rvktR7O214VxMbhoy
-        BwVXWkCP7tCNzJFgpgvm9/bITyqOFKLWopiBpfbHdXm6oyf6cQK1t1JI6b6do5xntG+N/I6QdgJ+
-        Dc8IaKfsoHTc0ZlBuV27SWJPWVxiylMKsrjkcRKDQSPGp9u5WfocCTRifLq9JV2eB4fChgxFyLlo
-        ZDxq/IemYUu6PI9ifLq9NteW7ugBAgBLkc+AizkFtAAAOEl0Im51bGwEEAjdOUnOH5ANrkwUEDwB
-        AFhkIGlzMjAyNC0wMQcAv7NQnAGVzeisKmZ4Vp0ZnVUBDc9SB0yBK3wAABBkLgMAD1BhI0dUAKbA
-        FWwEAGIGFxtwaXV8RmDbaOCFTQTj4u0+3kxgSi77sv/XvxGqCELBMDgYanub6pwHQsxQQdCBb7nH
-        lk3ARNBp7rFlX9Q5gduuLRMQpGQ79s05N+lI6qxwidirpRIX8stlbH4LEABCFSRoHyzbnAwFsSIx
-        ULhBVQ5sIRFQixAEmWvq21kAP8Pd0ApGJYdKAKbAFQEAAA==
+      string: 'data: {"id":"87e10a32-8087-46fa-ae8c-2cce7363f890","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"role":"assistant","content":null,"reasoning_content":""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"87e10a32-8087-46fa-ae8c-2cce7363f890","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"It","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"87e10a32-8087-46fa-ae8c-2cce7363f890","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"
+        is","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"87e10a32-8087-46fa-ae8c-2cce7363f890","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"
+        ","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"87e10a32-8087-46fa-ae8c-2cce7363f890","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"202","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"87e10a32-8087-46fa-ae8c-2cce7363f890","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"4","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"87e10a32-8087-46fa-ae8c-2cce7363f890","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"-","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"87e10a32-8087-46fa-ae8c-2cce7363f890","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"01","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"87e10a32-8087-46fa-ae8c-2cce7363f890","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"-","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"87e10a32-8087-46fa-ae8c-2cce7363f890","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"01","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"87e10a32-8087-46fa-ae8c-2cce7363f890","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":".","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"87e10a32-8087-46fa-ae8c-2cce7363f890","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"","reasoning_content":null},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":353,"completion_tokens":11,"total_tokens":364,"prompt_tokens_details":{"cached_tokens":128},"completion_tokens_details":{"reasoning_tokens":0},"prompt_cache_hit_tokens":128,"prompt_cache_miss_tokens":225}}
+
+
+        data: [DONE]
+
+
+        '
     headers:
       access-control-allow-credentials:
       - 'true'
@@ -124,12 +157,10 @@ interactions:
       - no-cache
       connection:
       - keep-alive
-      content-encoding:
-      - zstd
       content-type:
       - text/event-stream; charset=utf-8
       date:
-      - Wed, 16 Dec 2026 01:25:03 GMT
+      - Wed, 16 Dec 2026 01:28:13 GMT
       server:
       - elb
       strict-transport-security:
@@ -139,34 +170,32 @@ interactions:
       vary:
       - accept-encoding,origin, access-control-request-method, access-control-request-headers
       via:
-      - 1.1 43cd35d154fe606336f72858d8bd76ec.cloudfront.net (CloudFront)
+      - 1.1 e42faeee3dccd0591cfa6a78cb071aba.cloudfront.net (CloudFront)
       x-amz-cf-id:
-      - EbLeRiHPTEYsLtSMnjO2sT0vZTHJdwDa2BKsJD3ABTNSIac_sqcaXQ==
+      - RakxaBCLm_evGIfbQsTT4hZ_a3BIvr8E0_GnLEYdrwY68NhAxE0KNw==
       x-amz-cf-pop:
-      - MSP50-P1
+      - MSP50-P5
       x-cache:
       - Miss from cloudfront
       x-content-type-options:
       - nosniff
       x-ds-trace-id:
-      - cca8b9c85f5d8801cf0e9414eced0208
+      - 19492125e46bf61700788412521ecf38
     status:
       code: 200
       message: OK
 - request:
-    body: '{"model": "deepseek-v4-flash", "stream": true, "messages": [{"content":
-      "Always use a tool to help you answer. Reply with ''It is ____.''.", "role":
-      "system"}, {"content": [{"type": "text", "text": "What''s the current date in
-      YYYY-MM-DD format?"}], "role": "user"}, {"role": "assistant", "tool_calls":
-      [{"id": "call_00_ET_pfitdmfCbyyDqv1Qwjht5926", "function": {"name": "get_date",
+    body: '{"model": "deepseek-flash", "stream": true, "messages": [{"content": "Always use
+      a tool to help you answer. Reply with ''It is ____.''.", "role": "system"}, {"content":
+      "What''s the current date in YYYY-MM-DD format?", "role": "user"}, {"role": "assistant",
+      "tool_calls": [{"id": "call_00_ET_Cu1F2ltOxr6FtauaaLcf4950", "function": {"name": "get_date",
       "arguments": "{}"}, "type": "function"}]}, {"content": "2024-01-01", "tool_call_id":
-      "call_00_ET_pfitdmfCbyyDqv1Qwjht5926", "role": "tool"}, {"role": "assistant",
-      "content": [{"type": "text", "text": "It is 2024-01-01."}]}, {"content": [{"type":
-      "text", "text": "What month is it? Provide the full name."}], "role": "user"}],
-      "seed": 1014, "stream_options": {"include_usage": true}, "tools": [{"type":
-      "function", "function": {"name": "get_date", "description": "Gets the current
-      date", "parameters": {"properties": {}, "type": "object", "additionalProperties":
-      false, "required": []}}}]}'
+      "call_00_ET_Cu1F2ltOxr6FtauaaLcf4950", "role": "tool"}, {"role": "assistant", "content":
+      "It is 2024-01-01."}, {"content": "What month is it? Provide the full name.", "role":
+      "user"}], "seed": 1014, "stream_options": {"include_usage": true}, "tools": [{"type":
+      "function", "function": {"name": "get_date", "description": "Gets the current date",
+      "parameters": {"properties": {}, "type": "object", "additionalProperties": false, "required":
+      []}}}]}'
     headers:
       accept:
       - application/json
@@ -175,7 +204,7 @@ interactions:
       connection:
       - keep-alive
       content-length:
-      - '899'
+      - '821'
       content-type:
       - application/json
       host:
@@ -188,26 +217,169 @@ interactions:
     uri: https://api.deepseek.com/chat/completions
   response:
     body:
-      string: !!binary |
-        KLUv/QBIxAcAhhM7IFBHVQdKSOjcblHihh+SklRMZGbSPs4f70MFn0SmZwQTMwAxADAAW+j4JsPo
-        ELcwFdq3z2WCJl6d2cM52HKzdCmUBWEKliwrOIBJil1OkzDGert7RwA0neoCLFnK22c/KZL46ecY
-        Djzlgbw6JBU6RQGzjJjd2yG7eLhixmLLUhjlaHc8laW9ekFPULN1yielvp1hlI5o1wnZXRntBuz6
-        HSHQLnlfhPbqCrNWmSpyKC5Z9lAStxJjWcQxEgRCAsKp2/lROV0NJCCcur2jVJYMkHz9HNlEKXoi
-        vEr8hqdfR6ksXUE4dftsnh336gECAEuRz4CLOQWUAAAYVGhlBBAI5jknxwKIBlcmCgh8AAAoZCBk
-        YXQCAPdZJ+UpcAUEAQBAZGlzMjAyNC0GAIZTZnRWvTM8q86MzqqAhmepqKcAGwwBAEBkMDEsIHNv
-        dAYAMDVIgoaHqjMD1GMjR6ows7NUzFOADSQBAHBkbW9udGhKYW51YXJ5LgUA1tlTzAQt1WxODVVA
-        k0eoqqcAG7wAAEhkIElzaG91bGQDAAbas9DsLBXzFGAD1AAAQGR1c2F0b29sBAD22ZNodpZ6azgB
-        VdRTgA2EAAAQZD8DAOA6JZjRoerlKcAG9AAAWGRhbHJlYWQgZ290BACBiZMATc9SCU3CoFp6ClwB
-        HAEAYGRpbnN0cnVjdGlvbgUA/iNOv/kbVY0aXEMVbqb/qKCnwBWUAQCYZHNheWFsdyB0aGVscGFu
-        c3dlcgcABtqz0PgsldTY+lEx9U1cFW6AljpqyOmoo6fAFbwAACBkaGF2BAB/GDxnDjqdCmoYC1XI
-        U+AKlAAAKGRpbmZvAwAGJ92k01FBT4ErpAAAKGRDY2FsAwCf/3MOTpmo6sWoABs8AQBYZCBnZV8g
-        YWdhaWIGAH8YPMUGTo4KairxqHrDsEdlNEZ8VJengBD0AABAZHNhZmVMIG0FADMilABNa6FiDSag
-        ytaAKvUUYAOEAAAQZGkDAFfEcwINbKGengJs3AMAogYXG3BpdWZNRPlCd2pDXgjhNSBInCNgoaFe
-        Sv/fEHExxPjnEe22Qabozbd1pV72/DZ1X9LcvaSVg8jze1j0zQ90AJAdg0QjGE+ACoqiA4wQl85J
-        zKqeXwmzqsTv9QoIAGFaCZWWC67lwHItoA/NhHrpAsN8hSFnpcAVzAQAcoYXG2BLdRWe4r/9izNt
-        xZGhCx40bR5lYs2RIIcrMLsKwwFRSAAWN7vdWs8gURoRlVCE7MHGrZ6jqoTcg43bl3UqI/dzzJxD
-        ILln3yR1owiBdZq8xWzWCjIZyhcpG8nvAhMAQhUkaB8t27wMZbAS8JoNqnJgC4mAWoQgyFxT384C
-        +DpsN2rDBkwuDggSDvFs2Ec1hhVhpcAVAQAA
+      string: 'data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"role":"assistant","content":null,"reasoning_content":""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"The"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        date"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        is"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        "},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"202"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"4"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"-"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"01"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"-"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"01"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":","},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        so"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        the"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        month"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        is"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        January"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"."},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        But"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        the"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        instruction"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        says"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        \""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"Always"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        use"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        a"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        tool"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        to"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        help"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        you"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        answer"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":".\""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        I"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        should"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        call"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        get"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"_date"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        again"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        to"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        confirm"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"."},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_00_E4IWr8ELzQPokWCBId4g9307","type":"function","function":{"name":"get_date","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{}"}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"e338253c-92d8-4f56-b7d0-9a3fb141f208","object":"chat.completion.chunk","created":1797384493,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"","reasoning_content":null},"logprobs":null,"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":378,"completion_tokens":62,"total_tokens":440,"prompt_tokens_details":{"cached_tokens":128},"completion_tokens_details":{"reasoning_tokens":40},"prompt_cache_hit_tokens":128,"prompt_cache_miss_tokens":250}}
+
+
+        data: [DONE]
+
+
+        '
     headers:
       access-control-allow-credentials:
       - 'true'
@@ -215,12 +387,10 @@ interactions:
       - no-cache
       connection:
       - keep-alive
-      content-encoding:
-      - zstd
       content-type:
       - text/event-stream; charset=utf-8
       date:
-      - Wed, 16 Dec 2026 01:25:04 GMT
+      - Wed, 16 Dec 2026 01:28:13 GMT
       server:
       - elb
       strict-transport-security:
@@ -230,40 +400,36 @@ interactions:
       vary:
       - accept-encoding,origin, access-control-request-method, access-control-request-headers
       via:
-      - 1.1 43cd35d154fe606336f72858d8bd76ec.cloudfront.net (CloudFront)
+      - 1.1 e42faeee3dccd0591cfa6a78cb071aba.cloudfront.net (CloudFront)
       x-amz-cf-id:
-      - UZwCWIkUHY-sWnuRFXNXe6V36Sg0OVSXqcIqkmFbf1ab_GTijntzbQ==
+      - w8X8AouCNfy_ytAGIG_LISciHsjz1_RBBk2iZmKdmDfODD8teqr6iQ==
       x-amz-cf-pop:
-      - MSP50-P1
+      - MSP50-P5
       x-cache:
       - Miss from cloudfront
       x-content-type-options:
       - nosniff
       x-ds-trace-id:
-      - a2efff222a7d5066ee2c6ac423736e56
+      - 3494b689af12750807e81249013845d7
     status:
       code: 200
       message: OK
 - request:
-    body: '{"model": "deepseek-v4-flash", "stream": true, "messages": [{"content":
-      "Always use a tool to help you answer. Reply with ''It is ____.''.", "role":
-      "system"}, {"content": [{"type": "text", "text": "What''s the current date in
-      YYYY-MM-DD format?"}], "role": "user"}, {"role": "assistant", "tool_calls":
-      [{"id": "call_00_ET_pfitdmfCbyyDqv1Qwjht5926", "function": {"name": "get_date",
+    body: '{"model": "deepseek-flash", "stream": true, "messages": [{"content": "Always use
+      a tool to help you answer. Reply with ''It is ____.''.", "role": "system"}, {"content":
+      "What''s the current date in YYYY-MM-DD format?", "role": "user"}, {"role": "assistant",
+      "tool_calls": [{"id": "call_00_ET_Cu1F2ltOxr6FtauaaLcf4950", "function": {"name": "get_date",
       "arguments": "{}"}, "type": "function"}]}, {"content": "2024-01-01", "tool_call_id":
-      "call_00_ET_pfitdmfCbyyDqv1Qwjht5926", "role": "tool"}, {"role": "assistant",
-      "content": [{"type": "text", "text": "It is 2024-01-01."}]}, {"content": [{"type":
-      "text", "text": "What month is it? Provide the full name."}], "role": "user"},
-      {"role": "assistant", "tool_calls": [{"id": "call_00_nf8lCtxrV8Do1OmvH2gu3082",
+      "call_00_ET_Cu1F2ltOxr6FtauaaLcf4950", "role": "tool"}, {"role": "assistant", "content":
+      "It is 2024-01-01."}, {"content": "What month is it? Provide the full name.", "role":
+      "user"}, {"role": "assistant", "tool_calls": [{"id": "call_00_E4IWr8ELzQPokWCBId4g9307",
       "function": {"name": "get_date", "arguments": "{}"}, "type": "function"}], "reasoning_content":
-      "The date is 2024-01-01, so the month is January. I should use a tool? I already
-      got the date. The instruction says always use a tool to help answer. I already
-      have the info. Could call get_date again to be safe. Let me call it."}, {"content":
-      "2024-01-01", "tool_call_id": "call_00_nf8lCtxrV8Do1OmvH2gu3082", "role": "tool"}],
-      "seed": 1014, "stream_options": {"include_usage": true}, "tools": [{"type":
-      "function", "function": {"name": "get_date", "description": "Gets the current
-      date", "parameters": {"properties": {}, "type": "object", "additionalProperties":
-      false, "required": []}}}]}'
+      "The date is 2024-01-01, so the month is January. But the instruction says \"Always
+      use a tool to help you answer.\" I should call get_date again to confirm."}, {"content":
+      "2024-01-01", "tool_call_id": "call_00_E4IWr8ELzQPokWCBId4g9307", "role": "tool"}],
+      "seed": 1014, "stream_options": {"include_usage": true}, "tools": [{"type": "function",
+      "function": {"name": "get_date", "description": "Gets the current date", "parameters":
+      {"properties": {}, "type": "object", "additionalProperties": false, "required": []}}}]}'
     headers:
       accept:
       - application/json
@@ -272,7 +438,7 @@ interactions:
       connection:
       - keep-alive
       content-length:
-      - '1382'
+      - '1233'
       content-type:
       - application/json
       host:
@@ -285,16 +451,30 @@ interactions:
     uri: https://api.deepseek.com/chat/completions
   response:
     body:
-      string: !!binary |
-        KLUv/QBIzAcAhlM7IUBnqg5zdtgHTTI0NtGKCKHqHEUR7uLF4/+qERnMcdLrAjMAMQAwAI7Q8U2G
-        CUR0hKmRe/t0PODEqx/N2uWsW7Yc41mHGQXGFuNokGU4xgwpPMnb910B0HTqBstSmLfPflJCYqjf
-        Y0DwlAXy6pFU+BgHZplg3rdD3oi4WoeyNArDGKR9eSpL7uqHnqKzdconpb6dYZSuaNcJea+OdgLe
-        flcEtEt2L0bu6gxTnC6qCcLsahzCrFXW0bhkOQmDwQLCqdsZUjldCSwgnLq9o1SWDJF8/R7pRCkB
-        RXi1+A1Qv45SWbqCcOr22Tw7uqsHAgBLkc+AizkFtAAAOEl0Im51bGwEEAjdOUnOH5ANrkwUEPQA
-        AGBkIGlzSmFudWFyeS4EAK+zqJgJWtXQ8Cx1wBS4AmQEAELGFhtwaXV8RmDbaOCFTQTj4u0+3mD4
-        ZZPyiapL8QiqCELBMDgYanub6pznMEPlSAe+5R5bNgHzSKe5x5Z9UecEbru2TABByXbsm3SDCJA6
-        K1wi9mqpxIX8chmb3wIQAEJtJGgfK9ucDAWxIrFb3qAqB7SQCKhFAILMNDXvLMHNebcQ06jkUAnA
-        FLgCAQAA
+      string: 'data: {"id":"8f930ce9-7d70-4924-a627-f94020e13621","object":"chat.completion.chunk","created":1797384494,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"role":"assistant","content":null,"reasoning_content":""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"8f930ce9-7d70-4924-a627-f94020e13621","object":"chat.completion.chunk","created":1797384494,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"It","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"8f930ce9-7d70-4924-a627-f94020e13621","object":"chat.completion.chunk","created":1797384494,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"
+        is","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"8f930ce9-7d70-4924-a627-f94020e13621","object":"chat.completion.chunk","created":1797384494,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"
+        January","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"8f930ce9-7d70-4924-a627-f94020e13621","object":"chat.completion.chunk","created":1797384494,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":".","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"8f930ce9-7d70-4924-a627-f94020e13621","object":"chat.completion.chunk","created":1797384494,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"","reasoning_content":null},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":458,"completion_tokens":5,"total_tokens":463,"prompt_tokens_details":{"cached_tokens":256},"completion_tokens_details":{"reasoning_tokens":0},"prompt_cache_hit_tokens":256,"prompt_cache_miss_tokens":202}}
+
+
+        data: [DONE]
+
+
+        '
     headers:
       access-control-allow-credentials:
       - 'true'
@@ -302,12 +482,10 @@ interactions:
       - no-cache
       connection:
       - keep-alive
-      content-encoding:
-      - zstd
       content-type:
       - text/event-stream; charset=utf-8
       date:
-      - Wed, 16 Dec 2026 01:25:05 GMT
+      - Wed, 16 Dec 2026 01:28:14 GMT
       server:
       - elb
       strict-transport-security:
@@ -317,17 +495,17 @@ interactions:
       vary:
       - accept-encoding,origin, access-control-request-method, access-control-request-headers
       via:
-      - 1.1 43cd35d154fe606336f72858d8bd76ec.cloudfront.net (CloudFront)
+      - 1.1 e42faeee3dccd0591cfa6a78cb071aba.cloudfront.net (CloudFront)
       x-amz-cf-id:
-      - ahAJHWa_NKyUQuYDTXDwZaANuPZdeQ4h539q_clXSHlR4REhPKyPhA==
+      - lHxrj59vsj5DxxF38hDTuKPUy_whMYiE1aTB98eZjsFgxlflBcfUnQ==
       x-amz-cf-pop:
-      - MSP50-P1
+      - MSP50-P5
       x-cache:
       - Miss from cloudfront
       x-content-type-options:
       - nosniff
       x-ds-trace-id:
-      - 4d43142ef832fc7c141766dec6110471
+      - 01e6f80412cd92362c856d6dce80517b
     status:
       code: 200
       message: OK

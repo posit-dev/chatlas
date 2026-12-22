@@ -31,9 +31,11 @@ from .._content import (
     WebSource,
 )
 from .._files import FileMetadata
+from .._model import Model, StructuredOutputMode
 from .._parallel import StructuredChatResult
 from .._provider import ModelInfo
 from .._tokens import TokenUsage
+from .._tool_context import ToolContext
 from .._turn import FinishReason
 from .._utils import MISSING, MISSING_TYPE
 
@@ -68,9 +70,12 @@ __all__ = (
     "WebSource",
     "SubmitInputArgsT",
     "TokenUsage",
+    "ToolContext",
     "ToolAnnotations",
     "ToolInfo",
     "MISSING_TYPE",
     "MISSING",
+    "Model",
     "ModelInfo",
+    "StructuredOutputMode",
 )

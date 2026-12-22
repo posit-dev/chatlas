@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 import base64
-import warnings
-from typing import TYPE_CHECKING, Any, Optional, cast
+from typing import TYPE_CHECKING, Any, Callable, Optional, cast
 from urllib.parse import urlparse
 
 import orjson
@@ -16,6 +15,7 @@ from openai.types.chat import (
     ChatCompletionUserMessageParam,
 )
 from openai.types.chat.chat_completion_content_part_image_param import ImageURL
+from openai.types.completion_usage import CompletionUsage
 from pydantic import BaseModel
 
 from ._chat import Chat
@@ -36,12 +36,12 @@ from ._content import (
     check_image_content_type_supported,
 )
 from ._content_file import ensure_bytes
-from ._logging import log_model_default
 from ._merge import merge_dicts
+from ._model import Model, as_model
 from ._provider import StandardModelParamNames, StandardModelParams
 from ._provider_openai_generic import (
-    BatchResult,
     OpenAIAbstractProvider,
+    batch_result_body,
     resolve_openai_base_url,
 )
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
@@ -52,6 +52,7 @@ from ._turn import (
     Turn,
     UserTurn,
     check_finish_reason,
+    parse_structured_json,
 )
 from ._utils import MISSING, MISSING_TYPE, is_testing
 
@@ -77,8 +78,8 @@ def ChatOpenAICompletions(
     *,
     base_url: Optional[str] = None,
     system_prompt: Optional[str] = None,
-    model: "Optional[ChatModel | str]" = None,
-    api_key: Optional[str] = None,
+    model: "Optional[ChatModel | str | Model]" = None,
+    api_key: Optional[str | Callable[[], str]] = None,
     seed: int | None | MISSING_TYPE = MISSING,
     preserve_thinking: bool = False,
     strict: Optional[bool] = None,
@@ -109,7 +110,8 @@ def ChatOpenAICompletions(
     api_key
         The API key to use for authentication. You generally should not supply
         this directly, but instead set the `OPENAI_API_KEY` environment
-        variable.
+        variable. Can also be a function that returns the key, which is called
+        before each request (useful for tokens that expire).
     seed
         Optional seed for reproducible output.
     preserve_thinking
@@ -131,8 +133,7 @@ def ChatOpenAICompletions(
 
     base_url, _ = resolve_openai_base_url(base_url, kwargs)
 
-    if model is None:
-        model = log_model_default("gpt-5.6-terra")
+    model = as_model(model, default="gpt-6.1-terra")
 
     if strict is None:
         strict = urlparse(base_url).hostname == "api.openai.com"
@@ -140,13 +141,13 @@ def ChatOpenAICompletions(
     return Chat(
         provider=OpenAICompletionsProvider(
             api_key=api_key,
-            model=model,
             base_url=base_url,
             seed=seed,
             preserve_thinking=preserve_thinking,
             strict=strict,
             kwargs=kwargs,
         ),
+        model=model,
         system_prompt=system_prompt,
     )
 
@@ -207,8 +208,7 @@ class OpenAICompletionsProvider(
     def __init__(
         self,
         *,
-        api_key: str | None = None,
-        model: str,
+        api_key: Optional[str | Callable[[], str]] = None,
         base_url: str = "https://api.openai.com/v1",
         name: str = "OpenAI",
         seed: int | None = None,
@@ -218,7 +218,6 @@ class OpenAICompletionsProvider(
     ):
         super().__init__(
             api_key=api_key,
-            model=model,
             base_url=base_url,
             name=name,
             kwargs=kwargs,
@@ -230,26 +229,36 @@ class OpenAICompletionsProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         return self._client.chat.completions.create(**kwargs)  # type: ignore
 
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
     ):
-        kwargs = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
+        kwargs = self._chat_perform_args(
+            stream, turns, tools, data_model, kwargs, model=model
+        )
         return await self._async_client.chat.completions.create(**kwargs)  # type: ignore
+
+    def _strict_flag(self, model: Model) -> bool | None:
+        """The structured-output `strict` flag to send, or None to omit it."""
+        return True if self._strict else None
 
     def _chat_perform_args(
         self,
@@ -258,6 +267,8 @@ class OpenAICompletionsProvider(
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional["SubmitInputArgs"] = None,
+        *,
+        model: Model,
     ) -> "SubmitInputArgs":
         tool_schemas = []
         for tool in tools.values():
@@ -270,11 +281,11 @@ class OpenAICompletionsProvider(
         kwargs_full: "SubmitInputArgs" = {
             "stream": stream,
             "messages": self._turns_as_inputs(turns),
-            "model": self.model,
+            "model": model.name,
             **(kwargs or {}),
         }
 
-        if self._seed is not None:
+        if self._seed is not None and "seed" not in kwargs_full:
             kwargs_full["seed"] = self._seed
 
         if tool_schemas:
@@ -295,16 +306,13 @@ class OpenAICompletionsProvider(
             # Strict mode (constrained decoding) is an OpenAI implementation
             # detail, not part of JSON Schema; only opt in for backends that
             # actually enforce it.
-            if self._strict:
-                json_schema["strict"] = True
+            strict = self._strict_flag(model)
+            if strict is not None:
+                json_schema["strict"] = strict
             kwargs_full["response_format"] = {
                 "type": "json_schema",
                 "json_schema": json_schema,
             }
-            # Apparently OpenAI gets confused if you include
-            # both response_format and tools
-            if "tools" in kwargs_full:
-                del kwargs_full["tools"]
 
         if stream and "stream_options" not in kwargs_full:
             kwargs_full["stream_options"] = {"include_usage": True}
@@ -351,13 +359,17 @@ class OpenAICompletionsProvider(
         return self._response_as_turn(completion, has_data_model)
 
     def value_tokens(self, completion):
-        usage = completion.usage
+        usage, x_groq_usage = self._usage_and_x_groq_usage(completion)
         if usage is None:
-            # For some reason ChatGroq() includes tokens under completion.x_groq
-            # Groq does not support caching, so we set cached_tokens to 0
-            if hasattr(completion, "x_groq"):
-                usage = completion.x_groq["usage"]  # type: ignore
-                return usage["prompt_tokens"], usage["completion_tokens"], 0
+            # For some reason ChatGroq() includes tokens under completion.x_groq.
+            # Groq does support prompt caching today, but x_groq's usage dict
+            # has no cached-token field, so cached_tokens is 0 here.
+            if x_groq_usage is not None:
+                return (
+                    x_groq_usage["prompt_tokens"],
+                    x_groq_usage["completion_tokens"],
+                    0,
+                )
             else:
                 return None
 
@@ -375,6 +387,34 @@ class OpenAICompletionsProvider(
             usage.completion_tokens,
             cached_tokens,
         )
+
+    def value_reasoning_tokens(self, completion):
+        usage, _ = self._usage_and_x_groq_usage(completion)
+        if usage is None:
+            return None
+        details = getattr(usage, "completion_tokens_details", None)
+        if details is None:
+            return None
+        return getattr(details, "reasoning_tokens", None)
+
+    def value_reasoning_level(self, kwargs):
+        effort = kwargs.get("reasoning_effort")
+        return effort if isinstance(effort, str) else None
+
+    @staticmethod
+    def _usage_and_x_groq_usage(
+        completion: Any,
+    ) -> tuple[Optional[CompletionUsage], Optional[dict]]:
+        # Telemetry also reads usage from the raw dict a streamed response
+        # accumulates into, before it's parsed into a `ChatCompletion`.
+        if isinstance(completion, dict):
+            usage_raw = completion.get("usage")
+            usage = CompletionUsage.model_validate(usage_raw) if usage_raw else None
+            x_groq = completion.get("x_groq")
+        else:
+            usage = completion.usage
+            x_groq = getattr(completion, "x_groq", None)
+        return usage, (x_groq.get("usage") if x_groq else None)
 
     def _turns_as_inputs(self, turns: list[Turn]) -> list["ChatCompletionMessageParam"]:
         res: list["ChatCompletionMessageParam"] = []
@@ -524,13 +564,15 @@ class OpenAICompletionsProvider(
         if reasoning:
             contents.append(ContentThinking(thinking=reasoning))
 
+        # Text sent alongside a tool call is a preamble ("Let me check..."),
+        # not the structured data, which arrives after the tool loop.
+        has_tool_call = any(x.type == "function" for x in message.tool_calls or [])
+        parse_json = has_data_model and not has_tool_call
+
         if message.content:
-            if has_data_model:
-                data = message.content
+            if parse_json:
                 # Some providers (e.g., Cloudflare) may already provide a dict
-                if not isinstance(data, dict):
-                    data = orjson.loads(data)
-                contents.append(ContentJson(value=data))
+                contents.append(parse_structured_json(message.content))
             else:
                 contents.append(ContentText(text=message.content))
 
@@ -599,13 +641,11 @@ class OpenAICompletionsProvider(
         }
 
     def batch_result_turn(self, result, has_data_model: bool = False):
-        response = BatchResult.model_validate(result).response
-        if response.status_code != 200:
-            # TODO: offer advice on what to do?
-            warnings.warn(f"Batch request failed: {response.body}")
+        body = batch_result_body(result)
+        if body is None:
             return None
 
-        completion = ChatCompletion.construct(**response.body)
+        completion = ChatCompletion.construct(**body)
         return self._response_as_turn(completion, has_data_model)
 
     @staticmethod

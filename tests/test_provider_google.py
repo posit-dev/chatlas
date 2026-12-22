@@ -3,6 +3,7 @@ from typing import cast
 import pytest
 import requests
 from chatlas import ChatGoogle, ChatVertex, tool_web_fetch, tool_web_search
+from chatlas._model import Model
 from chatlas._provider_google import (
     GoogleProvider,
     google_grounding_citations,
@@ -13,7 +14,9 @@ from chatlas._provider_google import (
 from chatlas.types import (
     Content,
     ContentCitation,
+    ContentJson,
     ContentText,
+    ContentThinking,
     ContentToolRequest,
     ContentToolRequestFetch,
     ContentToolRequestSearch,
@@ -38,7 +41,6 @@ from .conftest import (
     assert_document_local,
     assert_images_inline,
     assert_images_remote_error,
-    assert_list_models,
     assert_pdf_local,
     assert_pdf_remote,
     assert_tool_web_fetch,
@@ -51,8 +53,13 @@ from .conftest import (
     assert_turns_system,
 )
 
+# Pinned rather than left to the provider default, so that bumping the default
+# model doesn't invalidate the cassettes (Google embeds the model in the URL).
+GOOGLE_TEST_MODEL = "gemini-3.5-flash"
+
 
 def chat_func(vertex: bool = False, **kwargs):
+    kwargs.setdefault("model", GOOGLE_TEST_MODEL)
     chat = ChatGoogle(**kwargs) if not vertex else ChatVertex(**kwargs)
     chat.set_model_params(temperature=0)
     return chat
@@ -104,7 +111,7 @@ def _function_call_response(finish_reason):
 
 def test_google_value_turn_tool_request_finishes_as_tool_use():
     provider = GoogleProvider(
-        model="gemini-2.5-flash", api_key="dummy", name="Google/Gemini", kwargs=None
+        api_key="dummy", name="Google/Gemini", kwargs=None
     )
     completion = _function_call_response(GoogleFinishReason.STOP)
 
@@ -116,7 +123,7 @@ def test_google_value_turn_tool_request_finishes_as_tool_use():
 
 def test_google_stream_turn_tool_request_finishes_as_tool_use():
     provider = GoogleProvider(
-        model="gemini-2.5-flash", api_key="dummy", name="Google/Gemini", kwargs=None
+        api_key="dummy", name="Google/Gemini", kwargs=None
     )
     completion = provider.stream_merge_chunks(
         None, _function_call_response(GoogleFinishReason.STOP)
@@ -134,7 +141,7 @@ def test_google_value_tokens_counts_tool_use_prompt_tokens_as_input():
     )
 
     provider = GoogleProvider(
-        model="gemini-2.5-flash", api_key="dummy", name="Google/Gemini", kwargs=None
+        api_key="dummy", name="Google/Gemini", kwargs=None
     )
     completion = GenerateContentResponse(
         usage_metadata=GenerateContentResponseUsageMetadata(
@@ -155,7 +162,7 @@ def test_google_value_tokens_without_tool_use_prompt_tokens():
     )
 
     provider = GoogleProvider(
-        model="gemini-2.5-flash", api_key="dummy", name="Google/Gemini", kwargs=None
+        api_key="dummy", name="Google/Gemini", kwargs=None
     )
     completion = GenerateContentResponse(
         usage_metadata=GenerateContentResponseUsageMetadata(
@@ -166,6 +173,60 @@ def test_google_value_tokens_without_tool_use_prompt_tokens():
     )
 
     assert provider.value_tokens(completion) == (70, 5, 30)
+
+
+def test_google_value_reasoning_tokens_from_sdk_response():
+    from google.genai.types import (
+        GenerateContentResponse,
+        GenerateContentResponseUsageMetadata,
+    )
+
+    provider = GoogleProvider(api_key="dummy", name="Google/Gemini", kwargs=None)
+    completion = GenerateContentResponse(
+        usage_metadata=GenerateContentResponseUsageMetadata(
+            prompt_token_count=10,
+            candidates_token_count=5,
+            thoughts_token_count=42,
+        )
+    )
+
+    assert provider.value_reasoning_tokens(completion) == 42
+
+
+def test_google_value_reasoning_tokens_none_when_absent():
+    from google.genai.types import (
+        GenerateContentResponse,
+        GenerateContentResponseUsageMetadata,
+    )
+
+    provider = GoogleProvider(api_key="dummy", name="Google/Gemini", kwargs=None)
+    completion = GenerateContentResponse(
+        usage_metadata=GenerateContentResponseUsageMetadata(
+            prompt_token_count=10,
+            candidates_token_count=5,
+        )
+    )
+
+    assert provider.value_reasoning_tokens(completion) is None
+
+
+def test_google_value_reasoning_tokens_from_streamed_dict():
+    from google.genai.types import (
+        GenerateContentResponse,
+        GenerateContentResponseUsageMetadata,
+    )
+
+    provider = GoogleProvider(api_key="dummy", name="Google/Gemini", kwargs=None)
+    chunk = GenerateContentResponse(
+        usage_metadata=GenerateContentResponseUsageMetadata(
+            prompt_token_count=10,
+            candidates_token_count=5,
+            thoughts_token_count=7,
+        )
+    )
+    completion = provider.stream_merge_chunks(None, chunk)
+
+    assert provider.value_reasoning_tokens(completion) == 7
 
 
 def test_normalize_finish_reason_passes_through_unknown():
@@ -481,7 +542,7 @@ def test_google_grounding_metadata_matches_streamed_content():
     are absolute into the whole answer.
     """
     provider = GoogleProvider(
-        model="gemini-2.5-flash", api_key="dummy", name="Google/Gemini", kwargs=None
+        api_key="dummy", name="Google/Gemini", kwargs=None
     )
     chunks = [
         _plain_chunk("ggplot2 1.0.0 "),
@@ -515,7 +576,6 @@ def test_google_grounding_metadata_matches_streamed_content():
 
 def test_google_stream_keeps_citations_next_to_text():
     provider = GoogleProvider(
-        model="gemini-2.5-flash",
         api_key="dummy",
         name="Google/Gemini",
         kwargs=None,
@@ -542,7 +602,6 @@ def test_google_stream_keeps_citations_next_to_text():
 
 def test_google_stream_defers_early_fetch_until_citations():
     provider = GoogleProvider(
-        model="gemini-2.5-flash",
         api_key="dummy",
         name="Google/Gemini",
         kwargs=None,
@@ -584,7 +643,7 @@ def test_google_late_grounding_metadata_not_dropped():
     them first-wins silently discarded everything after the first.
     """
     provider = GoogleProvider(
-        model="gemini-2.5-flash", api_key="dummy", name="Google/Gemini", kwargs=None
+        api_key="dummy", name="Google/Gemini", kwargs=None
     )
     chunks = [
         _grounding_chunk("alpha", "https://a.com", "A", "q1", index=None),
@@ -678,7 +737,11 @@ def test_google_document():
 
 @pytest.mark.vcr
 def test_google_list_models():
-    assert_list_models(ChatGoogle)
+    models = ChatGoogle().list_models()
+    assert models is not None
+    assert len(models) > 0
+    assert "id" in models[0]
+    assert all(isinstance(m.get("max_context_length"), int) for m in models)
 
 
 def test_google_thought_signature_roundtrip():
@@ -687,7 +750,6 @@ def test_google_thought_signature_roundtrip():
     from chatlas._provider_google import GoogleProvider
 
     provider = GoogleProvider(
-        model="gemini-2.5-flash-preview-04-17",
         api_key="dummy",
         kwargs=None,
     )
@@ -734,7 +796,6 @@ def test_google_thinking_roundtrip():
     from chatlas._provider_google import GoogleProvider
 
     provider = GoogleProvider(
-        model="gemini-2.5-flash-preview-04-17",
         api_key="dummy",
         kwargs=None,
     )
@@ -806,11 +867,10 @@ def test_google_batch_supported_for_gemini_not_vertex():
     """Batch is only supported on the Gemini Developer API, not Vertex."""
     from chatlas._provider_google import GoogleProvider
 
-    gemini = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    gemini = GoogleProvider(api_key="dummy", kwargs=None)
     assert gemini.has_batch_support() is True
 
     vertex = GoogleProvider(
-        model="gemini-3.5-flash",
         api_key="dummy",
         name="Google/Vertex",
         kwargs=None,
@@ -826,7 +886,7 @@ def test_google_batch_submit_reuses_chat_perform_args():
     from chatlas._turn import Turn, user_turn
     from google.genai import types
 
-    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
 
     fake_batch = types.BatchJob(
         name="batches/123", state=types.JobState.JOB_STATE_PENDING
@@ -838,7 +898,7 @@ def test_google_batch_submit_reuses_chat_perform_args():
         [user_turn("What's the capital of France?")],
         [user_turn("What's the capital of Germany?")],
     ]
-    result = provider.batch_submit(conversations)
+    result = provider.batch_submit(conversations, model=Model(name="gemini-3.5-flash"))
 
     assert result == fake_batch.model_dump(mode="json")
     assert mock_create.call_count == 1
@@ -852,7 +912,7 @@ def test_google_batch_submit_reuses_chat_perform_args():
 def test_google_batch_status_mapping():
     from chatlas._provider_google import GoogleProvider
 
-    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
 
     working = provider.batch_status(
         {
@@ -896,7 +956,7 @@ def test_google_batch_status_mapping():
 def test_google_batch_retrieve_and_result_turn():
     from chatlas._provider_google import GoogleProvider
 
-    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
 
     batch = {
         "name": "batches/123",
@@ -942,7 +1002,7 @@ def test_google_batch_retrieve_handles_thought_signature_bytes():
     from chatlas._provider_google import GoogleProvider
     from google.genai import types
 
-    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
 
     non_utf8_signature = bytes([0x12, 0xE9, 0x03, 0x0A, 0xE6, 0x03, 0x01])
     completed_batch = types.BatchJob(
@@ -985,7 +1045,13 @@ def test_google_batch_retrieve_handles_thought_signature_bytes():
         batch=polled,
         results=[],
         started_at=0,
-        hash={"provider": "x", "model": "x", "prompts": "x", "user_turns": "x"},
+        hash={
+            "provider": "x",
+            "model": "x",
+            "prompts": "x",
+            "user_turns": "x",
+            "tools": "x",
+        },
     ).model_dump_json()
 
     results = provider.batch_retrieve(polled)
@@ -1036,10 +1102,12 @@ def test_google_mixed_tools_sets_tool_config_on_gemini_3_plus(model: str):
     from chatlas._provider_google import GoogleProvider
     from chatlas._turn import user_turn
 
-    provider = GoogleProvider(model=model, api_key="dummy", kwargs=None)
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
     tools = {"double": _double_tool(), "web_search": tool_web_search()}
 
-    kwargs = provider._chat_perform_args(turns=[user_turn("hi")], tools=tools)
+    kwargs = provider._chat_perform_args(
+        turns=[user_turn("hi")], tools=tools, model=Model(name=model)
+    )
 
     tool_config = kwargs["config"].tool_config
     assert tool_config is not None
@@ -1053,14 +1121,15 @@ def test_google_mixed_tools_skips_tool_config_on_vertex():
     from chatlas._turn import user_turn
 
     provider = GoogleProvider(
-        model="gemini-3.5-flash",
         api_key="dummy",
         name="Google/Vertex",
         kwargs=None,
     )
     tools = {"double": _double_tool(), "web_search": tool_web_search()}
 
-    kwargs = provider._chat_perform_args(turns=[user_turn("hi")], tools=tools)
+    kwargs = provider._chat_perform_args(
+        turns=[user_turn("hi")], tools=tools, model=Model(name="gemini-3.5-flash")
+    )
 
     assert kwargs["config"].tool_config is None
 
@@ -1071,10 +1140,12 @@ def test_google_mixed_tools_skips_tool_config_on_older_model():
     from chatlas._provider_google import GoogleProvider
     from chatlas._turn import user_turn
 
-    provider = GoogleProvider(model="gemini-2.5-flash", api_key="dummy", kwargs=None)
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
     tools = {"double": _double_tool(), "web_search": tool_web_search()}
 
-    kwargs = provider._chat_perform_args(turns=[user_turn("hi")], tools=tools)
+    kwargs = provider._chat_perform_args(
+        turns=[user_turn("hi")], tools=tools, model=Model(name="gemini-2.5-flash")
+    )
 
     assert kwargs["config"].tool_config is None
 
@@ -1090,7 +1161,7 @@ def test_google_mixed_tools_preserves_existing_tool_config():
         ToolConfig,
     )
 
-    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
     tools = {"double": _double_tool(), "web_search": tool_web_search()}
 
     existing_config = GenerateContentConfig(
@@ -1105,6 +1176,7 @@ def test_google_mixed_tools_preserves_existing_tool_config():
         turns=[user_turn("hi")],
         tools=tools,
         kwargs={"config": existing_config},
+        model=Model(name="gemini-3.5-flash"),
     )
 
     tool_config = kwargs["config"].tool_config
@@ -1118,21 +1190,27 @@ def test_google_tool_config_not_set_when_tools_not_mixed():
     from chatlas._provider_google import GoogleProvider
     from chatlas._turn import user_turn
 
-    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
 
     only_custom = {"double": _double_tool()}
-    kwargs = provider._chat_perform_args(turns=[user_turn("hi")], tools=only_custom)
+    kwargs = provider._chat_perform_args(
+        turns=[user_turn("hi")], tools=only_custom, model=Model(name="gemini-3.5-flash")
+    )
     assert kwargs["config"].tool_config is None
 
     only_builtin = {"web_search": tool_web_search()}
-    kwargs = provider._chat_perform_args(turns=[user_turn("hi")], tools=only_builtin)
+    kwargs = provider._chat_perform_args(
+        turns=[user_turn("hi")],
+        tools=only_builtin,
+        model=Model(name="gemini-3.5-flash"),
+    )
     assert kwargs["config"].tool_config is None
 
 
 def test_google_pdf_with_data_serializes_inline():
     from chatlas._content import ContentPDF
 
-    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
     c = ContentPDF(data=b"%PDF-1.4", filename="a.pdf")
     part = provider._as_part_type(c)
     assert part.inline_data.data == b"%PDF-1.4"
@@ -1145,7 +1223,7 @@ def test_google_pdf_with_only_url_downloads_bytes(monkeypatch):
     raw = b"%PDF-1.4-downloaded"
     monkeypatch.setattr("chatlas._content_file.download_bytes", lambda url: raw)
 
-    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
     c = ContentPDF(filename="a.pdf", url="https://example.com/a.pdf")
     part = provider._as_part_type(c)
     assert part.inline_data.data == raw
@@ -1156,7 +1234,7 @@ def test_google_pdf_with_only_url_downloads_bytes(monkeypatch):
 def test_google_document_serializes_inline_with_real_mime_type():
     from chatlas._content import ContentDocument
 
-    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
     c = ContentDocument(data=b"hello", filename="a.txt", mime_type="text/plain")
     part = provider._as_part_type(c)
     assert part.inline_data.data == b"hello"
@@ -1166,7 +1244,7 @@ def test_google_document_serializes_inline_with_real_mime_type():
 def test_google_document_rejects_office_types():
     from chatlas._content import ContentDocument
 
-    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
     c = ContentDocument(
         data=b"PK\x03\x04",
         filename="a.docx",
@@ -1190,7 +1268,7 @@ def test_google_document_rejects_office_types():
 def test_google_document_rejects_other_binary_types(mime_type):
     from chatlas._content import ContentDocument
 
-    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
     c = ContentDocument(data=b"\xd0\xcf\x11\xe0", filename="a.doc", mime_type=mime_type)
     with pytest.raises(ValueError, match="doesn't support"):
         provider._as_part_type(c)
@@ -1199,7 +1277,7 @@ def test_google_document_rejects_other_binary_types(mime_type):
 def test_google_accepts_heic_images():
     from chatlas._content import ContentImageInline
 
-    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
     c = ContentImageInline(
         image_content_type="image/heic",
         data="ZmFrZQ==",  # base64("fake")
@@ -1211,7 +1289,7 @@ def test_google_accepts_heic_images():
 def test_google_accepts_heif_images():
     from chatlas._content import ContentImageInline
 
-    provider = GoogleProvider(model="gemini-3.5-flash", api_key="dummy", kwargs=None)
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
     c = ContentImageInline(
         image_content_type="image/heif",
         data="ZmFrZQ==",  # base64("fake")
@@ -1250,3 +1328,103 @@ def test_google_truncated_plain_text_still_returns_a_turn():
 
     assert turn.text == '{"comments": [{"body": "trunc'
     assert turn.finish_reason == "max_tokens"
+
+
+def test_structured_text_beside_function_call_stays_text():
+    provider = cast(GoogleProvider, chat_func().provider)
+    completion = {
+        "candidates": [
+            {
+                "index": 0,
+                "finish_reason": "STOP",
+                "content": {
+                    "role": "model",
+                    "parts": [
+                        {"text": "Let me check."},
+                        {
+                            "function_call": {
+                                "name": "get_temp",
+                                "args": {"city": "Paris"},
+                            }
+                        },
+                    ],
+                },
+            }
+        ]
+    }
+    turn = provider._as_turn(completion, has_data_model=True)
+    assert [type(c) for c in turn.contents] == [ContentText, ContentToolRequest]
+
+
+def test_structured_output_keeps_thought_parts_as_thinking():
+    provider = cast(GoogleProvider, chat_func().provider)
+    completion = {
+        "candidates": [
+            {
+                "index": 0,
+                "finish_reason": "STOP",
+                "content": {
+                    "role": "model",
+                    "parts": [
+                        {"text": "The user wants a name.", "thought": True},
+                        {"text": '{"name": "Alex"}'},
+                    ],
+                },
+            }
+        ]
+    }
+    turn = provider._as_turn(completion, has_data_model=True)
+    assert [type(c) for c in turn.contents] == [ContentThinking, ContentJson]
+
+
+def test_google_reused_config_does_not_leak_tools_between_requests():
+    from chatlas._provider_google import GoogleProvider
+    from chatlas._turn import user_turn
+    from google.genai.types import GenerateContentConfig
+
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
+    model = Model(name="gemini-3.5-flash")
+    config = GenerateContentConfig(temperature=0.5)
+
+    with_tools = provider._chat_perform_args(
+        turns=[user_turn("hi")],
+        tools={"double": _double_tool()},
+        kwargs={"config": config},
+        model=model,
+    )
+    without_tools = provider._chat_perform_args(
+        turns=[user_turn("hi")], tools={}, kwargs={"config": config}, model=model
+    )
+
+    assert with_tools["config"].tools
+    assert not without_tools["config"].tools
+    assert without_tools["config"].temperature == 0.5
+    assert config.tools is None
+
+
+def test_google_config_with_uncopyable_tools_is_passed_through():
+    # Live MCP ClientSessions (which the SDK accepts in `config.tools`) can't
+    # be deep-copied.
+    from chatlas._provider_google import GoogleProvider
+    from chatlas._turn import user_turn
+    from google.genai.types import GenerateContentConfig
+
+    class Uncopyable:
+        def __call__(self) -> None: ...
+
+        def __deepcopy__(self, memo):
+            raise TypeError("cannot pickle '_asyncio.Task' object")
+
+    session = Uncopyable()
+    config = GenerateContentConfig(tools=[session])
+
+    provider = GoogleProvider(api_key="dummy", kwargs=None)
+    args = provider._chat_perform_args(
+        turns=[user_turn("hi")],
+        tools={},
+        kwargs={"config": config},
+        model=Model(name="gemini-3.5-flash"),
+    )
+
+    assert args["config"].tools == [session]
+    assert args["config"] is not config

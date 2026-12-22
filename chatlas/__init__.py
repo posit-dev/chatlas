@@ -17,6 +17,7 @@ from ._content_pdf import content_pdf_file, content_pdf_url
 from ._files import FileManager
 from ._interpolate import interpolate, interpolate_file
 from ._parallel import parallel_chat, parallel_chat_structured, parallel_chat_text
+from ._prices import update_model_prices
 from ._provider import Provider
 from ._provider_anthropic import ChatAnthropic, ChatBedrockAnthropic
 from ._provider_bedrock import ChatBedrock
@@ -38,8 +39,10 @@ from ._provider_perplexity import ChatPerplexity
 from ._provider_portkey import ChatPortkey
 from ._provider_posit import ChatPosit
 from ._provider_snowflake import ChatSnowflake
+from ._round import Round
 from ._stream_controller import StreamController
 from ._tokens import token_usage
+from ._tool_context import tool_context, with_tool_context
 from ._tools import Tool, ToolBuiltIn, ToolRejectError
 from ._tools_builtin import tool_web_fetch, tool_web_search
 from ._turn import AssistantTurn, SystemTurn, Turn, UserTurn
@@ -95,11 +98,15 @@ __all__ = (
     "interpolate",
     "interpolate_file",
     "Provider",
+    "Round",
     "StreamController",
+    "update_model_prices",
     "token_usage",
     "Tool",
     "ToolBuiltIn",
     "ToolRejectError",
+    "tool_context",
+    "with_tool_context",
     "tool_web_fetch",
     "tool_web_search",
     "Turn",

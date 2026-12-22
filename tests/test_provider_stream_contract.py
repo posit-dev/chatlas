@@ -15,11 +15,12 @@ from chatlas._content import (
     ContentText,
     ContentThinkingDelta,
     ContentToolRequest,
-    ContentToolResult,
     ContentToolRequestSearch,
+    ContentToolResult,
 )
 from chatlas._provider import Provider
 from chatlas._turn import AssistantTurn, Turn, UserTurn
+from chatlas.types import Model
 
 
 class Chunk:
@@ -37,7 +38,7 @@ class AccumulatingProvider(Provider):
     """
 
     def __init__(self, chunks: list[Chunk]):
-        super().__init__(name="fake", model="fake-model")
+        super().__init__(name="fake")
         self._chunks = chunks
         self.seen_completions: list[Optional[dict]] = []
         self.seen_turns: list[list[tuple[str, str]]] = []
@@ -61,13 +62,15 @@ class AccumulatingProvider(Provider):
             out.append(ContentToolRequestSearch(query=(completion or {})["text"]))
         return out
 
-    def chat_perform(self, *, stream, turns, tools, data_model, kwargs):
+    def chat_perform(self, *, model, stream, turns, tools, data_model, kwargs):
         if stream:
             self.perform_turns = turns
             return iter(self._chunks)
         raise NotImplementedError
 
-    async def chat_perform_async(self, *, stream, turns, tools, data_model, kwargs):
+    async def chat_perform_async(
+        self, *, model, stream, turns, tools, data_model, kwargs
+    ):
         if stream:
             self.perform_turns = turns
 
@@ -96,7 +99,7 @@ class AccumulatingProvider(Provider):
     def value_tokens(self, completion):
         return None
 
-    def value_cost(self, completion, tokens=None):
+    def value_cost(self, completion, tokens=None, *, model):
         return None
 
     def token_count(self, *args, **kwargs):
@@ -136,7 +139,7 @@ def test_interleaved_streams_on_one_provider_stay_independent():
 def test_stream_content_sees_completion_including_current_chunk():
     """`stream_merge_chunks` runs first, so `completion` already has this chunk."""
     provider = AccumulatingProvider([Chunk("a"), Chunk("b"), Chunk("c")])
-    chat = Chat(provider=provider)
+    chat = Chat(provider=provider, model=Model(name="fake-model"))
 
     assert "".join(chat.stream("hi")) == "abc"
     assert [c["text"] for c in provider.seen_completions if c] == ["a", "ab", "abc"]
@@ -144,7 +147,7 @@ def test_stream_content_sees_completion_including_current_chunk():
 
 def test_stream_content_receives_exact_request_turns():
     provider = AccumulatingProvider([Chunk("a"), Chunk("b")])
-    chat = Chat(provider=provider)
+    chat = Chat(provider=provider, model=Model(name="fake-model"))
 
     assert "".join(chat.stream("hi")) == "ab"
     assert provider.seen_turns == [[("user", "hi")]] * 3
@@ -152,7 +155,7 @@ def test_stream_content_receives_exact_request_turns():
 
 def test_stream_provider_hooks_receive_normalized_rich_tool_results():
     provider = AccumulatingProvider([Chunk("done")])
-    chat = Chat(provider=provider)
+    chat = Chat(provider=provider, model=Model(name="fake-model"))
     result = set_rich_tool_history(chat)
 
     assert "".join(chat.stream("What does it show?")) == "done"
@@ -165,7 +168,7 @@ def test_stream_provider_hooks_receive_normalized_rich_tool_results():
 
 def test_multiple_contents_from_one_chunk_are_all_processed():
     provider = AccumulatingProvider([])
-    chat = Chat(provider=provider)
+    chat = Chat(provider=provider, model=Model(name="fake-model"))
     # Bypass chat_perform so this test owns the chunk -> content mapping
     provider.stream_content = lambda chunk, completion, turns=(): [  # type: ignore[method-assign]
         ContentThinkingDelta(thinking="why"),
@@ -183,7 +186,7 @@ def test_multiple_contents_from_one_chunk_are_all_processed():
 @pytest.mark.asyncio
 async def test_stream_content_sees_completion_including_current_chunk_async():
     provider = AccumulatingProvider([Chunk("a"), Chunk("b")])
-    chat = Chat(provider=provider)
+    chat = Chat(provider=provider, model=Model(name="fake-model"))
 
     out = [x async for x in await chat.stream_async("hi")]
 
@@ -194,7 +197,7 @@ async def test_stream_content_sees_completion_including_current_chunk_async():
 @pytest.mark.asyncio
 async def test_stream_content_receives_exact_request_turns_async():
     provider = AccumulatingProvider([Chunk("a"), Chunk("b")])
-    chat = Chat(provider=provider)
+    chat = Chat(provider=provider, model=Model(name="fake-model"))
 
     out = [x async for x in await chat.stream_async("hi")]
 
@@ -205,7 +208,7 @@ async def test_stream_content_receives_exact_request_turns_async():
 @pytest.mark.asyncio
 async def test_stream_provider_hooks_receive_normalized_rich_tool_results_async():
     provider = AccumulatingProvider([Chunk("done")])
-    chat = Chat(provider=provider)
+    chat = Chat(provider=provider, model=Model(name="fake-model"))
     result = set_rich_tool_history(chat)
 
     out = [x async for x in await chat.stream_async("What does it show?")]

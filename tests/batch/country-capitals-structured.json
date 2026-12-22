@@ -230,6 +230,7 @@
     "provider": "OpenAI",
     "model": "gpt-4o-mini",
     "prompts": "123ef0f8b30649a2e428cd300ed0e78a",
-    "user_turns": "d751713988987e9331980363e24189ce"
+    "user_turns": "d751713988987e9331980363e24189ce",
+    "tools": "d751713988987e9331980363e24189ce"
   }
 }

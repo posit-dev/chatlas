@@ -3,12 +3,12 @@ from chatlas import ChatDeepSeek
 from chatlas._content import ContentImageRemote
 from chatlas._provider_openai_completions import OpenAICompletionsProvider
 from chatlas._turn import UserTurn
+from openai.types import Model
 
 from .conftest import (
     assert_data_extraction,
     assert_images_inline,
     assert_images_remote,
-    assert_list_models,
     assert_tools_async,
     assert_tools_simple,
     assert_turns_existing,
@@ -78,12 +78,38 @@ def test_deepseek_images():
 
 @pytest.mark.vcr
 def test_deepseek_list_models():
-    assert_list_models(ChatDeepSeek)
+    models = ChatDeepSeek().list_models()
+    assert models is not None
+    assert len(models) > 0
+    assert "id" in models[0]
+    assert all(isinstance(m.get("max_context_length"), int) for m in models)
+
+
+def test_deepseek_list_models_reports_context_window(monkeypatch: pytest.MonkeyPatch):
+    """DeepSeek reports a model's context length as `context_window` (#1089)."""
+    chat = ChatDeepSeek(api_key="fake_key")
+    monkeypatch.setattr(
+        chat.provider._client.models,
+        "list",
+        lambda: [
+            Model(
+                id="deepseek-v4-flash",
+                created=1700000000,
+                object="model",
+                owned_by="deepseek",
+                context_window=65536,
+            )
+        ],
+    )
+
+    models = chat.list_models()
+
+    assert models[0]["max_context_length"] == 65536
 
 
 def test_deepseek_turns_as_inputs_keeps_image_content():
     """Image content parts must survive serialization, not get flattened away."""
-    provider = OpenAICompletionsProvider(model="deepseek-flash")
+    provider = OpenAICompletionsProvider()
     turn = UserTurn(
         [ContentImageRemote(url="https://example.com/test.png")],
     )
@@ -105,3 +131,32 @@ def test_deepseek_reasoning_effort():
 def test_deepseek_no_reasoning_effort_by_default():
     chat = ChatDeepSeek(api_key="fake-key")
     assert chat.kwargs_chat == {}
+
+
+def test_deepseek_drops_unsupported_penalties():
+    """frequency_penalty/presence_penalty have no effect on DeepSeek, so they're dropped."""
+    chat = ChatDeepSeek(api_key="fake-key")
+    supported = chat.provider.supported_model_params()
+    assert "frequency_penalty" not in supported
+    assert "presence_penalty" not in supported
+
+    with pytest.warns(UserWarning, match="not supported by the provider"):
+        chat.set_model_params(frequency_penalty=0.5, presence_penalty=0.5, temperature=0.5)
+
+    params = chat.get_model_object().params
+    assert "frequency_penalty" not in params
+    assert "presence_penalty" not in params
+    assert params["temperature"] == 0.5
+
+
+def test_deepseek_translate_model_params_drops_penalties():
+    """Even set directly on a Model, the penalties never reach the request body."""
+    provider = ChatDeepSeek(api_key="fake-key").provider
+
+    result = provider.translate_model_params(
+        {"frequency_penalty": 0.5, "presence_penalty": 0.5, "temperature": 0.5}
+    )
+
+    assert "frequency_penalty" not in result
+    assert "presence_penalty" not in result
+    assert result["temperature"] == 0.5

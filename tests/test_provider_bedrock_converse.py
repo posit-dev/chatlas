@@ -2,6 +2,7 @@ import binascii
 import json
 import struct
 from typing import TYPE_CHECKING, AsyncIterator, Literal, cast
+from unittest.mock import patch
 
 import boto3
 import httpx
@@ -18,8 +19,14 @@ from botocore.exceptions import (
     TokenRetrievalError,
     UnauthorizedSSOTokenError,
 )
-from chatlas import ChatBedrock
-from chatlas._content import ContentThinking
+from chatlas import Chat, ChatBedrock
+from chatlas._content import (
+    ContentJson,
+    ContentThinking,
+    ContentToolRequest,
+    ContentToolResult,
+)
+from chatlas._model import Model
 from chatlas._provider_bedrock_converse import (
     BedrockConverseProvider,
     ConverseSubmitArgs,
@@ -28,7 +35,9 @@ from chatlas._provider_bedrock_converse import (
     decode_eventstream,
     decode_eventstream_async,
 )
-from chatlas._turn import UserTurn
+from chatlas._tokens import get_token_cost
+from chatlas._turn import AssistantTurn, StructuredOutputError, UserTurn
+from pydantic import BaseModel
 
 from .conftest import (
     assert_data_extraction,
@@ -107,6 +116,10 @@ def make_stream() -> bytes:
             ),
         ]
     )
+
+
+def tool_mode(name: str) -> Model:
+    return Model(name=name, structured_output_mode="tool")
 
 
 class TestEventstreamDecoding:
@@ -412,6 +425,67 @@ class TestContentSerialization:
         # a regression to per-turn numbering would produce "document-0" twice.
         assert names == ["document-0", "document-2"]
 
+    def test_trailing_document_gets_a_padding_text_block(self):
+        from chatlas._content import ContentPDF
+        from chatlas._provider_bedrock_converse import as_converse_messages
+
+        turns = [UserTurn([ContentPDF(data=b"doc", filename="report.pdf")])]
+        messages = as_converse_messages(turns)
+        assert messages[0]["content"] == [
+            {
+                "document": {
+                    "format": "pdf",
+                    "name": "document-0",
+                    "source": {"bytes": b"doc"},
+                }
+            },
+            {"text": " "},
+        ]
+
+    def test_document_followed_by_text_is_not_padded(self):
+        from chatlas._content import ContentPDF
+        from chatlas._provider_bedrock_converse import as_converse_messages
+
+        turns = [UserTurn([ContentPDF(data=b"doc", filename="report.pdf"), "ok"])]
+        messages = as_converse_messages(turns)
+        assert messages[0]["content"][-1] == {"text": "ok"}
+        assert len(cast(list, messages[0]["content"])) == 2
+
+    def test_document_followed_by_non_text_content_is_padded(self):
+        import base64
+
+        from chatlas._content import ContentImageInline, ContentPDF
+        from chatlas._provider_bedrock_converse import as_converse_messages
+
+        turns = [
+            UserTurn(
+                [
+                    ContentPDF(data=b"doc", filename="report.pdf"),
+                    ContentImageInline(
+                        image_content_type="image/png",
+                        data=base64.b64encode(b"\x89PNG").decode(),
+                    ),
+                ]
+            )
+        ]
+        messages = as_converse_messages(turns)
+        # The document isn't last, but the message still has no text block,
+        # so Converse would 400 without padding.
+        assert messages[0]["content"][-1] == {"text": " "}
+
+    def test_text_before_trailing_document_is_still_padded(self):
+        # A text block elsewhere in the message satisfies Converse's generic
+        # "document needs a text block" rule, but Nova still 400s if a
+        # cachePoint lands directly after a trailing document -- this guards
+        # that the trailing-document check isn't dropped as "redundant" now
+        # that a document-without-text check also exists.
+        from chatlas._content import ContentPDF
+        from chatlas._provider_bedrock_converse import as_converse_messages
+
+        turns = [UserTurn(["intro", ContentPDF(data=b"doc", filename="report.pdf")])]
+        messages = as_converse_messages(turns)
+        assert messages[0]["content"][-1] == {"text": " "}
+
     def test_thinking_becomes_a_reasoning_content_block(self):
         from chatlas._content import ContentThinking
         from chatlas._provider_bedrock_converse import as_converse_content
@@ -485,9 +559,7 @@ class TestContentSerialization:
         assert as_converse_content(
             ContentThinking(thinking="hmm", extra={"signature": "sig"})
         ) == {
-            "reasoningContent": {
-                "reasoningText": {"text": "hmm", "signature": "sig"}
-            }
+            "reasoningContent": {"reasoningText": {"text": "hmm", "signature": "sig"}}
         }
 
 
@@ -528,7 +600,6 @@ class TestRequestTransport:
             return httpx.Response(200, json=CONVERSE_RESPONSE)
 
         provider = BedrockConverseProvider(
-            model="vendor/model:version",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -562,7 +633,6 @@ class TestRequestTransport:
             return httpx.Response(200, json=CONVERSE_RESPONSE)
 
         provider = BedrockConverseProvider(
-            model="vendor/model:version",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -594,7 +664,6 @@ class TestRequestTransport:
             )
 
         provider = BedrockConverseProvider(
-            model="test-model",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -644,7 +713,6 @@ class TestRequestTransport:
             )
 
         provider = BedrockConverseProvider(
-            model="test-model",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -676,7 +744,6 @@ class TestRequestTransport:
 class TestRequestArguments:
     def test_reusing_kwargs_preserves_inference_config(self):
         provider = BedrockConverseProvider(
-            model="test-model",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -688,12 +755,14 @@ class TestRequestArguments:
             [UserTurn("hello")],
             {},
             kwargs=cast("ConverseSubmitArgs", kwargs),
+            model=Model(name="test-model"),
         )
         second = provider._chat_perform_args(
             False,
             [UserTurn("hello again")],
             {},
             kwargs=cast("ConverseSubmitArgs", kwargs),
+            model=Model(name="test-model"),
         )
 
         assert kwargs == {"inferenceConfig": {"temperature": 0.25}}
@@ -710,11 +779,31 @@ class TestRequestArguments:
             "temperature": 0.25,
         }
 
+    def test_tool_history_without_registered_tools(self):
+        tool_request = ContentToolRequest(
+            id="toolu_x", name="get_weather", arguments={"city": "Paris"}
+        )
+        turns = [
+            UserTurn("What's the weather in Paris?"),
+            AssistantTurn([tool_request]),
+            UserTurn([ContentToolResult(value="72F and sunny", request=tool_request)]),
+            UserTurn("Thanks!"),
+        ]
+        provider = BedrockConverseProvider(
+            aws_profile=None,
+            aws_region="us-east-1",
+            base_url=None,
+        )
+        args = provider._chat_perform_args(
+            False, turns, {}, model=Model(name="us.anthropic.claude-sonnet-4-6")
+        )
+        tool_names = [t["toolSpec"]["name"] for t in args["toolConfig"]["tools"]]
+        assert tool_names == ["get_weather"]
+
 
 class TestProviderCapabilities:
     def provider(self) -> BedrockConverseProvider:
         return BedrockConverseProvider(
-            model="test-model",
             aws_profile="test-profile",
             aws_region="us-east-1",
             base_url=None,
@@ -725,7 +814,9 @@ class TestProviderCapabilities:
             NotImplementedError,
             match="no standalone token-counting endpoint",
         ):
-            self.provider().token_count([], tools={}, data_model=None)
+            self.provider().token_count(
+                [], tools={}, data_model=None, model=Model(name="test-model")
+            )
 
     @pytest.mark.asyncio
     async def test_async_token_count_is_unsupported(self):
@@ -733,7 +824,9 @@ class TestProviderCapabilities:
             NotImplementedError,
             match="no standalone token-counting endpoint",
         ):
-            await self.provider().token_count_async([], tools={}, data_model=None)
+            await self.provider().token_count_async(
+                [], tools={}, data_model=None, model=Model(name="test-model")
+            )
 
     def test_list_models_uses_bedrock_control_plane_without_aws(
         self,
@@ -779,6 +872,7 @@ class TestProviderCapabilities:
                 "input": None,
                 "output": None,
                 "cached_input": None,
+                "max_context_length": None,
             }
         ]
 
@@ -809,12 +903,26 @@ CONVERSE_RESPONSE = cast(
 )
 
 
+def usage_response(**usage: int) -> "ConverseResponseTypeDef":
+    return cast(
+        "ConverseResponseTypeDef",
+        {
+            **CONVERSE_RESPONSE,
+            "usage": {
+                "inputTokens": 100,
+                "outputTokens": 5,
+                "totalTokens": 105,
+                **usage,
+            },
+        },
+    )
+
+
 class TestResponseParsing:
     def provider(self):
         from chatlas._provider_bedrock_converse import BedrockConverseProvider
 
         return BedrockConverseProvider(
-            model="us.anthropic.claude-sonnet-4-6",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -830,6 +938,55 @@ class TestResponseParsing:
         assert turn.tokens is not None
         assert turn.tokens[0] == 19
         assert turn.tokens[1] == 5
+
+    def test_cache_writes_count_as_input_tokens(self):
+        response = usage_response(cacheReadInputTokens=20, cacheWriteInputTokens=400)
+        assert self.provider().value_tokens(response) == (100 + 400, 5, 20)
+
+    def test_missing_cache_write_field_counts_as_zero(self):
+        assert self.provider().value_tokens(usage_response()) == (100, 5, 0)
+
+    @pytest.mark.parametrize(
+        "cache, model, billed_input",
+        [
+            ("auto", "us.anthropic.claude-sonnet-4-6", 5101.25),
+            ("5m", "in.anthropic.claude-sonnet-5", 5101.25),
+            ("1h", "us-gov.anthropic.claude-opus-4-8", 8102),
+            ("auto", "us.openai.gpt-6.1-sol", 5101.25),
+            ("auto", "in.openai.gpt-5.6-terra", 5101.25),
+            ("auto", "us.openai.gpt-5.5", 4101),
+            ("auto", "amazon.nova-pro-v1:0", 4101),
+        ],
+    )
+    def test_cache_write_cost_by_model(
+        self, cache: Literal["auto", "5m", "1h"], model: str, billed_input: float
+    ):
+        provider = BedrockConverseProvider(
+            aws_profile=None,
+            aws_region="us-east-1",
+            base_url=None,
+            cache=cache,
+        )
+        response = usage_response(cacheWriteInputTokens=4001, totalTokens=4106)
+
+        expected = get_token_cost(provider.name, model, (billed_input, 5, 0))
+        assert expected is not None
+        assert provider.value_cost(response, model=Model(name=model)) == pytest.approx(
+            expected
+        )
+
+    def test_claude_cache_writes_use_reported_lifetimes(self):
+        provider = self.provider()
+        model = Model(name="us.anthropic.claude-sonnet-4-6")
+        response = usage_response(cacheWriteInputTokens=8000, totalTokens=8105)
+        response["usage"]["cacheDetails"] = [
+            {"ttl": "1h", "inputTokens": 6000},
+            {"ttl": "5m", "inputTokens": 2000},
+        ]
+
+        expected = get_token_cost(provider.name, model.name, (100 + 12000 + 2500, 5, 0))
+        assert expected is not None
+        assert provider.value_cost(response, model=model) == pytest.approx(expected)
 
     def test_tool_use_response_becomes_a_tool_request(self):
         from chatlas._content import ContentToolRequest
@@ -897,7 +1054,6 @@ class TestResponseParsing:
 class TestStreamAccumulation:
     def provider(self):
         return BedrockConverseProvider(
-            model="test-model",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1014,10 +1170,35 @@ class TestStreamAccumulation:
                 }
             },
             {"contentBlockStop": {"contentBlockIndex": 0}},
+            {"messageStop": {"stopReason": "tool_use"}},
         ]
 
         with pytest.raises(ValueError, match="get_weather"):
-            self.merge(events)
+            self.provider().stream_turn(self.merge(events), has_data_model=False)
+
+    def test_truncated_structured_tool_input_reports_the_cutoff(self):
+        events = [
+            {"messageStart": {"role": "assistant"}},
+            {
+                "contentBlockStart": {
+                    "contentBlockIndex": 0,
+                    "start": {
+                        "toolUse": {"toolUseId": "t1", "name": "structured_tool_call__"}
+                    },
+                }
+            },
+            {
+                "contentBlockDelta": {
+                    "contentBlockIndex": 0,
+                    "delta": {"toolUse": {"input": '{"data": {"na'}},
+                }
+            },
+            {"contentBlockStop": {"contentBlockIndex": 0}},
+            {"messageStop": {"stopReason": "max_tokens"}},
+        ]
+
+        with pytest.raises(ValueError, match="max_tokens"):
+            self.provider().stream_turn(self.merge(events), has_data_model=True)
 
     def test_reasoning_content_deltas_are_reassembled(self):
         events = [
@@ -1118,7 +1299,7 @@ class TestConverseDispatch:
 
         chat = ChatBedrock(aws_region="us-east-1")
 
-        assert chat.provider.model == "us.anthropic.claude-sonnet-5"
+        assert chat.model == "us.anthropic.claude-sonnet-5-5"
         assert isinstance(chat.provider, BedrockConverseProvider)
 
     def test_claude_routes_to_converse_not_mantle(self):
@@ -1182,9 +1363,7 @@ class TestConverseDispatch:
             "https://bedrock-mantle.us-west-2.api.aws/openai/v1"
         )
 
-    def test_mantle_base_url_defaults_to_mantle_endpoint_env_var(
-        self, monkeypatch
-    ):
+    def test_mantle_base_url_defaults_to_mantle_endpoint_env_var(self, monkeypatch):
         from chatlas._provider_bedrock import bedrock_base_url
 
         # Trailing slash is stripped before the API-specific path is appended.
@@ -1214,12 +1393,14 @@ class TestConverseDispatch:
             "AWS_ENDPOINT_URL_BEDROCK_MANTLE", "https://mantle.example.com"
         )
 
-        assert bedrock_models_base_url(
-            bedrock_base_url("responses", "us-west-2")
-        ) == "https://mantle.example.com/v1"
-        assert bedrock_models_base_url(
-            bedrock_base_url("messages", "us-west-2")
-        ) == "https://mantle.example.com/v1"
+        assert (
+            bedrock_models_base_url(bedrock_base_url("responses", "us-west-2"))
+            == "https://mantle.example.com/v1"
+        )
+        assert (
+            bedrock_models_base_url(bedrock_base_url("messages", "us-west-2"))
+            == "https://mantle.example.com/v1"
+        )
 
     def test_explicit_converse_forwards_config_without_validating_credentials(
         self, monkeypatch
@@ -1323,7 +1504,6 @@ class TestConverseDispatch:
 
         monkeypatch.setenv("AWS_BEARER_TOKEN_BEDROCK", "env-bedrock-key")
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile="some-profile",
             aws_region="us-east-1",
             base_url=None,
@@ -1341,7 +1521,6 @@ class TestConverseDispatch:
 
         monkeypatch.setenv("AWS_BEARER_TOKEN_BEDROCK", "env-bedrock-key")
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile="some-profile",
             aws_region="us-east-1",
             base_url=None,
@@ -1354,7 +1533,6 @@ class TestConverseDispatch:
             pass
 
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1369,7 +1547,6 @@ class TestConverseDispatch:
             pass
 
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1382,7 +1559,6 @@ class TestConverseDispatch:
     def test_sync_transport_is_only_used_by_sync_client(self):
         transport = httpx.HTTPTransport()
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1395,7 +1571,6 @@ class TestConverseDispatch:
     def test_async_transport_is_only_used_by_async_client(self):
         transport = httpx.AsyncHTTPTransport()
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1408,7 +1583,6 @@ class TestConverseDispatch:
     def test_dual_mode_transport_is_used_by_both_clients(self):
         transport = httpx.MockTransport(lambda request: httpx.Response(200))
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1421,7 +1595,6 @@ class TestConverseDispatch:
     def test_sync_mount_is_only_used_by_sync_client(self):
         transport = httpx.HTTPTransport()
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1440,7 +1613,6 @@ class TestConverseDispatch:
     def test_async_mount_is_only_used_by_async_client(self):
         transport = httpx.AsyncHTTPTransport()
         provider = BedrockConverseProvider(
-            model="amazon.nova-pro-v1:0",
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1455,6 +1627,38 @@ class TestConverseDispatch:
         assert provider._async_client._transport_for_url(url) is transport
 
 
+class TestClientTimeout:
+    def test_default_timeout_is_not_httpxs_5_second_default(self):
+        # httpx.Client()/AsyncClient() default to a 5s timeout for every
+        # phase (connect, read, write, pool), which is too short for a
+        # non-streamed Bedrock response -- the default here should instead
+        # match what the Anthropic/OpenAI SDKs use for this same endpoint.
+        provider = BedrockConverseProvider(
+            aws_profile=None,
+            aws_region="us-east-1",
+            base_url=None,
+        )
+
+        assert provider._client.timeout != httpx.Timeout(5.0)
+        assert provider._async_client.timeout != httpx.Timeout(5.0)
+        assert provider._client.timeout.read is None or provider._client.timeout.read > 5.0
+        assert (
+            provider._async_client.timeout.read is None
+            or provider._async_client.timeout.read > 5.0
+        )
+
+    def test_user_supplied_timeout_overrides_the_default(self):
+        provider = BedrockConverseProvider(
+            aws_profile=None,
+            aws_region="us-east-1",
+            base_url=None,
+            kwargs={"timeout": httpx.Timeout(2.0)},
+        )
+
+        assert provider._client.timeout == httpx.Timeout(2.0)
+        assert provider._async_client.timeout == httpx.Timeout(2.0)
+
+
 class TestStructuredOutputAndCaching:
     def provider(
         self,
@@ -1463,7 +1667,6 @@ class TestStructuredOutputAndCaching:
         cache: Literal["auto", "5m", "1h", "none"] = "auto",
     ):
         return BedrockConverseProvider(
-            model=model,
             aws_profile=None,
             aws_region="us-east-1",
             base_url=None,
@@ -1487,6 +1690,7 @@ class TestStructuredOutputAndCaching:
             turns=[UserTurn("Alice is 30")],
             tools={weather_tool.name: weather_tool},
             data_model=Person,
+            model=tool_mode("us.anthropic.claude-sonnet-4-6"),
         )
 
         tool_config = args.get("toolConfig")
@@ -1517,12 +1721,13 @@ class TestStructuredOutputAndCaching:
             tools={},
             data_model=Person,
             kwargs=cast("ConverseSubmitArgs", {"toolConfig": {"tools": []}}),
+            model=tool_mode("us.anthropic.claude-sonnet-4-6"),
         )
 
         tool_config = args.get("toolConfig")
         assert tool_config is not None
         tool_choice = tool_config.get("toolChoice")
-        assert tool_choice == {"tool": {"name": "_structured_tool_call"}}
+        assert tool_choice == {"tool": {"name": "structured_tool_call__"}}
 
     def test_data_model_tool_response_becomes_json_content(self):
         from chatlas._content import ContentJson
@@ -1537,7 +1742,7 @@ class TestStructuredOutputAndCaching:
                             {
                                 "toolUse": {
                                     "toolUseId": "structured-1",
-                                    "name": "_structured_tool_call",
+                                    "name": "structured_tool_call__",
                                     "input": {"data": {"name": "Alice", "age": 30}},
                                 }
                             }
@@ -1557,6 +1762,50 @@ class TestStructuredOutputAndCaching:
         assert len(contents) == 1
         assert contents[0].value == {"name": "Alice", "age": 30}
 
+    def test_data_model_tool_survives_nova_stripping_leading_underscores(self):
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        provider = self.provider()
+        args = provider._chat_perform_args(
+            stream=False,
+            turns=[UserTurn("John is 15 years old.")],
+            tools={},
+            data_model=Person,
+            model=tool_mode("us.amazon.nova-lite-v1:0"),
+        )
+        tool_config = args.get("toolConfig")
+        assert tool_config is not None
+        sent_name = cast(dict, tool_config.get("toolChoice"))["tool"]["name"]
+
+        response = cast(
+            "ConverseResponseTypeDef",
+            {
+                "output": {
+                    "message": {
+                        "role": "assistant",
+                        "content": [
+                            {
+                                "toolUse": {
+                                    "toolUseId": "structured-1",
+                                    "name": sent_name.lstrip("_"),
+                                    "input": {"data": {"name": "John", "age": 15}},
+                                }
+                            }
+                        ],
+                    }
+                },
+                "stopReason": "tool_use",
+                "usage": {"inputTokens": 1, "outputTokens": 1, "totalTokens": 2},
+            },
+        )
+
+        turn = provider.value_turn(response, has_data_model=True)
+        assert [c.value for c in turn.contents if isinstance(c, ContentJson)] == [
+            {"name": "John", "age": 15}
+        ]
+
     def test_malformed_structured_tool_input_raises_value_error(self):
         response = cast(
             "ConverseResponseTypeDef",
@@ -1568,7 +1817,7 @@ class TestStructuredOutputAndCaching:
                             {
                                 "toolUse": {
                                     "toolUseId": "structured-1",
-                                    "name": "_structured_tool_call",
+                                    "name": "structured_tool_call__",
                                     "input": [],
                                 }
                             }
@@ -1594,7 +1843,7 @@ class TestStructuredOutputAndCaching:
                             {
                                 "toolUse": {
                                     "toolUseId": "structured-1",
-                                    "name": "_structured_tool_call",
+                                    "name": "structured_tool_call__",
                                     "input": {},
                                 }
                             }
@@ -1609,13 +1858,22 @@ class TestStructuredOutputAndCaching:
         with pytest.raises(ValueError, match="max_tokens"):
             self.provider().value_turn(response, has_data_model=True)
 
-    def test_cache_auto_adds_a_cache_point_for_claude(self):
+    @pytest.mark.parametrize(
+        "model",
+        [
+            "us.anthropic.claude-sonnet-4-6",
+            "in.anthropic.claude-sonnet-5",
+            "us-gov.anthropic.claude-opus-4-8",
+        ],
+    )
+    def test_cache_auto_adds_a_cache_point_for_claude(self, model: str):
         from chatlas._turn import SystemTurn
 
         args = self.provider(cache="auto")._chat_perform_args(
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi")],
             tools={},
+            model=tool_mode(model),
         )
 
         self.assert_cache_point(args, expected=True)
@@ -1629,6 +1887,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi")],
             tools={},
+            model=tool_mode("us.amazon.nova-pro-v1:0"),
         )
 
         self.assert_cache_point(args, expected=True)
@@ -1640,6 +1899,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi")],
             tools={},
+            model=tool_mode("us.anthropic.claude-sonnet-4-6"),
         )
 
         self.assert_cache_point(args, expected=False)
@@ -1649,6 +1909,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[UserTurn("hi")],
             tools={},
+            model=tool_mode("us.anthropic.claude-sonnet-4-6"),
         )
 
         assert "system" not in args
@@ -1660,6 +1921,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi"), UserTurn("again")],
             tools={},
+            model=tool_mode("us.anthropic.claude-sonnet-4-6"),
         )
 
         messages = args["messages"]
@@ -1671,6 +1933,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[UserTurn("hi")],
             tools={},
+            model=tool_mode("us.anthropic.claude-sonnet-4-6"),
         )
 
         content = args["messages"][-1]["content"]
@@ -1695,6 +1958,7 @@ class TestStructuredOutputAndCaching:
                     ]
                 },
             ),
+            model=tool_mode("us.anthropic.claude-sonnet-4-6"),
         )
 
         content = args["messages"][-1]["content"]
@@ -1710,6 +1974,7 @@ class TestStructuredOutputAndCaching:
             turns=[UserTurn("hi")],
             tools={},
             kwargs=kwargs,
+            model=tool_mode("us.anthropic.claude-sonnet-4-6"),
         )
 
         assert original_message["content"] == original_content
@@ -1723,6 +1988,7 @@ class TestStructuredOutputAndCaching:
                 "ConverseSubmitArgs",
                 {"system": [{"text": "be terse"}]},
             ),
+            model=tool_mode("us.anthropic.claude-sonnet-4-6"),
         )
 
         self.assert_cache_point(args, expected=True)
@@ -1741,6 +2007,7 @@ class TestStructuredOutputAndCaching:
                     ]
                 },
             ),
+            model=tool_mode("us.anthropic.claude-sonnet-4-6"),
         )
 
         system = args.get("system")
@@ -1758,6 +2025,7 @@ class TestStructuredOutputAndCaching:
                 "ConverseSubmitArgs",
                 {"system": [{"text": "from kwargs"}]},
             ),
+            model=tool_mode("us.anthropic.claude-sonnet-4-6"),
         )
 
         system = args.get("system")
@@ -1773,6 +2041,7 @@ class TestStructuredOutputAndCaching:
                 "ConverseSubmitArgs",
                 {"additionalModelRequestFields": fields},
             ),
+            model=tool_mode("us.anthropic.claude-sonnet-4-6"),
         )
 
         assert args["additionalModelRequestFields"] == fields
@@ -1791,6 +2060,7 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi")],
             tools={},
+            model=tool_mode("us.anthropic.claude-sonnet-4-6"),
         )
 
         system = args.get("system")
@@ -1806,15 +2076,607 @@ class TestStructuredOutputAndCaching:
             stream=False,
             turns=[SystemTurn("be terse"), UserTurn("hi")],
             tools={},
+            model=tool_mode("meta.llama3-70b-instruct-v1:0"),
         )
 
         self.assert_cache_point(args, expected=False)
+
+    @pytest.mark.parametrize(
+        "model",
+        [
+            "anthropic.claude-sonnet-5-5",
+            "us.anthropic.claude-sonnet-5-5",
+            "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet-5-5",
+            "arn:aws:bedrock:us-east-1:123456789012:inference-profile/"
+            "us.anthropic.claude-sonnet-5-5",
+        ],
+    )
+    def test_cache_auto_recognizes_claude_through_an_arn(self, model: str):
+        from chatlas._provider_bedrock_converse import converse_cache_point_enabled
+
+        assert converse_cache_point_enabled("auto", model) is True
+
+    def test_cache_auto_leaves_an_application_inference_profile_arn_off(self):
+        from chatlas._provider_bedrock_converse import converse_cache_point_enabled
+
+        # An application inference profile's resource id is an opaque
+        # identifier, not a model id -- there's nothing to recognize without
+        # an extra API call.
+        arn = (
+            "arn:aws:bedrock:us-east-1:123456789012:"
+            "application-inference-profile/abcdef123456"
+        )
+        assert converse_cache_point_enabled("auto", arn) is False
+
+    def test_explicit_cache_overrides_an_application_inference_profile_arn(self):
+        from chatlas._provider_bedrock_converse import converse_cache_point_enabled
+
+        arn = (
+            "arn:aws:bedrock:us-east-1:123456789012:"
+            "application-inference-profile/abcdef123456"
+        )
+        assert converse_cache_point_enabled("5m", arn) is True
 
     def assert_cache_point(self, args, *, expected: bool):
         system = args.get("system")
         assert system is not None
         cache_point = {"cachePoint": {"type": "default"}}
         assert (cache_point in system) is expected
+
+
+def _fake_data_model_converse_response():
+    return cast(
+        "ConverseResponseTypeDef",
+        {
+            "output": {
+                "message": {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "toolUse": {
+                                "toolUseId": "toolu_x",
+                                "name": "structured_tool_call__",
+                                "input": {"data": {"name": "John", "age": 15}},
+                            }
+                        }
+                    ],
+                }
+            },
+            "stopReason": "tool_use",
+            "usage": {
+                "inputTokens": 1,
+                "outputTokens": 1,
+                "totalTokens": 2,
+            },
+        },
+    )
+
+
+def _fake_data_model_stream_events() -> list[dict]:
+    return [
+        {"messageStart": {"role": "assistant"}},
+        {
+            "contentBlockStart": {
+                "contentBlockIndex": 0,
+                "start": {
+                    "toolUse": {"toolUseId": "toolu_x", "name": "structured_tool_call__"}
+                },
+            }
+        },
+        {
+            "contentBlockDelta": {
+                "contentBlockIndex": 0,
+                "delta": {"toolUse": {"input": '{"data": {"name": "John", '}},
+            }
+        },
+        {
+            "contentBlockDelta": {
+                "contentBlockIndex": 0,
+                "delta": {"toolUse": {"input": '"age": 15}}'}},
+            }
+        },
+        {"contentBlockStop": {"contentBlockIndex": 0}},
+        {"messageStop": {"stopReason": "tool_use"}},
+        {"metadata": {"usage": {"inputTokens": 1, "outputTokens": 1, "totalTokens": 2}}},
+    ]
+
+
+class TestStreamWithDataModel:
+
+    def provider(self) -> BedrockConverseProvider:
+        return BedrockConverseProvider(
+            aws_profile=None,
+            aws_region="us-east-1",
+            base_url=None,
+        )
+
+    def test_stream_with_data_model_tool_mode(self):
+        from unittest.mock import patch
+
+        from chatlas import Chat
+        from chatlas._content import ContentJson
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        provider = self.provider()
+        chat = Chat(
+            provider=provider,
+            model=tool_mode("us.anthropic.claude-sonnet-4-6"),
+        )
+
+        with patch.object(
+            provider,
+            "_converse_stream",
+            side_effect=lambda args: iter(_fake_data_model_stream_events()),
+        ):
+            with pytest.warns(UserWarning, match="can.t stream"):
+                chunks = list(chat.stream("John, age 15", data_model=Person))
+
+        person = Person.model_validate_json("".join(chunks))
+        assert person == Person(name="John", age=15)
+
+        turn = chat.get_last_turn()
+        assert turn is not None
+        assert len(turn.contents) == 1
+        assert isinstance(turn.contents[0], ContentJson)
+        assert turn.contents[0].value == {"name": "John", "age": 15}
+
+    @pytest.mark.asyncio
+    async def test_stream_async_with_data_model_tool_mode(self):
+        from unittest.mock import patch
+
+        from chatlas import Chat
+        from chatlas._content import ContentJson
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        provider = self.provider()
+        chat = Chat(
+            provider=provider,
+            model=tool_mode("us.anthropic.claude-sonnet-4-6"),
+        )
+
+        async def fake_stream(args):
+            for event in _fake_data_model_stream_events():
+                yield event
+
+        with patch.object(provider, "_converse_stream_async", side_effect=fake_stream):
+            with pytest.warns(UserWarning, match="can.t stream"):
+                chunks = [
+                    chunk
+                    async for chunk in await chat.stream_async(
+                        "John, age 15", data_model=Person
+                    )
+                ]
+
+        person = Person.model_validate_json("".join(chunks))
+        assert person == Person(name="John", age=15)
+
+        turn = chat.get_last_turn()
+        assert turn is not None
+        assert len(turn.contents) == 1
+        assert isinstance(turn.contents[0], ContentJson)
+        assert turn.contents[0].value == {"name": "John", "age": 15}
+
+
+class TestStructuredOutputMode:
+
+    @staticmethod
+    def provider() -> BedrockConverseProvider:
+        return BedrockConverseProvider(
+            aws_profile=None, aws_region="us-east-1", base_url=None
+        )
+
+    def _chat_with_fake_response(
+        self,
+        model: str = "us.anthropic.claude-sonnet-4-6",
+        mode: Literal["auto", "native", "tool"] = "auto",
+    ) -> dict:
+        """Chat with a mocked `_converse`; return the captured request args."""
+        from unittest.mock import patch
+
+        from chatlas import Chat
+
+        request: dict = {}
+
+        def fake_converse(args):
+            request.update(args)
+            return _fake_data_model_converse_response()
+
+        provider = self.provider()
+        chat = Chat(
+            provider=provider, model=Model(name=model, structured_output_mode=mode)
+        )
+        with patch.object(provider, "_converse", side_effect=fake_converse):
+            from pydantic import BaseModel
+
+            class Person(BaseModel):
+                name: str
+                age: int
+
+            chat.chat_structured("John, age 15", data_model=Person)
+        return request
+
+    def test_native_mode_sends_output_config(self):
+        request = self._chat_with_fake_response()
+        assert "toolConfig" not in request
+        output_config = request["outputConfig"]
+        text_format = output_config["textFormat"]
+        assert text_format["type"] == "json_schema"
+        json_schema = text_format["structure"]["jsonSchema"]
+        assert json_schema["name"] == "Person"
+        schema = json.loads(json_schema["schema"])
+        assert schema["type"] == "object"
+        assert set(schema["properties"]) == {"name", "age"}
+
+    def test_native_mode_keeps_other_output_config_settings(self):
+        class Person(BaseModel):
+            name: str
+
+        request: dict = {}
+
+        def fake_converse(args):
+            request.update(args)
+            return _fake_data_model_converse_response()
+
+        provider = self.provider()
+        chat = Chat(provider=provider, model=Model(name="us.anthropic.claude-sonnet-4-6"))
+        with patch.object(provider, "_converse", side_effect=fake_converse):
+            chat.chat_structured(
+                "John", data_model=Person, kwargs={"outputConfig": {"effort": "low"}}
+            )
+        assert request["outputConfig"]["effort"] == "low"
+        assert request["outputConfig"]["textFormat"]["type"] == "json_schema"
+
+    def test_tool_mode_forces_tool_call(self):
+        request = self._chat_with_fake_response(mode="tool")
+        assert "outputConfig" not in request
+        assert request["toolConfig"]["toolChoice"] == {
+            "tool": {"name": "structured_tool_call__"}
+        }
+
+    def test_auto_mode_unsupported_model_uses_tool_call(self):
+        request = self._chat_with_fake_response(model="us.anthropic.claude-sonnet-4")
+        assert "outputConfig" not in request
+        assert request["toolConfig"]["toolChoice"] == {
+            "tool": {"name": "structured_tool_call__"}
+        }
+
+    def test_native_mode_forces_output_config_on_unsupported_model(self):
+        request = self._chat_with_fake_response(
+            model="amazon.nova-lite-v1:0", mode="native"
+        )
+        assert "outputConfig" in request
+        assert "toolConfig" not in request
+
+    @staticmethod
+    def _fake_native_converse_response():
+        return cast(
+            "ConverseResponseTypeDef",
+            {
+                "output": {
+                    "message": {
+                        "role": "assistant",
+                        "content": [{"text": '{"name": "John", "age": 15}'}],
+                    }
+                },
+                "stopReason": "end_turn",
+                "usage": {"inputTokens": 1, "outputTokens": 1, "totalTokens": 2},
+            },
+        )
+
+    @staticmethod
+    def _fake_native_stream_events() -> list[dict]:
+        return [
+            {"messageStart": {"role": "assistant"}},
+            {
+                "contentBlockDelta": {
+                    "contentBlockIndex": 0,
+                    "delta": {"text": '{"name": "Joh'},
+                }
+            },
+            {
+                "contentBlockDelta": {
+                    "contentBlockIndex": 0,
+                    "delta": {"text": 'n", "age": 15}'},
+                }
+            },
+            {"contentBlockStop": {"contentBlockIndex": 0}},
+            {"messageStop": {"stopReason": "end_turn"}},
+            {
+                "metadata": {
+                    "usage": {"inputTokens": 1, "outputTokens": 1, "totalTokens": 2}
+                }
+            },
+        ]
+
+    def test_native_response_text_becomes_content_json(self):
+        from unittest.mock import patch
+
+        from chatlas import Chat
+        from chatlas._content import ContentJson
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        provider = self.provider()
+        chat = Chat(
+            provider=provider, model=Model(name="us.anthropic.claude-sonnet-4-6")
+        )
+        with patch.object(
+            provider,
+            "_converse",
+            return_value=self._fake_native_converse_response(),
+        ):
+            chat.chat_structured("John, age 15", data_model=Person)
+
+        turn = chat.get_last_turn()
+        assert turn is not None
+        assert len(turn.contents) == 1
+        assert isinstance(turn.contents[0], ContentJson)
+        assert turn.contents[0].value == {"name": "John", "age": 15}
+
+    def test_native_mode_text_preamble_before_tool_call_is_not_json(self):
+        from chatlas._content import ContentJson, ContentText, ContentToolRequest
+
+        completion = cast(
+            "ConverseResponseTypeDef",
+            {
+                "output": {
+                    "message": {
+                        "role": "assistant",
+                        "content": [
+                            {"text": "Let me check that."},
+                            {
+                                "toolUse": {
+                                    "toolUseId": "t1",
+                                    "name": "get_weather",
+                                    "input": {"city": "Chicago"},
+                                }
+                            },
+                        ],
+                    }
+                },
+                "stopReason": "tool_use",
+                "usage": {"inputTokens": 1, "outputTokens": 1, "totalTokens": 2},
+            },
+        )
+
+        turn = self.provider()._as_turn(completion, has_data_model=True)
+
+        assert not any(isinstance(c, ContentJson) for c in turn.contents)
+        assert any(
+            isinstance(c, ContentText) and c.text == "Let me check that."
+            for c in turn.contents
+        )
+        tool_requests = [c for c in turn.contents if isinstance(c, ContentToolRequest)]
+        assert len(tool_requests) == 1
+        assert tool_requests[0].name == "get_weather"
+
+    def test_native_mode_streams_incrementally(self):
+        import warnings
+        from unittest.mock import patch
+
+        from chatlas import Chat
+        from chatlas._content import ContentJson
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        provider = self.provider()
+        chat = Chat(
+            provider=provider,
+            model=Model(
+                name="us.anthropic.claude-sonnet-4-6", structured_output_mode="native"
+            ),
+        )
+        with patch.object(
+            provider,
+            "_converse_stream",
+            side_effect=lambda args: iter(self._fake_native_stream_events()),
+        ):
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                chunks = list(chat.stream("John, age 15", data_model=Person))
+
+        assert chunks == ['{"name": "Joh', 'n", "age": 15}']
+        person = Person.model_validate_json("".join(chunks))
+        assert person == Person(name="John", age=15)
+
+        turn = chat.get_last_turn()
+        assert turn is not None
+        assert isinstance(turn.contents[0], ContentJson)
+        assert turn.contents[0].value == {"name": "John", "age": 15}
+
+    def test_chat_bedrock_uses_the_models_mode(self):
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        def chat(mode: Literal["native", "tool"]):
+            model = Model(
+                name="us.anthropic.claude-sonnet-4-6", structured_output_mode=mode
+            )
+            return ChatBedrock(model=model, api="converse", aws_region="us-east-1")
+
+        tool, native = chat("tool"), chat("native")
+        assert (
+            tool.provider.structured_output_tool(Person, tool.get_model_object())
+            is not None
+        )
+        assert (
+            native.provider.structured_output_tool(Person, native.get_model_object())
+            is None
+        )
+
+    def test_data_model_request_advertises_registered_tools(self):
+        from chatlas._tools import Tool
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        def get_weather(city: str) -> str:
+            """Get the weather for a city."""
+            return city
+
+        weather_tool = Tool.from_func(get_weather)
+        tools = {weather_tool.name: weather_tool}
+        turns = [UserTurn("John, age 15")]
+
+        model = Model(name="us.anthropic.claude-sonnet-4-6")
+
+        args = self.provider()._chat_perform_args(
+            stream=False, turns=turns, tools=tools, data_model=Person, model=model
+        )
+        assert "outputConfig" in args
+        tool_names = [t["toolSpec"]["name"] for t in args["toolConfig"]["tools"]]
+        assert weather_tool.name in tool_names
+
+        args = self.provider()._chat_perform_args(
+            stream=False,
+            turns=turns,
+            tools=tools,
+            data_model=Person,
+            model=tool_mode(model.name),
+        )
+        assert args["toolConfig"]["toolChoice"] == {
+            "tool": {"name": "structured_tool_call__"}
+        }
+
+    def test_chat_structured_advertises_registered_tools_by_default(self):
+        from unittest.mock import patch
+
+        from chatlas import Chat
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        def get_weather(city: str) -> str:
+            """Get the weather for a city."""
+            return city
+
+        provider = self.provider()
+        chat = Chat(
+            provider=provider, model=Model(name="us.anthropic.claude-sonnet-4-6")
+        )
+        chat.register_tool(get_weather)
+
+        request: dict = {}
+
+        def fake_converse(args):
+            request.update(args)
+            return self._fake_native_converse_response()
+
+        with patch.object(provider, "_converse", side_effect=fake_converse):
+            result = chat.chat_structured("John, age 15", data_model=Person)
+
+        assert result == Person(name="John", age=15)
+        assert "outputConfig" in request
+        tool_names = [t["toolSpec"]["name"] for t in request["toolConfig"]["tools"]]
+        assert "get_weather" in tool_names
+
+    def test_chat_structured_without_tools_after_tool_use(self):
+        from unittest.mock import patch
+
+        from chatlas import Chat
+        from chatlas._content import ContentToolRequest, ContentToolResult
+        from chatlas._turn import AssistantTurn
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        def get_weather(city: str) -> str:
+            """Get the weather for a city."""
+            return city
+
+        provider = self.provider()
+        chat = Chat(
+            provider=provider, model=Model(name="us.anthropic.claude-sonnet-4-6")
+        )
+        chat.register_tool(get_weather)
+        tool_request = ContentToolRequest(
+            id="toolu_x", name="get_weather", arguments={"city": "Paris"}
+        )
+        chat.add_turn(UserTurn("What's the weather in Paris?"))
+        chat.add_turn(AssistantTurn([tool_request]))
+        chat.add_turn(
+            UserTurn([ContentToolResult(value="72F and sunny", request=tool_request)])
+        )
+
+        request: dict = {}
+
+        def fake_converse(args):
+            request.update(args)
+            return self._fake_native_converse_response()
+
+        with patch.object(provider, "_converse", side_effect=fake_converse):
+            result = chat.chat_structured(
+                "Extract the weather.", data_model=Person, include_tools=False
+            )
+
+        assert isinstance(result, Person)
+        descriptions = [
+            t["toolSpec"]["description"] for t in request["toolConfig"]["tools"]
+        ]
+        assert "Get the weather for a city." not in descriptions
+        assert "outputConfig" in request
+
+    @pytest.mark.asyncio
+    async def test_native_mode_streams_incrementally_async(self):
+        from unittest.mock import patch
+
+        from chatlas import Chat
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        provider = self.provider()
+        chat = Chat(
+            provider=provider,
+            model=Model(
+                name="us.anthropic.claude-sonnet-4-6", structured_output_mode="native"
+            ),
+        )
+
+        events = self._fake_native_stream_events()
+
+        async def stream_events():
+            for event in events:
+                yield event
+
+        async def fake_stream(args):
+            return stream_events()
+
+        with patch.object(provider, "_converse_stream_async", fake_stream):
+            chunks = [
+                chunk
+                async for chunk in await chat.stream_async(
+                    "John, age 15", data_model=Person
+                )
+            ]
+
+        person = Person.model_validate_json("".join(chunks))
+        assert person == Person(name="John", age=15)
 
 
 def test_blocked_network_skips_live_converse_before_credential_probe(monkeypatch):
@@ -1920,6 +2782,20 @@ class TestLiveConverse:
     def test_data_extraction(self):
         assert_data_extraction(ChatBedrock)
 
+    def test_stream_data_extraction_native(self):
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        chat = ChatBedrock()
+        chunks = list(chat.stream("Extract: John is 15 years old.", data_model=Person))
+        assert len(chunks) > 1
+        person = Person.model_validate_json("".join(chunks))
+        assert person.name == "John"
+        assert person.age == 15
+
     def test_images(self):
         assert_images_inline(ChatBedrock)
         assert_images_remote_error(ChatBedrock)
@@ -1947,3 +2823,252 @@ class TestLiveConverse:
         assert turn is not None
         assert turn.tokens is not None
         assert turn.tokens[2] > 0
+
+
+def converse_400(message: str) -> ValueError:
+    return ValueError(f"Bedrock Converse request failed with status 400: {message}")
+
+
+NO_OUTPUT_CONFIG = (
+    "This model doesn't support the outputConfig field. "
+    "Remove outputConfig and try again."
+)
+SCHEMA_TOO_COMPLEX = (
+    "The model returned the following errors: compilation exceeded limits: "
+    "Schema is too complex."
+)
+CIRCULAR_SCHEMA = (
+    "The model returned the following errors: output_config.format.schema: "
+    "Invalid schema: Circular reference detected in schema definitions."
+)
+FORCED_TOOL_REJECTED = (
+    "The model returned the following errors: tool_choice: "
+    'type "tool" and "any" are not supported for this model.'
+)
+
+
+class TestStructuredOutputFallback:
+    @staticmethod
+    def provider() -> BedrockConverseProvider:
+        return BedrockConverseProvider(
+            aws_profile=None, aws_region="us-east-1", base_url=None
+        )
+
+    @staticmethod
+    def person():
+        from pydantic import BaseModel
+
+        class Person(BaseModel):
+            name: str
+            age: int
+
+        return Person
+
+    @staticmethod
+    def scripted(*outcomes):
+        calls: list[dict] = []
+
+        def send(args):
+            calls.append(args)
+            outcome = outcomes[min(len(calls), len(outcomes)) - 1]
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        return send, calls
+
+    def chat(self, provider, model):
+        from chatlas import Chat
+
+        return Chat(provider=provider, model=Model(name=model))
+
+    def test_unsupported_output_config_falls_back(self):
+        from unittest.mock import patch
+
+        Person = self.person()
+        provider = self.provider()
+        chat = self.chat(provider, "us.meta.llama4-maverick-17b-instruct-v1:0")
+        send, calls = self.scripted(
+            converse_400(NO_OUTPUT_CONFIG), _fake_data_model_converse_response()
+        )
+        with patch.object(provider, "_converse", side_effect=send):
+            assert chat.chat_structured("John, 15", data_model=Person) == Person(
+                name="John", age=15
+            )
+            assert "outputConfig" in calls[0]
+            assert "outputConfig" not in calls[1]
+            assert calls[1]["toolConfig"]["toolChoice"] == {
+                "tool": {"name": "structured_tool_call__"}
+            }
+            chat.chat_structured("John, 15", data_model=Person)
+        assert len(calls) == 3
+        assert "outputConfig" not in calls[2]
+
+    def test_schema_rejection_falls_back(self):
+        from unittest.mock import patch
+
+        Person = self.person()
+        provider = self.provider()
+        chat = self.chat(provider, "us.anthropic.claude-sonnet-4-6")
+        send, calls = self.scripted(
+            converse_400(SCHEMA_TOO_COMPLEX), _fake_data_model_converse_response()
+        )
+        with patch.object(provider, "_converse", side_effect=send):
+            chat.chat_structured("John, 15", data_model=Person)
+        assert len(calls) == 2
+        assert calls[1]["toolConfig"]["toolChoice"] == {
+            "tool": {"name": "structured_tool_call__"}
+        }
+
+    def test_claude_5_5_reaches_unforced(self):
+        from unittest.mock import patch
+
+        Person = self.person()
+        provider = self.provider()
+        chat = self.chat(provider, "us.anthropic.claude-sonnet-5-5")
+        chat.system_prompt = "Be terse."
+        send, calls = self.scripted(
+            converse_400(CIRCULAR_SCHEMA),
+            converse_400(FORCED_TOOL_REJECTED),
+            _fake_data_model_converse_response(),
+        )
+        with patch.object(provider, "_converse", side_effect=send):
+            chat.chat_structured("John, 15", data_model=Person)
+        assert len(calls) == 3
+        unforced = calls[2]
+        assert "outputConfig" not in unforced
+        assert "toolChoice" not in unforced["toolConfig"]
+        assert [t["toolSpec"]["name"] for t in unforced["toolConfig"]["tools"]] == [
+            "structured_tool_call__"
+        ]
+        texts = [b["text"] for b in unforced["system"] if "text" in b]
+        assert texts == [
+            "Be terse.",
+            "Respond by calling the `structured_tool_call__` tool.",
+        ]
+
+    def test_streamed_fallback_yields_json(self):
+        from unittest.mock import patch
+
+        Person = self.person()
+        provider = self.provider()
+        chat = self.chat(provider, "us.anthropic.claude-sonnet-4-6")
+        send, calls = self.scripted(
+            converse_400(CIRCULAR_SCHEMA), iter(_fake_data_model_stream_events())
+        )
+        with patch.object(provider, "_converse_stream", side_effect=send):
+            with pytest.warns(UserWarning, match="can.t stream"):
+                chunks = list(chat.stream("John, 15", data_model=Person))
+        assert Person.model_validate_json("".join(chunks)) == Person(name="John", age=15)
+        assert len(calls) == 2
+
+    @pytest.mark.asyncio
+    async def test_async_streamed_fallback_yields_json(self):
+        from unittest.mock import patch
+
+        Person = self.person()
+        provider = self.provider()
+        chat = self.chat(provider, "us.anthropic.claude-sonnet-4-6")
+
+        async def events():
+            for event in _fake_data_model_stream_events():
+                yield event
+
+        send, calls = self.scripted(converse_400(CIRCULAR_SCHEMA), events())
+
+        async def asend(args):
+            return send(args)
+
+        with patch.object(provider, "_converse_stream_async", side_effect=asend):
+            with pytest.warns(UserWarning, match="can.t stream"):
+                chunks = [
+                    c
+                    async for c in await chat.stream_async("John, 15", data_model=Person)
+                ]
+        assert Person.model_validate_json("".join(chunks)) == Person(name="John", age=15)
+        assert len(calls) == 2
+
+    def test_unrelated_error_is_not_retried(self):
+        from unittest.mock import patch
+
+        Person = self.person()
+        provider = self.provider()
+        chat = self.chat(provider, "us.anthropic.claude-sonnet-5-5")
+        send, calls = self.scripted(converse_400("maxTokens must be positive"))
+        with patch.object(provider, "_converse", side_effect=send):
+            with pytest.raises(ValueError, match="maxTokens"):
+                chat.chat_structured("John, 15", data_model=Person)
+        assert len(calls) == 1
+
+    def test_stream_error_raises_before_iteration(self):
+        provider = self.provider()
+        provider._client = httpx.Client(
+            base_url="https://bedrock-runtime.example.com",
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(400, json={"message": NO_OUTPUT_CONFIG})
+            ),
+        )
+        with pytest.raises(ValueError, match="outputConfig"):
+            provider._converse_stream(
+                {"modelId": "m", "messages": [{"role": "user", "content": [{"text": "hi"}]}]}
+            )
+
+    @pytest.mark.asyncio
+    async def test_async_stream_error_raises_before_iteration(self):
+        provider = self.provider()
+        provider._async_client = httpx.AsyncClient(
+            base_url="https://bedrock-runtime.example.com",
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(400, json={"message": NO_OUTPUT_CONFIG})
+            ),
+        )
+        with pytest.raises(ValueError, match="outputConfig"):
+            await provider._converse_stream_async(
+                {"modelId": "m", "messages": [{"role": "user", "content": [{"text": "hi"}]}]}
+            )
+
+    def test_prose_reply_raises_clear_error(self):
+        response = cast(
+            "ConverseResponseTypeDef",
+            {
+                "output": {
+                    "message": {"role": "assistant", "content": [{"text": "Glad it's sunny!"}]}
+                },
+                "stopReason": "end_turn",
+                "usage": {"inputTokens": 1, "outputTokens": 1, "totalTokens": 2},
+            },
+        )
+        with pytest.raises(StructuredOutputError, match="Glad it's sunny"):
+            self.provider()._as_turn(response, has_data_model=True)
+
+    def test_native_stream_with_empty_text_block_and_reasoning(self):
+        # GLM 5.4 streams an empty text block, then reasoning, then the JSON.
+        from unittest.mock import patch
+
+        Person = self.person()
+        provider = self.provider()
+        chat = self.chat(provider, "us.zai.glm-5.4")
+        events = [
+            {"messageStart": {"role": "assistant"}},
+            {"contentBlockDelta": {"delta": {"text": ""}, "contentBlockIndex": 0}},
+            {"contentBlockStop": {"contentBlockIndex": 0}},
+            {
+                "contentBlockDelta": {
+                    "delta": {"reasoningContent": {"text": "Extract the person."}},
+                    "contentBlockIndex": 1,
+                }
+            },
+            {"contentBlockStop": {"contentBlockIndex": 1}},
+            {
+                "contentBlockDelta": {
+                    "delta": {"text": '{"name": "John", "age": 15}'},
+                    "contentBlockIndex": 2,
+                }
+            },
+            {"contentBlockStop": {"contentBlockIndex": 2}},
+            {"messageStop": {"stopReason": "end_turn"}},
+            {"metadata": {"usage": {"inputTokens": 1, "outputTokens": 1, "totalTokens": 2}}},
+        ]
+        with patch.object(provider, "_converse_stream", side_effect=lambda a: iter(events)):
+            chunks = list(chat.stream("John, 15", data_model=Person))
+        assert Person.model_validate_json("".join(chunks)) == Person(name="John", age=15)

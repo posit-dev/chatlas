@@ -58,6 +58,8 @@ def test_stream_controller_ensure_ready_noop_when_not_cancelled():
 def test_stream_cancel_after_chunks():
     chat = ChatOpenAI(model="gpt-5.4")
     ctrl = StreamController()
+    end_calls = []
+    chat.on_request_end(end_calls.append)
 
     chunks = []
     for chunk in chat.stream(
@@ -76,6 +78,7 @@ def test_stream_cancel_after_chunks():
     assert turns[1].is_partial
     assert turns[1].partial_reason == "cancelled"
     assert len(turns[1].text) > 0
+    assert end_calls == [turns[1]]
 
 
 @pytest.mark.vcr
@@ -83,6 +86,8 @@ def test_stream_cancel_after_chunks():
 async def test_stream_cancel_after_chunks_async():
     chat = ChatOpenAI(model="gpt-5.4")
     ctrl = StreamController()
+    end_calls = []
+    chat.on_request_end(end_calls.append)
 
     chunks = []
     async for chunk in await chat.stream_async(
@@ -101,3 +106,4 @@ async def test_stream_cancel_after_chunks_async():
     assert turns[1].is_partial
     assert turns[1].partial_reason == "cancelled"
     assert len(turns[1].text) > 0
+    assert end_calls == [turns[1]]
