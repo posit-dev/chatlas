@@ -2,7 +2,13 @@ from typing import cast
 
 import pytest
 from chatlas import ChatOpenRouter
-from chatlas._provider_openrouter import OpenRouterProvider, openrouter_rate
+from chatlas._content import ContentToolRequest, ContentToolResult
+from chatlas._provider_openrouter import (
+    OpenRouterProvider,
+    is_openrouter_claude_model,
+    openrouter_rate,
+)
+from chatlas._turn import AssistantTurn, SystemTurn, UserTurn
 from chatlas.types import Model as ChatlasModel
 from openai.types.chat import ChatCompletion
 from openai.types.model import Model
@@ -16,6 +22,7 @@ from .conftest import (
 )
 
 MODEL = ChatlasModel(name="openai/gpt-4o-mini")
+CLAUDE_MODEL = ChatlasModel(name="anthropic/claude-haiku-4.5")
 
 
 @pytest.mark.vcr
@@ -157,6 +164,159 @@ def test_openrouter_strict_true_is_sent_explicitly():
     args = _structured_request_args(provider)
     json_schema = args["response_format"]["json_schema"]  # type: ignore
     assert json_schema["strict"] is True
+
+
+@pytest.mark.parametrize(
+    "model_id",
+    [
+        "anthropic/claude-sonnet-5.6",
+        "anthropic/claude-haiku-4.5",
+        "anthropic/claude-haiku-5.5:batch",
+        "anthropic/claude-fable-5.2:batch",
+        "~anthropic/claude-sonnet-latest",
+        "~anthropic/claude-haiku-latest",
+    ],
+)
+def test_is_openrouter_claude_model_matches_claude_ids(model_id):
+    assert is_openrouter_claude_model(model_id)
+
+
+@pytest.mark.parametrize(
+    "model_id",
+    [
+        "openai/gpt-4o-mini",
+        "google/gemini-3.5-flash",
+        "qwen/qwen3-max",
+        # Conservative: don't match a lookalike id that merely contains
+        # "claude" or "anthropic" without the expected vendor/model shape.
+        "someorg/anthropic-claude-wrapper",
+        "anthropic/not-claude-at-all",
+    ],
+)
+def test_is_openrouter_claude_model_rejects_non_claude_ids(model_id):
+    assert not is_openrouter_claude_model(model_id)
+
+
+def _cache_request_messages(
+    provider: OpenRouterProvider,
+    turns,
+    model: ChatlasModel = CLAUDE_MODEL,
+) -> list[dict]:
+    args = provider._chat_perform_args(
+        stream=False,
+        turns=turns,
+        tools={},
+        model=model,
+    )
+    return cast(list[dict], list(args.get("messages") or []))
+
+
+_SIMPLE_TURNS = [SystemTurn("be terse"), UserTurn("hi")]
+
+
+def test_openrouter_cache_defaults_to_5m_markers_for_claude_models():
+    provider = OpenRouterProvider(api_key="fake")
+    messages = _cache_request_messages(provider, _SIMPLE_TURNS)
+
+    assert messages[0]["role"] == "system"
+    assert messages[0]["content"] == [
+        {
+            "type": "text",
+            "text": "be terse",
+            "cache_control": {"type": "ephemeral", "ttl": "5m"},
+        }
+    ]
+    assert messages[-1]["role"] == "user"
+    assert messages[-1]["content"][-1]["cache_control"] == {
+        "type": "ephemeral",
+        "ttl": "5m",
+    }
+
+
+def test_openrouter_cache_1h_sets_ttl():
+    provider = OpenRouterProvider(api_key="fake", cache="1h")
+    messages = _cache_request_messages(provider, _SIMPLE_TURNS)
+    assert messages[0]["content"][-1]["cache_control"] == {
+        "type": "ephemeral",
+        "ttl": "1h",
+    }
+
+
+def test_openrouter_cache_none_omits_markers():
+    provider = OpenRouterProvider(api_key="fake", cache="none")
+    messages = _cache_request_messages(provider, _SIMPLE_TURNS)
+    assert messages[0]["content"] == "be terse"
+    assert "cache_control" not in messages[-1]["content"][-1]
+
+
+def test_openrouter_cache_skips_non_claude_models():
+    provider = OpenRouterProvider(api_key="fake")
+    messages = _cache_request_messages(provider, _SIMPLE_TURNS, model=MODEL)
+    # Non-Claude system message content is left as a plain string (never
+    # converted to block shape) since no marker is added.
+    assert messages[0]["content"] == "be terse"
+    assert "cache_control" not in messages[-1]["content"][-1]
+
+
+def test_openrouter_cache_marks_last_message_when_it_is_a_tool_result():
+    provider = OpenRouterProvider(api_key="fake")
+    request = ContentToolRequest(id="call_1", name="get_price", arguments={})
+    turns = [
+        SystemTurn("be terse"),
+        UserTurn("price of acme widget?"),
+        AssistantTurn([request]),
+        UserTurn([ContentToolResult(value="$4.20", request=request)]),
+    ]
+    messages = _cache_request_messages(provider, turns)
+
+    assert messages[-1]["role"] == "tool"
+    assert messages[-1]["content"] == [
+        {
+            "type": "text",
+            "text": "$4.20",
+            "cache_control": {"type": "ephemeral", "ttl": "5m"},
+        }
+    ]
+    # The system message still gets its own, separate marker.
+    assert messages[0]["content"][-1]["cache_control"] == {
+        "type": "ephemeral",
+        "ttl": "5m",
+    }
+
+
+def test_openrouter_cache_follows_kwargs_model_override_to_claude():
+    # The `model` argument says non-Claude, but a per-call `kwargs={"model": ...}`
+    # override (a supported SubmitInputArgs field) actually sends the request
+    # to Claude, so the marker should still be added.
+    provider = OpenRouterProvider(api_key="fake")
+    args = provider._chat_perform_args(
+        stream=False,
+        turns=_SIMPLE_TURNS,
+        tools={},
+        model=MODEL,
+        kwargs={"model": "anthropic/claude-haiku-4.5"},
+    )
+    messages = cast(list[dict], list(args.get("messages") or []))
+    assert messages[0]["content"][-1]["cache_control"] == {
+        "type": "ephemeral",
+        "ttl": "5m",
+    }
+
+
+def test_openrouter_cache_follows_kwargs_model_override_away_from_claude():
+    # The `model` argument says Claude, but the per-call override sends the
+    # request elsewhere, so no marker should be added.
+    provider = OpenRouterProvider(api_key="fake")
+    args = provider._chat_perform_args(
+        stream=False,
+        turns=_SIMPLE_TURNS,
+        tools={},
+        model=CLAUDE_MODEL,
+        kwargs={"model": "openai/gpt-4o-mini"},
+    )
+    messages = cast(list[dict], list(args.get("messages") or []))
+    assert messages[0]["content"] == "be terse"
+    assert "cache_control" not in messages[-1]["content"][-1]
 
 
 def _completion_with_cost(cost: object) -> "ChatCompletion":
