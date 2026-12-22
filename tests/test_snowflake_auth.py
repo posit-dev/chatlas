@@ -244,6 +244,25 @@ def test_ambient_workbench_ignored_for_other_account(
     snowpark.Session.builder.configs.assert_called_once()
 
 
+def test_connect_viewer_beats_ambient_token(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("SNOWFLAKE_ACCOUNT", "my_acct")
+    monkeypatch.setenv("SNOWFLAKE_TOKEN", "env-token")
+    lookup = MagicMock(return_value=lambda: "viewer-token")
+    monkeypatch.setattr(auth, "connect_viewer_credentials", lookup)
+
+    assert resolve_access().authorization() == "Bearer viewer-token"
+    assert lookup.call_args.kwargs["host"] == "my-acct.snowflakecomputing.com"
+
+    lookup.return_value = None
+    assert resolve_access().authorization() == "Bearer env-token"
+
+    # Explicit credentials never consult Connect
+    lookup.reset_mock()
+    access = resolve_access(credentials=lambda: "mine")
+    assert access.authorization() == "Bearer mine"
+    lookup.assert_not_called()
+
+
 def test_explicit_login_beats_ambient_token(
     monkeypatch: pytest.MonkeyPatch, snowpark: MagicMock
 ):

@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Callable, Optional
 import httpx2
 from platformdirs import user_config_path
 
+from ._connect import connect_viewer_credentials
 from ._utils import drop_none
 
 if sys.version_info >= (3, 11):
@@ -180,6 +181,14 @@ def is_disguised_auth_error(response: httpx2.Response) -> bool:
 
 def ambient_access(params: dict[str, Any]) -> Optional[SnowflakeAccess]:
     if params.get("account"):
+        viewer_token = connect_viewer_credentials(
+            "snowflake",
+            host=account_host(params),
+            host_field="account_url",
+        )
+        if viewer_token is not None:
+            return bearer_access(params, viewer_token)
+
         token = os.environ.get("SNOWFLAKE_TOKEN")
         if token:
             return bearer_access(params, lambda: token)
