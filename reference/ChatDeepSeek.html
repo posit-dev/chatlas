@@ -262,6 +262,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/ChatLlamaCpp.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">ChatLlamaCpp</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/ChatLMStudio.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">ChatLMStudio</span></a>
   </div>
@@ -886,9 +892,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    model<span class="op">=</span><span class="va">None</span>,</span>
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    api_key<span class="op">=</span><span class="va">None</span>,</span>
 <span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    base_url<span class="op">=</span><span class="st">'https://api.deepseek.com'</span>,</span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    seed<span class="op">=</span>MISSING,</span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    kwargs<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    reasoning_effort<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    seed<span class="op">=</span>MISSING,</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    kwargs<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Chat with a model hosted on DeepSeek.</p>
 <p>DeepSeek is a platform for AI inference with competitive pricing and performance.</p>
 <section id="prerequisites" class="level2 doc-section doc-section-prerequisites">
@@ -918,8 +925,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="known-limitations" class="level2 doc-section doc-section-known-limitations">
 <h2 class="doc-section doc-section-known-limitations anchored" data-anchor-id="known-limitations">Known limitations</h2>
 <ul>
-<li>Structured data extraction is not supported.</li>
-<li>Images are not supported.</li>
+<li>PDFs are not supported.</li>
+<li>Structured data extraction can fail, since DeepSeek doesn’t always follow the requested schema.</li>
 </ul>
 </section>
 <section id="parameters" class="level2 doc-section doc-section-parameters">
@@ -959,12 +966,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><code>'https://api.deepseek.com'</code></td>
 </tr>
 <tr class="odd">
+<td>reasoning_effort</td>
+<td>'Optional[ReasoningEffort]'</td>
+<td>DeepSeek models think by default. Use this to control how much effort goes into reasoning: <code>"low"</code>, <code>"high"</code>, or <code>"max"</code>, or <code>"none"</code> to turn thinking off.</td>
+<td><code>None</code></td>
+</tr>
+<tr class="even">
 <td>seed</td>
 <td><a href="https://docs.python.org/3/library/typing.html#typing.Optional">Optional</a>[<a href="https://docs.python.org/3/builtins/functions.html#int">int</a>] | <a href="https://posit-dev.github.io/chatlas/reference/types.MISSING_TYPE.html#chatlas.types.MISSING_TYPE">MISSING_TYPE</a></td>
 <td>Optional integer seed that DeepSeek uses to try and make output more reproducible.</td>
 <td><code>MISSING</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>kwargs</td>
 <td><a href="https://docs.python.org/3/library/typing.html#typing.Optional">Optional</a>['ChatClientArgs']</td>
 <td>Additional arguments to pass to the <code>openai.OpenAI()</code> client constructor.</td>

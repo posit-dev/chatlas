@@ -16,6 +16,7 @@ Below is a table of model providers that come pre-packaged with chatlas.
 | Google (Vertex) | [`ChatVertex()`](../reference/ChatVertex.llms.md) | ✅ |
 | Ollama (local models) | [`ChatOllama()`](../reference/ChatOllama.llms.md) |  |
 | LM Studio (local models) | [`ChatLMStudio()`](../reference/ChatLMStudio.llms.md) |  |
+| llama.cpp (local models) | [`ChatLlamaCpp()`](../reference/ChatLlamaCpp.llms.md) |  |
 | Open Router | [`ChatOpenRouter()`](../reference/ChatOpenRouter.llms.md) |  |
 | DeepSeek | [`ChatDeepSeek()`](../reference/ChatDeepSeek.llms.md) |  |
 | Hugging Face | [`ChatHuggingFace()`](../reference/ChatHuggingFace.llms.md) |  |

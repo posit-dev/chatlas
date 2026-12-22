@@ -262,6 +262,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/ChatLlamaCpp.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">ChatLlamaCpp</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/ChatLMStudio.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">ChatLMStudio</span></a>
   </div>
@@ -863,7 +869,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#chatlas.ChatSnowflake" id="toc-chatlas.ChatSnowflake" class="nav-link active" data-scroll-target="#chatlas.ChatSnowflake">ChatSnowflake</a>
   <ul class="collapse">
   <li><a href="#prerequisites" id="toc-prerequisites" class="nav-link" data-scroll-target="#prerequisites">Prerequisites</a></li>
+  <li><a href="#examples" id="toc-examples" class="nav-link" data-scroll-target="#examples">Examples</a></li>
   <li><a href="#parameters" id="toc-parameters" class="nav-link" data-scroll-target="#parameters">Parameters</a></li>
+  <li><a href="#returns" id="toc-returns" class="nav-link" data-scroll-target="#returns">Returns</a></li>
   </ul></li>
   </ul>
 <div class="toc-actions"><ul><li><a href="https://github.com/posit-dev/chatlas/issues/new" class="toc-action"><i class="bi bi-github"></i>Report an issue</a></li><li><a href="https://github.com/posit-dev/chatlas/edit/main/docs/reference/ChatSnowflake.qmd" class="toc-action"><i class="bi empty"></i>Edit this page</a></li></ul></div></nav>
@@ -886,11 +894,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    private_key_file<span class="op">=</span><span class="va">None</span>,</span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    private_key_file_pwd<span class="op">=</span><span class="va">None</span>,</span>
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    session<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    kwargs<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    credentials<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    cache<span class="op">=</span><span class="st">'5m'</span>,</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    kwargs<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Chat with a Snowflake Cortex LLM</p>
-<p>https://docs.snowflake.com/en/user-guide/snowflake-cortex/llm-functions</p>
-<p>Each <code>ChatSnowflake()</code> holds an underlying Snowpark session (and Snowflake connection). In long-lived applications that create a chat per session (e.g., Shiny), call <a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.close"><code>Chat.close()</code></a> when the session ends to release it – for example, <code>session.on_ended(chat.close)</code>.</p>
+<p>Uses the <a href="https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-rest-api">Cortex REST API</a>. Claude models are served via its Anthropic Messages API and all other models via its OpenAI-compatible API. <code>ChatSnowflake()</code> automatically picks the appropriate one based on the model name.</p>
 <section id="prerequisites" class="level2 doc-section doc-section-prerequisites">
 <h2 class="doc-section doc-section-prerequisites anchored" data-anchor-id="prerequisites">Prerequisites</h2>
 <div class="callout callout-style-default callout-note callout-titled">
@@ -903,7 +912,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 </div>
 <div class="callout-body-container callout-body">
-<p><code>ChatSnowflake</code> requires the <code>snowflake-core</code> and <code>snowflake-snowpark-python</code> packages: <code>pip install "chatlas[snowflake]"</code>.</p>
+<p><code>ChatSnowflake()</code> requires some additional packages: <code>pip install "chatlas[snowflake]"</code>.</p>
+<p>Logging in with a password or single sign-on also requires Snowpark: <code>pip install snowflake-snowpark-python</code>.</p>
 </div>
 </div>
 <div class="callout callout-style-default callout-note callout-titled">
@@ -916,10 +926,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 </div>
 <div class="callout-body-container callout-body">
-<p>Snowflake provides a handful of ways to authenticate, but it’s recommended to use <a href="https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-connect#label-python-connection-toml">key-pair auth</a> to generate a <code>private_key_file</code>. It’s also recommended to place your credentials in a <a href="https://docs.snowflake.com/en/developer-guide/snowpark/python/creating-session#connect-by-using-the-connections-toml-file"><code>connections.toml</code> file</a>.</p>
-<p>This way, once your credentials are in the <code>connections.toml</code> file, you can simply call <code>ChatSnowflake(connection_name="my_connection")</code> to authenticate. If you don’t want to use a <code>connections.toml</code> file, you can specify the connection parameters directly (with <code>account</code>, <code>user</code>, <code>password</code>, etc.).</p>
+<p>Snowflake provides a handful of ways to authenticate, but it’s recommended to use <a href="https://docs.snowflake.com/en/user-guide/key-pair-auth">key-pair auth</a> to generate a <code>private_key_file</code>. It’s also recommended to place your credentials in a <a href="https://docs.snowflake.com/en/developer-guide/snowpark/python/creating-session#connect-by-using-the-connections-toml-file"><code>connections.toml</code> file</a>.</p>
+<p>This way, once your credentials are in the <code>connections.toml</code> file, you can simply call <code>ChatSnowflake(connection_name="my_connection")</code> to authenticate. If you don’t want to use a <code>connections.toml</code> file, you can specify the connection parameters directly (with <code>account</code>, <code>user</code>, <code>private_key_file</code>, etc.).</p>
+<p>If you provide neither, <code>ChatSnowflake()</code> looks for the <code>SNOWFLAKE_ACCOUNT</code> environment variable along with either <code>SNOWFLAKE_TOKEN</code> (an OAuth or programmatic access token) or <code>SNOWFLAKE_USER</code> and <code>SNOWFLAKE_PRIVATE_KEY</code> (a PEM-encoded private key, or a path to one). On Posit Workbench, it uses your Workbench-managed Snowflake credentials.</p>
+<p>In a Shiny app on Posit Connect, <code>ChatSnowflake()</code> uses the viewer’s own Snowflake credentials if the app has a Snowflake <a href="https://docs.posit.co/connect/user/oauth-integrations/">OAuth integration</a> for <code>SNOWFLAKE_ACCOUNT</code>. Create the chat inside the <code>server</code> function so that each viewer gets their own.</p>
+<p>Password and single sign-on logins hold a Snowflake session open. In long-lived applications that create a chat per session (e.g., Shiny), call <a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.close"><code>Chat.close()</code></a> when the session ends to release it – for example, <code>session.on_ended(chat.close)</code>.</p>
 </div>
 </div>
+</section>
+<section id="examples" class="level2 doc-section doc-section-examples">
+<h2 class="doc-section doc-section-examples anchored" data-anchor-id="examples">Examples</h2>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> chatlas <span class="im">import</span> ChatSnowflake</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>chat <span class="op">=</span> ChatSnowflake(connection_name<span class="op">=</span><span class="st">"my_connection"</span>)</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>chat.chat(<span class="st">"Tell me three jokes about statisticians"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="parameters" class="level2 doc-section doc-section-parameters">
 <h2 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters">Parameters</h2>
@@ -954,19 +974,19 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="even">
 <td>account</td>
 <td><a href="https://docs.python.org/3/library/typing.html#typing.Optional">Optional</a>[<a href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>]</td>
-<td>Your Snowflake account identifier. Required if <code>connection_name</code> is not provided. https://docs.snowflake.com/en/user-guide/admin-account-identifier</td>
+<td>Your Snowflake account identifier. Defaults to the <code>SNOWFLAKE_ACCOUNT</code> environment variable if <code>connection_name</code> is not provided. https://docs.snowflake.com/en/user-guide/admin-account-identifier</td>
 <td><code>None</code></td>
 </tr>
 <tr class="odd">
 <td>user</td>
 <td><a href="https://docs.python.org/3/library/typing.html#typing.Optional">Optional</a>[<a href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>]</td>
-<td>Your Snowflake user name. Required if <code>connection_name</code> is not provided.</td>
+<td>Your Snowflake user name.</td>
 <td><code>None</code></td>
 </tr>
 <tr class="even">
 <td>password</td>
 <td><a href="https://docs.python.org/3/library/typing.html#typing.Optional">Optional</a>[<a href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>]</td>
-<td>Your Snowflake password. Required if doing password authentication and <code>connection_name</code> is not provided.</td>
+<td>Your Snowflake password. Requires the <code>snowflake-snowpark-python</code> package.</td>
 <td><code>None</code></td>
 </tr>
 <tr class="odd">
@@ -978,20 +998,51 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="even">
 <td>private_key_file_pwd</td>
 <td><a href="https://docs.python.org/3/library/typing.html#typing.Optional">Optional</a>[<a href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>]</td>
-<td>The password for your private key file. Required if you are using key pair authentication. https://docs.snowflake.com/en/user-guide/key-pair-auth</td>
+<td>The password for your private key file, if it’s encrypted. https://docs.snowflake.com/en/user-guide/key-pair-auth</td>
 <td><code>None</code></td>
 </tr>
 <tr class="odd">
 <td>session</td>
 <td><a href="https://docs.python.org/3/library/typing.html#typing.Optional">Optional</a>['Session']</td>
-<td>A <code>snowflake.snowpark.Session</code> to use for the connection. If not provided, a new session will be created from the other connection parameters. Note that calling <a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.close"><code>Chat.close()</code></a> does not close a caller-supplied <code>Session</code> – it only closes a session that chatlas created itself.</td>
+<td>A <code>snowflake.snowpark.Session</code> to use for the connection. Note that calling <a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat.close"><code>Chat.close()</code></a> does not close a caller-supplied <code>Session</code> – it only closes a session that chatlas created itself.</td>
 <td><code>None</code></td>
+</tr>
+<tr class="even">
+<td>credentials</td>
+<td><a href="https://docs.python.org/3/library/typing.html#typing.Optional">Optional</a>[<a href="https://docs.python.org/3/library/typing.html#typing.Callable">Callable</a>[[], <a href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>]]</td>
+<td>A zero-argument function that returns a token (e.g., an OAuth or programmatic access token) to authenticate with. It’s called on every request, so it can refresh a token that expires.</td>
+<td><code>None</code></td>
+</tr>
+<tr class="odd">
+<td>cache</td>
+<td><a href="https://docs.python.org/3/library/typing.html#typing.Literal">Literal</a>['5m', '1h', 'none']</td>
+<td>How long to cache inputs? Defaults to “5m” (five minutes). Only applies when a Claude model is selected. See <code>ChatAnthropic</code> for details.</td>
+<td><code>'5m'</code></td>
 </tr>
 <tr class="even">
 <td>kwargs</td>
 <td><a href="https://docs.python.org/3/library/typing.html#typing.Optional">Optional</a>[<a href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, 'str | int']]</td>
-<td>Additional keyword arguments passed along to the Snowflake connection builder. These can include any parameters supported by the <code>snowflake-snowpark-python</code> package. https://docs.snowflake.com/en/developer-guide/snowpark/python/creating-session#connect-by-specifying-connection-parameters</td>
+<td>Additional <a href="https://docs.snowflake.com/en/developer-guide/snowpark/python/creating-session#connect-by-specifying-connection-parameters">connection parameters</a>, such as <code>role</code> or <code>authenticator</code>.</td>
 <td><code>None</code></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="returns" class="level2 doc-section doc-section-returns">
+<h2 class="doc-section doc-section-returns anchored" data-anchor-id="returns">Returns</h2>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td></td>
+<td><a href="https://posit-dev.github.io/chatlas/reference/Chat.html#chatlas.Chat">Chat</a></td>
+<td>A chat object that retains the state of the conversation.</td>
 </tr>
 </tbody>
 </table>

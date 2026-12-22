@@ -6,6 +6,7 @@ ChatDeepSeek(
     model=None,
     api_key=None,
     base_url='https://api.deepseek.com',
+    reasoning_effort=None,
     seed=MISSING,
     kwargs=None,
 )
@@ -33,8 +34,8 @@ chat.chat("What is the capital of France?")
 
 ## Known limitations
 
-- Structured data extraction is not supported.
-- Images are not supported.
+- PDFs are not supported.
+- Structured data extraction can fail, since DeepSeek doesn’t always follow the requested schema.
 
 ## Parameters
 
@@ -44,6 +45,7 @@ chat.chat("What is the capital of France?")
 | model | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str) \| [Model](https://posit-dev.github.io/chatlas/reference/types.Model.html#chatlas.types.Model)\] | The model to use for the chat. The default, None, will pick a reasonable default, and warn you about it. We strongly recommend explicitly choosing a model for all but the most casual use. | `None` |
 | api_key | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str) \| [Callable](https://docs.python.org/3/library/typing.html#typing.Callable)\[\[\], [str](https://docs.python.org/3/builtins/stdtypes.html#str)\]\] | The API key to use for authentication. You generally should not supply this directly, but instead set the `DEEPSEEK_API_KEY` environment variable. Can also be a function that returns the key, which is called before each request (useful for tokens that expire). | `None` |
 | base_url | [str](https://docs.python.org/3/builtins/stdtypes.html#str) | The base URL to the endpoint; the default uses DeepSeek’s API. | `'https://api.deepseek.com'` |
+| reasoning_effort | 'Optional\[ReasoningEffort\]' | DeepSeek models think by default. Use this to control how much effort goes into reasoning: `"low"`, `"high"`, or `"max"`, or `"none"` to turn thinking off. | `None` |
 | seed | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[int](https://docs.python.org/3/builtins/functions.html#int)\] \| [MISSING_TYPE](https://posit-dev.github.io/chatlas/reference/types.MISSING_TYPE.html#chatlas.types.MISSING_TYPE) | Optional integer seed that DeepSeek uses to try and make output more reproducible. | `MISSING` |
 | kwargs | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\['ChatClientArgs'\] | Additional arguments to pass to the `openai.OpenAI()` client constructor. | `None` |
 
