@@ -81,7 +81,7 @@ def test_update_ignores_download_older_than_bundled_prices(
 @pytest.mark.parametrize(
     ("content", "status_code", "error", "match"),
     [
-        (b"", 500, requests.HTTPError, "500"),
+        (b"", 404, RuntimeError, "existing prices are unchanged"),
         (b"not json", 200, ValueError, "not in the expected format"),
         (b"[]", 200, ValueError, "not in the expected format"),
         (snapshot(data=[{"model": "x"}]), 200, ValueError, "not in the expected"),
@@ -127,6 +127,19 @@ def test_failed_update_keeps_existing_cache(
 def test_unusable_cache_falls_back_to_bundled_prices(cache_path: Path, content: bytes):
     write_cache(cache_path, content)
     assert prices_get() == prices_bundled()
+
+
+def test_update_explains_connection_failure(
+    cache_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    def get(*args: Any, **kwargs: Any) -> requests.Response:
+        raise requests.ConnectionError("no network")
+
+    monkeypatch.setattr(requests, "get", get)
+
+    with pytest.raises(RuntimeError, match="existing prices are unchanged") as exc:
+        update_model_prices()
+    assert isinstance(exc.value.__cause__, requests.ConnectionError)
 
 
 def test_update_preserves_cache_if_write_fails(

@@ -74,8 +74,15 @@ def update_model_prices() -> bool:
     ctl.update_model_prices()
     ```
     """
-    response = requests.get(PRICES_URL, timeout=30)
-    response.raise_for_status()
+    try:
+        response = requests.get(PRICES_URL, timeout=30)
+        response.raise_for_status()
+    except requests.RequestException as e:
+        raise RuntimeError(
+            f"Couldn't download the latest model prices from {PRICES_URL}. "
+            "Your existing prices are unchanged. If this keeps happening, try "
+            "updating chatlas."
+        ) from e
 
     latest = parse_prices(response.content)
     if latest["updated_at"] <= prices_get()["updated_at"]:
