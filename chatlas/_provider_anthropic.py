@@ -7,6 +7,7 @@ from dataclasses import replace
 from typing import (
     TYPE_CHECKING,
     Any,
+    Callable,
     Literal,
     Optional,
     Sequence,
@@ -151,7 +152,7 @@ def ChatAnthropic(
     reasoning: Optional["int | ReasoningEffort | ThinkingConfigEnabledParam"] = None,
     cache: Literal["5m", "1h", "none"] = "5m",
     structured_output_mode: StructuredOutputMode = "auto",
-    api_key: Optional[str] = None,
+    api_key: Optional[str | Callable[[], str]] = None,
     kwargs: Optional["ChatClientArgs"] = None,
 ) -> Chat["SubmitInputArgs", Message]:
     """
@@ -225,7 +226,8 @@ def ChatAnthropic(
     api_key
         The API key to use for authentication. You generally should not supply
         this directly, but instead set the `ANTHROPIC_API_KEY` environment
-        variable.
+        variable. Can also be a function that returns the key, which is called
+        before each request (useful for tokens that expire).
     kwargs
         Additional arguments to pass to the `anthropic.Anthropic()` client
         constructor. Note that the client defaults `base_url` to the
@@ -371,7 +373,7 @@ class AnthropicProvider(
         self,
         *,
         max_tokens: int = 32000,
-        api_key: Optional[str] = None,
+        api_key: Optional[str | Callable[[], str]] = None,
         name: str = "Anthropic",
         cache: Literal["5m", "1h", "none"] = "5m",
         kwargs: Optional["ChatClientArgs"] = None,
@@ -379,6 +381,7 @@ class AnthropicProvider(
         super().__init__(name=name)
         try:
             from anthropic import Anthropic, AsyncAnthropic
+            from anthropic.lib.credentials import AccessToken
         except ImportError:
             raise ImportError(
                 "`ChatAnthropic()` requires the `anthropic` package. "
@@ -393,9 +396,17 @@ class AnthropicProvider(
         )
 
         kwargs_full: "ChatClientArgs" = {
-            "api_key": api_key,
+            "api_key": None if callable(api_key) else api_key,
             **(kwargs or {}),
         }
+
+        if callable(api_key):
+
+            def credentials(*, force_refresh: bool = False) -> AccessToken:
+                # An `expires_at` of 0 makes the SDK ask again for each request.
+                return AccessToken(token=api_key(), expires_at=0)
+
+            kwargs_full["credentials"] = credentials
 
         sync_kwargs, async_kwargs = split_http_client_kwargs(kwargs_full)
 
@@ -815,17 +826,12 @@ class AnthropicProvider(
         else:
             writes_1h = writes if self._cache == "1h" else 0
         premium = writes_1h + (writes - writes_1h) * 0.25
-        input_tokens, output_tokens, cached_tokens = tokens
         # Bedrock returns a bare Claude name, omitting the region and provider
         # prefixes that determine the price of the requested model.
         price_model = (
             model.name if self.name == "AWS/Bedrock" else serving_model(completion)
         )
-        return get_token_cost(
-            self.name,
-            price_model,
-            (input_tokens + premium, output_tokens, cached_tokens),
-        )
+        return get_token_cost(self.name, price_model, tokens, premium=premium)
 
     def token_count(
         self,
@@ -1463,7 +1469,7 @@ def ChatBedrockAnthropic(
     model: Optional[str | Model] = None,
     max_tokens: int = 32000,
     reasoning: Optional["int | ReasoningEffort | ThinkingConfigEnabledParam"] = None,
-    cache: Literal["5m", "none"] = "5m",
+    cache: Literal["5m", "1h", "none"] = "5m",
     structured_output_mode: StructuredOutputMode = "auto",
     aws_secret_key: Optional[str] = None,
     aws_access_key: Optional[str] = None,
@@ -1555,10 +1561,8 @@ def ChatBedrockAnthropic(
         thinking](https://docs.claude.com/en/docs/build-with-claude/extended-thinking)
         for details.
     cache
-        How long to cache inputs? Defaults to "5m" (5-minute TTL), matching
-        `ChatAnthropic`. Set to "none" to disable caching. Note that Bedrock
-        only supports a 5-minute TTL (unlike the direct Anthropic API which
-        also offers "1h").
+        How long to cache inputs? Defaults to "5m" (five minutes). Set to
+        "none" to disable caching or "1h" to cache for one hour.
     structured_output_mode
         How to handle structured data extraction (i.e., `data_model`).
         See `ChatAnthropic` for details.
@@ -1692,7 +1696,7 @@ class AnthropicBedrockProvider(AnthropicProvider):
         aws_profile: str | None,
         aws_session_token: str | None,
         max_tokens: int = 32000,
-        cache: Literal["5m", "none"] = "5m",
+        cache: Literal["5m", "1h", "none"] = "5m",
         base_url: str | None,
         name: str = "AWS/Bedrock",
         kwargs: Optional["ChatBedrockClientArgs"] = None,

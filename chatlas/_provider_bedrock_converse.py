@@ -347,6 +347,16 @@ def as_converse_messages(turns: list[Turn]) -> list[MessageUnionTypeDef]:
         if role == "assistant" and not content:
             content = [{"text": "[empty string]"}]
 
+        has_document = any("document" in c for c in content)
+        has_text = any("text" in c for c in content)
+        if content and (
+            (has_document and not has_text)
+            # (Nova only) Converse also 400s when a cachePoint lands directly
+            # after a document, regardless of text elsewhere in the message.
+            or "document" in content[-1]
+        ):
+            content = [*content, {"text": " "}]
+
         messages.append({"role": role, "content": content})
     return messages
 
@@ -359,6 +369,22 @@ def as_converse_tools(tools: dict[str, Tool | ToolBuiltIn]) -> ToolConfiguration
     return {"tools": [converse_tool_spec(tool) for tool in tools.values()]}
 
 
+def bedrock_model_id_from_arn(model: str) -> str:
+    """The model ID embedded in an ARN, or `model` unchanged if there isn't one.
+
+    Application inference profile ARNs end in an opaque ID, so they're unchanged.
+    """
+    if not model.startswith("arn:"):
+        return model
+    parts = model.split(":", 5)
+    if len(parts) != 6:
+        return model
+    resource_type, _, resource_id = parts[5].partition("/")
+    if resource_type in ("foundation-model", "inference-profile"):
+        return resource_id
+    return model
+
+
 def converse_cache_point_enabled(
     cache: Literal["auto", "5m", "1h", "none"], model: str
 ) -> bool:
@@ -367,7 +393,7 @@ def converse_cache_point_enabled(
         return False
     if cache in ("5m", "1h"):
         return True
-    model_id = bedrock_strip_region_prefix(model)
+    model_id = bedrock_strip_region_prefix(bedrock_model_id_from_arn(model))
     return model_id.startswith(("anthropic.", "amazon.nova"))
 
 
@@ -821,12 +847,7 @@ class BedrockConverseProvider(
             # Converse supports only implicit 30-minute caching for GPT models.
             premium = completion["usage"].get("cacheWriteInputTokens", 0) * 0.25
 
-        input_tokens, output_tokens, cached_tokens = tokens
-        return get_token_cost(
-            self.name,
-            model.name,
-            (input_tokens + premium, output_tokens, cached_tokens),
-        )
+        return get_token_cost(self.name, model.name, tokens, premium=premium)
 
     def token_count(
         self,

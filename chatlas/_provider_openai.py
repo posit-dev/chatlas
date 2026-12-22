@@ -4,7 +4,7 @@ import base64
 import mimetypes
 import warnings
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, Literal, Optional, cast
+from typing import TYPE_CHECKING, Any, Callable, Literal, Optional, cast
 from urllib.parse import urlparse
 
 import orjson
@@ -98,7 +98,7 @@ def ChatOpenAI(
     service_tier: Optional[
         Literal["auto", "default", "flex", "scale", "priority"]
     ] = None,
-    api_key: Optional[str] = None,
+    api_key: Optional[str | Callable[[], str]] = None,
     kwargs: Optional["ChatClientArgs"] = None,
 ) -> Chat["SubmitInputArgs", Response]:
     """
@@ -158,7 +158,8 @@ def ChatOpenAI(
     api_key
         The API key to use for authentication. You generally should not supply
         this directly, but instead set the `OPENAI_API_KEY` environment
-        variable.
+        variable. Can also be a function that returns the key, which is called
+        before each request (useful for tokens that expire).
     kwargs
         Additional arguments to pass to the `openai.OpenAI()` client
         constructor.
@@ -538,12 +539,8 @@ class OpenAIProvider(
             )
             premium = 0.25 * ttl_30m + 1.5 * ttl_12h
 
-        input_tokens, output_tokens, cached_tokens = tokens
         return get_token_cost(
-            self.name,
-            model.name,
-            (input_tokens + premium, output_tokens, cached_tokens),
-            service_tier,
+            self.name, model.name, tokens, service_tier, premium=premium
         )
 
     def batch_result_turn(self, result, has_data_model: bool = False):

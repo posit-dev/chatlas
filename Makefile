@@ -84,7 +84,7 @@ update-types:
 .PHONY: update-pricing
 update-pricing:
 	@echo "💰 Updating pricing data from Ellmer"
-	curl -sSLf -o chatlas/data/prices.json https://raw.githubusercontent.com/tidyverse/ellmer/main/data-raw/prices.json
+	curl -sSLf -o chatlas/data/prices.json "$$(uv run python -c 'from chatlas._prices import PRICES_URL; print(PRICES_URL)')"
 	@python3 -c "import json; json.load(open('chatlas/data/prices.json'))"
 
 .PHONY: update-bedrock-apis

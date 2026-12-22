@@ -64,7 +64,17 @@ from ._display import (
     MockMarkdownDisplay,
 )
 from ._logging import log_tool_error
-from ._mcp_manager import MCPSessionManager
+from ._mcp_config import read_mcp_config
+from ._mcp_manager import (
+    HTTPSessionInfo,
+    LegacyMCPServerError,
+    MCPSessionManager,
+    SessionInfo,
+    STDIOSessionInfo,
+    stop_sessions,
+    stop_sessions_async,
+    try_import_mcp,
+)
 from ._model import Model, copy_model
 from ._otel import AgentOtel, ChatOtel, ToolOtel, activate_span
 from ._provider import (
@@ -96,12 +106,15 @@ from ._typing_extensions import TypedDict, TypeGuard
 from ._utils import (
     MISSING,
     MISSING_TYPE,
+    BlockingCall,
     default_if_missing,
     html_escape,
+    run_coro_sync,
     wrap_async,
 )
 
 if TYPE_CHECKING:
+    import httpx2
     from inspect_ai.model import ChatMessage as InspectChatMessage
     from inspect_ai.solver import TaskState as InspectTaskState
     from opentelemetry.trace import Span
@@ -237,17 +250,15 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
     def close(self) -> None:
         """
         Release resources held by this chat's provider (e.g., HTTP connection
-        pools, database sessions).
+        pools, database sessions), and close any MCP servers.
 
         This is useful in long-lived applications (e.g., Shiny, FastAPI) that
         create a `Chat` per session and need to release resources when the
-        session ends. Note that MCP server sessions can only be closed
-        asynchronously -- use `close_async()` if MCP tools are registered.
+        session ends.
 
         Safe to call multiple times. Providers only close resources they
         created themselves; clients or connections supplied by the caller are
-        left open. Emits a warning if MCP server sessions are still open,
-        since those can only be closed asynchronously.
+        left open.
 
         Examples
         --------
@@ -260,26 +271,19 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         session.on_ended(chat.close)
         ```
         """
-        if self._mcp_manager.has_open_sessions:
-            warnings.warn(
-                "Chat.close() cannot close MCP server sessions (that requires "
-                "close_async()); MCP sessions are still open. Use "
-                "`await chat.close_async()` instead, or close them first with "
-                "`await chat.cleanup_mcp_tools()`.",
-                stacklevel=2,
-            )
+        self._mcp_manager.close_sessions(self._mcp_manager.open_session_names)
         self.provider.close()
 
     async def close_async(self) -> None:
         """
         Asynchronous variant of `close()`.
 
-        In addition to releasing the provider's resources, this also closes
-        any MCP server sessions registered via
-        `register_mcp_tools_stdio_async()` or
-        `register_mcp_tools_http_stream_async()`.
+        Like `close()`, this releases the provider's resources and closes any
+        MCP servers.
         """
-        await self._mcp_manager.close_sessions()
+        await self._mcp_manager.close_sessions_async(
+            self._mcp_manager.open_session_names
+        )
         await self.provider.close_async()
 
     def __enter__(self):
@@ -864,7 +868,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 raise KeyError(
                     f"We could not locate pricing information for model "
                     f"'{self._model.name}' from provider '{self.provider.name}'. "
-                    "If you know the pricing for this model, specify it in `token_price`."
+                    "Try `chatlas.update_model_prices()` to download the latest "
+                    "prices, or specify the pricing in `token_price`."
                 )
 
             raise ValueError(
@@ -2073,6 +2078,374 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         # Update the standard model parameters
         self._model.params.update(params)
 
+    def _register_session_tools(self, session_info: "SessionInfo") -> None:
+        overlapping_tools = set(self._tools.keys()) & set(session_info.tools)
+        if overlapping_tools:
+            raise ValueError(
+                f"The following tools are already registered: {overlapping_tools}. "
+                "Consider providing a namespace when registering this MCP server "
+                "to avoid name collisions."
+            )
+        self._tools.update(session_info.tools)
+
+    @overload
+    async def register_mcp_tools_async(
+        self,
+        *,
+        url: str,
+        headers: Optional[dict[str, str]] = None,
+        http_client: Optional[Callable[[], httpx2.AsyncClient]] = None,
+        name: Optional[str] = None,
+        include_tools: Sequence[str] = (),
+        exclude_tools: Sequence[str] = (),
+        namespace: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    async def register_mcp_tools_async(
+        self,
+        *,
+        command: str,
+        args: Optional[list[str]] = None,
+        env: Optional[dict[str, str]] = None,
+        cwd: Optional[str | Path] = None,
+        name: Optional[str] = None,
+        include_tools: Sequence[str] = (),
+        exclude_tools: Sequence[str] = (),
+        namespace: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    async def register_mcp_tools_async(
+        self,
+        *,
+        config: str | Path,
+        servers: Optional[str | Sequence[str]] = None,
+        include_tools: Sequence[str] = (),
+        exclude_tools: Sequence[str] = (),
+        namespace: Optional[str] = None,
+    ) -> None: ...
+
+    async def register_mcp_tools_async(
+        self,
+        *,
+        url: Optional[str] = None,
+        command: Optional[str] = None,
+        args: Optional[list[str]] = None,
+        env: Optional[dict[str, str]] = None,
+        cwd: Optional[str | Path] = None,
+        headers: Optional[dict[str, str]] = None,
+        http_client: Optional[Callable[[], httpx2.AsyncClient]] = None,
+        config: Optional[str | Path] = None,
+        servers: Optional[str | Sequence[str]] = None,
+        name: Optional[str] = None,
+        include_tools: Sequence[str] = (),
+        exclude_tools: Sequence[str] = (),
+        namespace: Optional[str] = None,
+    ):
+        """
+        Register tools from an MCP server (async).
+
+        The async counterpart of `.register_mcp_tools()`, for async code (e.g.,
+        a Shiny app). It takes the same parameters.
+
+        See Also
+        --------
+        * `.register_mcp_tools()` : The same, for synchronous code, with a
+          description of each parameter.
+        * `.unregister_mcp_tools_async()` : Remove registered MCP tools, and close any
+          connections to their servers.
+
+        Examples
+        --------
+
+        Launch a stdio MCP server (here, the
+        [MCP Fetch server](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch))
+        and use its tools:
+
+        ```python
+        import asyncio
+        from chatlas import ChatOpenAI
+
+
+        async def main():
+            async with ChatOpenAI() as chat:
+                await chat.register_mcp_tools_async(
+                    command="uvx",
+                    args=["mcp-server-fetch"],
+                )
+                await chat.chat_async(
+                    "Summarize the content at https://www.python.org"
+                )
+
+
+        asyncio.run(main())
+        ```
+
+        Or connect to an MCP server that's already running over HTTP:
+
+        ```python
+        await chat.register_mcp_tools_async(url="http://localhost:8000/mcp")
+        ```
+        """
+        infos = mcp_session_infos(
+            url=url,
+            command=command,
+            args=args,
+            env=env,
+            cwd=cwd,
+            headers=headers,
+            http_client=http_client,
+            config=config,
+            servers=servers,
+            name=name,
+            include_tools=include_tools,
+            exclude_tools=exclude_tools,
+            namespace=namespace,
+        )
+        registered: list[str] = []
+        try:
+            for info in infos:
+                await self._register_mcp_tools_async_impl(info)
+                registered.append(info.name)
+        except BaseException:
+            if registered:
+                await self.unregister_mcp_tools_async(registered)
+            raise
+
+    @overload
+    def register_mcp_tools(
+        self,
+        *,
+        url: str,
+        headers: Optional[dict[str, str]] = None,
+        http_client: Optional[Callable[[], httpx2.AsyncClient]] = None,
+        name: Optional[str] = None,
+        include_tools: Sequence[str] = (),
+        exclude_tools: Sequence[str] = (),
+        namespace: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def register_mcp_tools(
+        self,
+        *,
+        command: str,
+        args: Optional[list[str]] = None,
+        env: Optional[dict[str, str]] = None,
+        cwd: Optional[str | Path] = None,
+        name: Optional[str] = None,
+        include_tools: Sequence[str] = (),
+        exclude_tools: Sequence[str] = (),
+        namespace: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def register_mcp_tools(
+        self,
+        *,
+        config: str | Path,
+        servers: Optional[str | Sequence[str]] = None,
+        include_tools: Sequence[str] = (),
+        exclude_tools: Sequence[str] = (),
+        namespace: Optional[str] = None,
+    ) -> None: ...
+
+    def register_mcp_tools(
+        self,
+        *,
+        url: Optional[str] = None,
+        command: Optional[str] = None,
+        args: Optional[list[str]] = None,
+        env: Optional[dict[str, str]] = None,
+        cwd: Optional[str | Path] = None,
+        headers: Optional[dict[str, str]] = None,
+        http_client: Optional[Callable[[], httpx2.AsyncClient]] = None,
+        config: Optional[str | Path] = None,
+        servers: Optional[str | Sequence[str]] = None,
+        name: Optional[str] = None,
+        include_tools: Sequence[str] = (),
+        exclude_tools: Sequence[str] = (),
+        namespace: Optional[str] = None,
+    ):
+        """
+        Register tools from an MCP server.
+
+        Connects to a server already running at a `url`, or launches one with a
+        `command`. A launched server runs until you call `.close()` (or exit the
+        chat's `with` block).
+
+        In async code (e.g., a Shiny app), use `.register_mcp_tools_async()`.
+
+        Pre-requisites
+        --------------
+
+        ::: {.callout-note}
+        Requires the `mcp` package to be installed. Install it with:
+
+        ```bash
+        pip install 'chatlas[mcp]'
+        ```
+        :::
+
+        Parameters
+        ----------
+        url
+            URL of a running MCP server (e.g., `http://localhost:8000/mcp`).
+            Provide one of `url`, `command`, or `config`.
+        command
+            System command that starts a local (stdio) MCP server (e.g.,
+            `python`). Provide one of `url`, `command`, or `config`.
+        args
+            Arguments to pass to `command` (e.g., `["my_mcp_server.py"]`).
+        env
+            Environment variables for `command` (e.g., `{"API_KEY": key}`).
+            Your own environment variables aren't passed along automatically.
+        cwd
+            Directory to run `command` in. Defaults to the current one.
+        headers
+            HTTP headers to send to `url` (e.g.,
+            `{"Authorization": f"Bearer {token}"}`).
+        http_client
+            A function that returns a new `httpx2.AsyncClient` for connecting to
+            `url`, for anything `headers` can't do (e.g., OAuth or a proxy).
+            Set a generous read timeout, since tools can be slow to respond.
+        config
+            Path to a JSON file of MCP servers, in the `mcpServers` format used
+            by Claude, Cursor, etc. Use `${VAR}` in the file to refer to an
+            environment variable.
+        servers
+            Names of the servers in `config` to use. By default, all of them.
+            Select just one to use `include_tools`, `exclude_tools`, or
+            `namespace`.
+        name
+            A unique name for this MCP server, for use with
+            `.unregister_mcp_tools()`. Defaults to the name the server reports.
+            Not for use with `config`, where servers already have names.
+        include_tools
+            Names of the tools to register. By default, all are registered.
+        exclude_tools
+            Names of tools not to register. Mutually exclusive with
+            `include_tools`.
+        namespace
+            A prefix for tool names (i.e., `namespace_tool_name`), to avoid
+            collisions with other tools. The LLM sees it, so make it meaningful.
+
+        Returns
+        -------
+        None
+
+        See Also
+        --------
+        * `.register_mcp_tools_async()` : Register tools from an MCP server
+          from async code.
+        * `.unregister_mcp_tools()` : Remove registered MCP tools, and close any
+          connections to their servers.
+
+        Examples
+        --------
+
+        Assuming you have a Python script `my_mcp_server.py` that implements an
+        MCP server like so:
+
+        ```python
+        from mcp.server.mcpserver import MCPServer
+
+        app = MCPServer("my_server")
+
+
+        @app.tool(description="Add two numbers.")
+        def add(x: int, y: int) -> int:
+            return x + y
+
+
+        app.run(transport="stdio")
+        ```
+
+        You can register its tools with the chat as follows:
+
+        ```python
+        from chatlas import ChatOpenAI
+
+        with ChatOpenAI() as chat:
+            chat.register_mcp_tools(command="python", args=["my_mcp_server.py"])
+            chat.chat("What is 2 + 3?")
+        ```
+
+        Or, if the server is already running over HTTP (e.g., with
+        `app.run(transport="streamable-http")`):
+
+        ```python
+        chat.register_mcp_tools(url="http://localhost:8000/mcp")
+        ```
+
+        Or, if you have a JSON file of MCP servers:
+
+        ```python
+        chat.register_mcp_tools(config="mcp.json")
+        ```
+        """
+        infos = mcp_session_infos(
+            url=url,
+            command=command,
+            args=args,
+            env=env,
+            cwd=cwd,
+            headers=headers,
+            http_client=http_client,
+            config=config,
+            servers=servers,
+            name=name,
+            include_tools=include_tools,
+            exclude_tools=exclude_tools,
+            namespace=namespace,
+        )
+        registered: list[str] = []
+        try:
+            for info in infos:
+                self._register_mcp_tools_sync_impl(info)
+                registered.append(info.name)
+        except BaseException:
+            if registered:
+                self.unregister_mcp_tools(registered)
+            raise
+
+    def _register_mcp_tools_sync_impl(self, info: SessionInfo) -> None:
+        manager = self._mcp_manager
+
+        if isinstance(info, STDIOSessionInfo):
+            session_info = manager.register_held_tools(info)
+        else:
+            try:
+                session_info = run_coro_sync(manager.register_stateless_tools(info))
+            except LegacyMCPServerError:
+                # Handshake-era servers need a held session
+                session_info = manager.register_held_tools(info)
+
+        try:
+            self._register_session_tools(session_info)
+        except ValueError:
+            manager.close_sessions([session_info.name])
+            raise
+
+    async def _register_mcp_tools_async_impl(self, info: SessionInfo) -> None:
+        manager = self._mcp_manager
+
+        if isinstance(info, STDIOSessionInfo):
+            session_info = await manager.register_held_tools_async(info)
+        else:
+            try:
+                session_info = await manager.register_stateless_tools(info)
+            except LegacyMCPServerError:
+                # Handshake-era servers need a held session
+                session_info = await manager.register_held_tools_async(info)
+
+        try:
+            self._register_session_tools(session_info)
+        except ValueError:
+            await manager.close_sessions_async([session_info.name])
+            raise
+
     async def register_mcp_tools_http_stream_async(
         self,
         *,
@@ -2086,6 +2459,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         """
         Register tools from an MCP server using streamable HTTP transport.
 
+        ::: {.callout-warning}
+        Deprecated: use `.register_mcp_tools_async()` (or, from synchronous
+        code, `.register_mcp_tools()`) instead.
+        :::
+
         Connects to an MCP server (that communicates over a streamable HTTP
         transport) and registers the available tools. This is useful for
         utilizing tools provided by an MCP server running on a remote server (or
@@ -2098,7 +2476,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         Requires the `mcp` package to be installed. Install it with:
 
         ```bash
-        pip install mcp
+        pip install 'chatlas[mcp]'
         ```
         :::
 
@@ -2119,7 +2497,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             List of tool names to exclude. This parameter and `include_tools`
             are mutually exclusive.
         namespace
-            A namespace to prepend to tool names (i.e., `namespace.tool_name`)
+            A namespace to prepend to tool names (i.e., `namespace_tool_name`)
             from this MCP server. This is primarily useful to avoid name
             collisions with other tools already registered with the chat. This
             namespace applies when tools are advertised to the LLM, so try
@@ -2136,7 +2514,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
         See Also
         --------
-        * `.cleanup_mcp_tools_async()` : Cleanup registered MCP tools.
+        * `.unregister_mcp_tools_async()` : Remove registered MCP tools.
         * `.register_mcp_tools_stdio_async()` : Register tools from an MCP server using stdio transport.
 
         Note
@@ -2178,30 +2556,22 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         )
         ```
         """
-        if isinstance(exclude_tools, str):
-            exclude_tools = [exclude_tools]
-        if isinstance(include_tools, str):
-            include_tools = [include_tools]
-
-        session_info = await self._mcp_manager.register_http_stream_tools(
-            name=name,
+        warnings.warn(
+            "`.register_mcp_tools_http_stream_async()` is deprecated and will "
+            "be removed in a future release. Use `.register_mcp_tools_async()` "
+            "(or the synchronous `.register_mcp_tools()`) instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        info = mcp_session_info(
             url=url,
+            name=name,
             include_tools=include_tools,
             exclude_tools=exclude_tools,
             namespace=namespace,
-            transport_kwargs=transport_kwargs or {},
+            transport_kwargs=transport_kwargs,
         )
-
-        overlapping_tools = set(self._tools.keys()) & set(session_info.tools)
-        if overlapping_tools:
-            await self._mcp_manager.close_sessions([session_info.name])
-            raise ValueError(
-                f"The following tools are already registered: {overlapping_tools}. "
-                "Consider providing a namespace when registering this MCP server "
-                "to avoid name collisions."
-            )
-
-        self._tools.update(session_info.tools)
+        await self._register_mcp_tools_async_impl(info)
 
     async def register_mcp_tools_stdio_async(
         self,
@@ -2216,6 +2586,11 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
     ):
         """
         Register tools from a MCP server using stdio (standard input/output) transport.
+
+        ::: {.callout-warning}
+        Deprecated: use `.register_mcp_tools_async()` (or, from synchronous
+        code, `.register_mcp_tools()`) instead.
+        :::
 
         Useful for launching an MCP server and registering its tools with the chat -- all
         from the same Python process.
@@ -2235,7 +2610,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         Requires the `mcp` package to be installed. Install it with:
 
         ```bash
-        pip install mcp
+        pip install 'chatlas[mcp]'
         ```
         :::
 
@@ -2258,7 +2633,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             List of tool names to exclude. This parameter and `include_tools`
             are mutually exclusive.
         namespace
-            A namespace to prepend to tool names (i.e., `namespace.tool_name`)
+            A namespace to prepend to tool names (i.e., `namespace_tool_name`)
             from this MCP server. This is primarily useful to avoid name
             collisions with other tools already registered with the chat. This
             namespace applies when tools are advertised to the LLM, so try
@@ -2266,8 +2641,8 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             it provides. For example, if you have a server that provides tools
             for mathematical operations, you might use `math` as the namespace.
         transport_kwargs
-            Additional keyword arguments for the stdio transport layer (i.e.,
-            `mcp.client.stdio.stdio_client`).
+            Additional keyword arguments for the stdio server's parameters
+            (i.e., `mcp.StdioServerParameters`, e.g. `env` or `cwd`).
 
         Returns
         -------
@@ -2275,7 +2650,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
         See Also
         --------
-        * `.cleanup_mcp_tools_async()` : Cleanup registered MCP tools.
+        * `.unregister_mcp_tools_async()` : Remove registered MCP tools.
         * `.register_mcp_tools_http_stream_async()` : Register tools from an MCP server using streamable HTTP transport.
 
         Examples
@@ -2309,58 +2684,99 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         )
         ```
         """
-        if isinstance(exclude_tools, str):
-            exclude_tools = [exclude_tools]
-        if isinstance(include_tools, str):
-            include_tools = [include_tools]
-
-        session_info = await self._mcp_manager.register_stdio_tools(
+        warnings.warn(
+            "`.register_mcp_tools_stdio_async()` is deprecated and will be "
+            "removed in a future release. Use `.register_mcp_tools_async()` "
+            "(or the synchronous `.register_mcp_tools()`) instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        info = mcp_session_info(
             command=command,
             args=args,
             name=name,
             include_tools=include_tools,
             exclude_tools=exclude_tools,
             namespace=namespace,
-            transport_kwargs=transport_kwargs or {},
+            transport_kwargs=transport_kwargs,
         )
+        await self._register_mcp_tools_async_impl(info)
 
-        overlapping_tools = set(self._tools.keys()) & set(session_info.tools)
-        if overlapping_tools:
-            await self._mcp_manager.close_sessions([session_info.name])
-            raise ValueError(
-                f"The following tools are already registered: {overlapping_tools}. "
-                "Consider providing a namespace when registering this MCP server "
-                "to avoid name collisions."
-            )
-
-        self._tools.update(session_info.tools)
-
-    async def cleanup_mcp_tools(self, names: Optional[Sequence[str]] = None):
+    def unregister_mcp_tools(self, names: Optional[str | Sequence[str]] = None) -> None:
         """
-        Close MCP server connections (and their corresponding tools).
+        Remove tools registered from MCP servers, and disconnect from the servers.
 
-        This method closes the MCP client sessions and removes the tools registered
-        from the MCP servers. If a specific `name` is provided, it will only clean
-        up the tools and session associated with that name. If no name is provided,
-        it will clean up all registered MCP tools and sessions.
+        The chat itself stays usable. When you're done with it altogether, use
+        `.close()` instead.
 
         Parameters
         ----------
         names
-            If provided, only clean up the tools and session associated
-            with these names. If not provided, clean up all registered MCP tools and sessions.
+            The `name`(s) of the MCP servers to remove. By default, all of them.
 
-        Returns
-        -------
-        None
+        Examples
+        --------
+        ```python
+        chat.register_mcp_tools(url="http://localhost:8000/mcp", name="my_server")
+        chat.unregister_mcp_tools("my_server")
+        ```
+
+        See Also
+        --------
+        * `.unregister_mcp_tools_async()` : The same, for async code.
         """
-        closed_sessions = await self._mcp_manager.close_sessions(names)
+        stop_sessions(self._remove_mcp_sessions(names))
 
-        # Remove relevant MCP tools from the main tools registry
-        for session in closed_sessions:
+    async def unregister_mcp_tools_async(
+        self, names: Optional[str | Sequence[str]] = None
+    ) -> None:
+        """
+        Remove tools registered from MCP servers, and disconnect from the servers
+        (async).
+
+        The async counterpart of `.unregister_mcp_tools()`, for async code
+        (e.g., a Shiny app).
+
+        Parameters
+        ----------
+        names
+            The `name`(s) of the MCP servers to remove. By default, all of them.
+        """
+        await stop_sessions_async(self._remove_mcp_sessions(names))
+
+    def _remove_mcp_sessions(
+        self, names: Optional[str | Sequence[str]]
+    ) -> list[SessionInfo]:
+        # Tools go before their servers stop, so that an interrupted or cancelled
+        # stop doesn't leave dead tools behind
+        sessions = self._mcp_manager.remove_sessions(names)
+        for session in sessions:
             for tool_name in session.tools:
-                if tool_name in self._tools:
-                    del self._tools[tool_name]
+                self._tools.pop(tool_name, None)
+        return sessions
+
+    async def cleanup_mcp_tools(self, names: Optional[Sequence[str]] = None):
+        """
+        Remove tools registered from MCP servers, and disconnect from the servers.
+
+        ::: {.callout-warning}
+        Deprecated: use `.unregister_mcp_tools_async()` (or, from synchronous
+        code, `.unregister_mcp_tools()`) instead.
+        :::
+
+        Parameters
+        ----------
+        names
+            The `name`(s) of the MCP servers to remove. By default, all of them.
+        """
+        warnings.warn(
+            "`.cleanup_mcp_tools()` is deprecated and will be removed in a future "
+            "release. Use `.unregister_mcp_tools_async()` (or the synchronous "
+            "`.unregister_mcp_tools()`) instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        await self.unregister_mcp_tools_async(names)
 
     def register_tool(
         self,
@@ -3857,9 +4273,9 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
         # Avoid recursive references
         memo[id(self)] = result
 
-        # Copy all attributes except the problematic provider attribute
+        # Copies share the provider's client and any MCP server sessions
         for key, value in self.__dict__.items():
-            if key == "provider":
+            if key in ("provider", "_mcp_manager"):
                 setattr(result, key, value)
             elif key == "_model":
                 setattr(result, key, copy_model(value))
@@ -4286,8 +4702,10 @@ def tool_outputs(tool: Tool, request: ContentToolRequest) -> Generator[Any, None
 async def tool_outputs_async(
     tool: Tool, request: ContentToolRequest
 ) -> AsyncGenerator[Any, None]:
+    if isinstance(tool.func, BlockingCall):
+        func = tool.func.call_async
     # Awaiting an async generator function's call fails, so it goes through wrap_async()
-    if tool._is_async and not inspect.isasyncgenfunction(tool.func):
+    elif tool._is_async and not inspect.isasyncgenfunction(tool.func):
         func = tool.func
     else:
         func = wrap_async(tool.func)
@@ -4310,3 +4728,164 @@ async def tool_outputs_async(
                 yield x
     else:
         yield res
+
+
+def mcp_session_infos(
+    *,
+    url: Optional[str],
+    command: Optional[str],
+    args: Optional[list[str]],
+    env: Optional[dict[str, str]],
+    cwd: Optional[str | Path],
+    headers: Optional[dict[str, str]],
+    http_client: Optional[Callable[[], httpx2.AsyncClient]],
+    config: Optional[str | Path],
+    servers: Optional[str | Sequence[str]],
+    name: Optional[str],
+    include_tools: Sequence[str],
+    exclude_tools: Sequence[str],
+    namespace: Optional[str],
+) -> list[SessionInfo]:
+    if sum(x is not None for x in (url, command, config)) != 1:
+        raise ValueError(
+            "Exactly one of `url`, `command`, or `config` must be provided."
+        )
+
+    if config is None:
+        if servers is not None:
+            raise ValueError("`servers` only applies with `config`.")
+        return [
+            mcp_session_info(
+                url=url,
+                command=command,
+                args=args,
+                env=env,
+                cwd=cwd,
+                headers=headers,
+                http_client=http_client,
+                name=name,
+                include_tools=include_tools,
+                exclude_tools=exclude_tools,
+                namespace=namespace,
+            )
+        ]
+
+    if any(x is not None for x in (args, env, cwd, headers, http_client, name)):
+        raise ValueError(
+            "`args`, `env`, `cwd`, `headers`, `http_client`, and `name` don't "
+            "apply with `config`."
+        )
+
+    selected = read_mcp_config(config, servers)
+    if len(selected) > 1 and (include_tools or exclude_tools or namespace):
+        raise ValueError(
+            "`include_tools`, `exclude_tools`, and `namespace` apply to one server "
+            "at a time. Use `servers` to select one of: "
+            f"{list(selected)}"
+        )
+    return [
+        mcp_session_info(
+            url=server.url,
+            command=server.command,
+            args=server.args,
+            env=server.env,
+            cwd=server.cwd,
+            headers=server.headers,
+            name=server_name,
+            include_tools=include_tools,
+            exclude_tools=exclude_tools,
+            namespace=namespace,
+            config_location=f"(see '{server_name}' in config file '{config}')",
+        )
+        for server_name, server in selected.items()
+    ]
+
+
+def mcp_session_info(
+    *,
+    url: Optional[str] = None,
+    command: Optional[str] = None,
+    args: Optional[list[str]] = None,
+    env: Optional[dict[str, str]] = None,
+    cwd: Optional[str | Path] = None,
+    headers: Optional[dict[str, str]] = None,
+    http_client: Optional[Callable[[], httpx2.AsyncClient]] = None,
+    name: Optional[str],
+    include_tools: Sequence[str],
+    exclude_tools: Sequence[str],
+    namespace: Optional[str],
+    transport_kwargs: Optional[dict[str, Any]] = None,
+    config_location: Optional[str] = None,
+) -> SessionInfo:
+    transport_kwargs = transport_kwargs or {}
+    if isinstance(include_tools, str):
+        include_tools = [include_tools]
+    if isinstance(exclude_tools, str):
+        exclude_tools = [exclude_tools]
+
+    if (url is None) == (command is None):
+        raise ValueError("Exactly one of `url` or `command` must be provided.")
+    if include_tools and exclude_tools:
+        raise ValueError("Cannot specify both `include_tools` and `exclude_tools`.")
+
+    try_import_mcp()
+
+    if url is not None:
+        if args is not None or env is not None or cwd is not None:
+            raise ValueError("`args`, `env`, and `cwd` only apply with `command`.")
+        check_mcp_http_client(headers, http_client, transport_kwargs)
+        return HTTPSessionInfo(
+            name=name or "",
+            url=url,
+            headers=headers,
+            http_client=http_client,
+            include_tools=include_tools,
+            exclude_tools=exclude_tools,
+            namespace=namespace,
+            transport_kwargs=transport_kwargs,
+            config_location=config_location,
+        )
+
+    assert command is not None
+    if headers is not None or http_client is not None:
+        raise ValueError("`headers` and `http_client` only apply with `url`.")
+    if env is not None:
+        transport_kwargs = {**transport_kwargs, "env": env}
+    if cwd is not None:
+        transport_kwargs = {**transport_kwargs, "cwd": cwd}
+    return STDIOSessionInfo(
+        name=name or "",
+        command=command,
+        args=args or [],
+        include_tools=include_tools,
+        exclude_tools=exclude_tools,
+        namespace=namespace,
+        transport_kwargs=transport_kwargs,
+        config_location=config_location,
+    )
+
+
+def check_mcp_http_client(
+    headers: Optional[dict[str, str]],
+    http_client: Optional[Callable[[], httpx2.AsyncClient]],
+    transport_kwargs: dict[str, Any],
+) -> None:
+    if "http_client" in transport_kwargs:
+        raise ValueError(
+            "`transport_kwargs['http_client']` isn't supported, since an HTTP "
+            "client only works on one event loop. Instead, give "
+            "`.register_mcp_tools()` or `.register_mcp_tools_async()` a function "
+            "that returns a new client: `http_client=lambda: httpx2.AsyncClient(...)`."
+        )
+    if http_client is None:
+        return
+    if not callable(http_client):
+        raise TypeError(
+            "`http_client` must be a function that returns a new client, not a "
+            "client: `http_client=lambda: httpx2.AsyncClient(...)`."
+        )
+    if headers is not None:
+        raise ValueError(
+            "Provide `headers` or `http_client`, not both. To send headers with "
+            "your own HTTP client, set them on the client."
+        )

@@ -225,6 +225,7 @@ quartodoc:
     - title: Query token usage
       contents:
         - token_usage
+        - update_model_prices
     - title: Implement a model provider
       contents:
         - Provider
