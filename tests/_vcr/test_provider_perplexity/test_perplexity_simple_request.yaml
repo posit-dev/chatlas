@@ -1,0 +1,149 @@
+interactions:
+- request:
+    body: '{"model": "sonar", "stream": true, "messages": [{"content": "Be as terse
+      as possible; no punctuation", "role": "system"}, {"content": [{"type": "text",
+      "text": "What is 1 + 1?"}], "role": "user"}], "seed": 1014, "stream_options":
+      {"include_usage": true}}'
+    headers:
+      accept:
+      - application/json
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '234'
+      content-type:
+      - application/json
+      host:
+      - api.perplexity.ai
+      x-stainless-async:
+      - 'false'
+      x-stainless-read-timeout:
+      - '600'
+    method: POST
+    uri: https://api.perplexity.ai/chat/completions
+  response:
+    body:
+      string: "data: {\"choices\":[{\"delta\":{\"content\":\"2\",\"role\":\"assistant\"},\"index\":0,\"message\":{\"content\":\"2\",\"role\":\"assistant\"}}],\"citations\":[\"https://en.wikipedia.org/wiki/1+1\",\"https://question.com/questions/what-is-one-plus-one-b0d12d37\",\"https://ads.mozabc.com/solved-math-exercises/what-is-1-plus-1\",\"https://www.perplexity.ai/page/what-is-1-1-irnDCrsFSmym970iw1n1Xw\",\"https://tomrocksmaths.com/wp-content/uploads/2024/06/1-1-2-the-most-simple-sum-ever-or-the-most-complex-problem-known-to-man-thi-chakraborty.pdf\",\"https://www.askmathguru.com/addition/what-is-1-plus-1\",\"https://mathenchant.wordpress.com/2024/07/19/when-11-equals-1/\",\"https://www.ck12.org/flexi/cbse-math/addition-and-subtraction-of-whole-numbers/what-is-one-added-by-one-equal-to/\",\"https://ithy.com/article/understanding-1-plus-1-z2kfiq9n\",\"https://lichess.org/forum/off-topic-discussion/whats-11-2\"],\"created\":1797961016,\"id\":\"resp_4149db12-4b83-4b76-bf28-14e34458c76a\",\"model\":\"sonar\",\"object\":\"chat.completion.chunk\",\"search_results\":[{\"date\":\"2006-01-20\",\"last_updated\":\"2026-11-24\",\"place_metadata\":null,\"snippet\":\"**1+1**
+        is a mathematical expression that evaluates to:\\n- 2, a number in ordinary
+        (base-10) arithmetic\\n- 10~2~, a base-2 binary number\\n- 1, a value in Boolean
+        algebra with a notation where '+' denotes a logical disjunction\\n- 0, a value
+        in Boolean algebra with a notation where '+' denotes 'exclusive ...\",\"source\":\"web\",\"title\":\"1+1
+        - Wikipedia\",\"url\":\"https://en.wikipedia.org/wiki/1+1\"},{\"date\":\"2026-12-14\",\"last_updated\":\"2026-12-22\",\"place_metadata\":null,\"snippet\":\"What
+        is one plus one?\\n- Answered | Question.com\\n# What is one plus one?\\n...\\n##
+        One Plus One\\n**1 + 1 = 2**\",\"source\":\"web\",\"title\":\"What is one
+        plus one? - Answered | Question.com\",\"url\":\"https://question.com/questions/what-is-one-plus-one-b0d12d37\"},{\"date\":null,\"last_updated\":\"2025-11-18\",\"place_metadata\":null,\"snippet\":\"What
+        is 1 plus 1?\\n...\\nThe result of\\n**1 + 1 is 2**.\\nThis is because addition
+        combines two values into a single total.\\nFor example, **1 + 1 = 2**.\",\"source\":\"web\",\"title\":\"What
+        is 1 plus 1?\",\"url\":\"https://ads.mozabc.com/solved-math-exercises/what-is-1-plus-1\"},{\"date\":\"2024-07-24\",\"last_updated\":\"2025-02-11\",\"place_metadata\":null,\"snippet\":\"Curated
+        by3 min read6 months ago9961The question \\\"What is 1+1?\\\" is a fundamental
+        concept in mathematics, with the straightforward answer being 2, as demonstrated
+        through various representations including number lines, manipulatives, and
+        real-world examples.\\n...\\n## Visual and Physical Representations...\",\"source\":\"web\",\"title\":\"What
+        is 1+1?\",\"url\":\"https://www.perplexity.ai/page/what-is-1-1-irnDCrsFSmym970iw1n1Xw\"},{\"date\":null,\"last_updated\":\"2026-11-23\",\"place_metadata\":null,\"snippet\":\"#
+        1 + 1 = 2 - The most simple sum ever or the most complex problem known to
+        man?\\n...\\nSurely, it is unquestionable that 1 plus 1 is 2.\\n...\\n## Proof\\nSo,
+        if you use Peano axioms - a set of axioms for natural numbers in mathematical
+        logic - then it can be said that as 1 is a natural number, it must have...\",\"source\":\"web\",\"title\":\"1
+        + 1 = 2 - The most simple sum ever or the most complex problem known to man?\",\"url\":\"https://tomrocksmaths.com/wp-content/uploads/2024/06/1-1-2-the-most-simple-sum-ever-or-the-most-complex-problem-known-to-man-thi-chakraborty.pdf\"},{\"date\":\"2024-10-03\",\"last_updated\":\"2026-12-16\",\"place_metadata\":null,\"snippet\":\"What
+        is sum of 1 and 1 | Number Line \\u0026 Place Value method | AskMathGuru\\n...\\n#
+        What is sum of 1 + 1?\\n## Answer: 1 + 1 = 2\\nThe answer is 1 + 1 = 2.\",\"source\":\"web\",\"title\":\"What
+        is sum of 1 and 1 | Number Line \\u0026 Place Value method\",\"url\":\"https://www.askmathguru.com/addition/what-is-1-plus-1\"},{\"date\":\"2024-07-19\",\"last_updated\":\"2026-11-06\",\"place_metadata\":null,\"snippet\":\"When
+        1+1 Equals 1 |\\n...\\n# When 1+1 Equals 1\\n...\\nIn an earlier blog-essay,
+        When 1+1 Equals 0, I explained how 1 + 1 = 0 makes sense in mod 2 arithmetic;
+        today I\u2019ll tell you how the equation 1 + 1 = 1 makes sense in Boolean
+        arithmetic and became a tool for designing the complex digital circuits that
+        p...\",\"source\":\"web\",\"title\":\"When 1+1 Equals 1\",\"url\":\"https://mathenchant.wordpress.com/2024/07/19/when-11-equals-1/\"},{\"date\":\"2024-05-31\",\"last_updated\":\"2026-12-18\",\"place_metadata\":null,\"snippet\":\"#
+        What is one added by one equal to?\\nFlexi Says:\\n## One added by one equals
+        to two. So, @$\\\\begin{align*}\\\\boldsymbol{1 + 1 = 2}\\\\end{align*}@$.\",\"source\":\"web\",\"title\":\"What
+        is one added by one equal to?\",\"url\":\"https://www.ck12.org/flexi/cbse-math/addition-and-subtraction-of-whole-numbers/what-is-one-added-by-one-equal-to/\"},{\"date\":\"2025-02-09\",\"last_updated\":\"2026-12-07\",\"place_metadata\":null,\"snippet\":\"What
+        is 1 + 1?\\nTwo, with binary, Boolean and programming examples | Ithy\\n#
+        What is 1 + 1? Two, with binary, Boolean and programming examples\\n...\\nIn
+        ordinary arithmetic, **1 + 1 = 2**.\\n...\\n## When 0 or 1 can be a valid
+        result\\n|Setting|Expression|Meaning|\\n|--|--|--|\\n|Integer addition|1 +
+        1 = 2|Count t...\",\"source\":\"web\",\"title\":\"What is 1 + 1? Two, with
+        binary, Boolean and programming examples\",\"url\":\"https://ithy.com/article/understanding-1-plus-1-z2kfiq9n\"},{\"date\":\"2025-01-09\",\"last_updated\":\"2026-12-22\",\"place_metadata\":null,\"snippet\":\"https://en.wikipedia.org
+        \u203A wiki \u203A 1+1\\n1+1 is a mathematical expression that evaluates to:
+        2 (number) (in ordinary arithmetic) 1 (number) (in Boolean algebra with a
+        notation where '+' denotes a ...\\n1+1 \xB7 One and One\\n...\\n1 + 1 equals
+        2.\\n...\\nWhat is 1 + 1 = ? The answer is not 2 nor 11.\\n...\\n## 1:50 1
+        +...\",\"source\":\"web\",\"title\":\"whats 1+1? \u2022 page 1/2 \u2022 Off-Topic
+        Discussion\",\"url\":\"https://lichess.org/forum/off-topic-discussion/whats-11-2\"}],\"usage\":{\"completion_tokens\":1,\"cost\":{\"input_tokens_cost\":0,\"output_tokens_cost\":0,\"total_cost\":0},\"prompt_tokens\":16,\"search_context_size\":\"low\",\"total_tokens\":17}}\n\ndata:
+        {\"choices\":[{\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"2\",\"role\":\"assistant\"}}],\"citations\":[\"https://en.wikipedia.org/wiki/1+1\",\"https://question.com/questions/what-is-one-plus-one-b0d12d37\",\"https://ads.mozabc.com/solved-math-exercises/what-is-1-plus-1\",\"https://www.perplexity.ai/page/what-is-1-1-irnDCrsFSmym970iw1n1Xw\",\"https://tomrocksmaths.com/wp-content/uploads/2024/06/1-1-2-the-most-simple-sum-ever-or-the-most-complex-problem-known-to-man-thi-chakraborty.pdf\",\"https://www.askmathguru.com/addition/what-is-1-plus-1\",\"https://mathenchant.wordpress.com/2024/07/19/when-11-equals-1/\",\"https://www.ck12.org/flexi/cbse-math/addition-and-subtraction-of-whole-numbers/what-is-one-added-by-one-equal-to/\",\"https://ithy.com/article/understanding-1-plus-1-z2kfiq9n\",\"https://lichess.org/forum/off-topic-discussion/whats-11-2\"],\"created\":1797961016,\"id\":\"resp_4149db12-4b83-4b76-bf28-14e34458c76a\",\"model\":\"sonar\",\"object\":\"chat.completion.done\",\"search_results\":[{\"date\":\"2006-01-20\",\"last_updated\":\"2026-11-24\",\"place_metadata\":null,\"snippet\":\"**1+1**
+        is a mathematical expression that evaluates to:\\n- 2, a number in ordinary
+        (base-10) arithmetic\\n- 10~2~, a base-2 binary number\\n- 1, a value in Boolean
+        algebra with a notation where '+' denotes a logical disjunction\\n- 0, a value
+        in Boolean algebra with a notation where '+' denotes 'exclusive ...\",\"source\":\"web\",\"title\":\"1+1
+        - Wikipedia\",\"url\":\"https://en.wikipedia.org/wiki/1+1\"},{\"date\":\"2026-12-14\",\"last_updated\":\"2026-12-22\",\"place_metadata\":null,\"snippet\":\"What
+        is one plus one?\\n- Answered | Question.com\\n# What is one plus one?\\n...\\n##
+        One Plus One\\n**1 + 1 = 2**\",\"source\":\"web\",\"title\":\"What is one
+        plus one? - Answered | Question.com\",\"url\":\"https://question.com/questions/what-is-one-plus-one-b0d12d37\"},{\"date\":null,\"last_updated\":\"2025-11-18\",\"place_metadata\":null,\"snippet\":\"What
+        is 1 plus 1?\\n...\\nThe result of\\n**1 + 1 is 2**.\\nThis is because addition
+        combines two values into a single total.\\nFor example, **1 + 1 = 2**.\",\"source\":\"web\",\"title\":\"What
+        is 1 plus 1?\",\"url\":\"https://ads.mozabc.com/solved-math-exercises/what-is-1-plus-1\"},{\"date\":\"2024-07-24\",\"last_updated\":\"2025-02-11\",\"place_metadata\":null,\"snippet\":\"Curated
+        by3 min read6 months ago9961The question \\\"What is 1+1?\\\" is a fundamental
+        concept in mathematics, with the straightforward answer being 2, as demonstrated
+        through various representations including number lines, manipulatives, and
+        real-world examples.\\n...\\n## Visual and Physical Representations...\",\"source\":\"web\",\"title\":\"What
+        is 1+1?\",\"url\":\"https://www.perplexity.ai/page/what-is-1-1-irnDCrsFSmym970iw1n1Xw\"},{\"date\":null,\"last_updated\":\"2026-11-23\",\"place_metadata\":null,\"snippet\":\"#
+        1 + 1 = 2 - The most simple sum ever or the most complex problem known to
+        man?\\n...\\nSurely, it is unquestionable that 1 plus 1 is 2.\\n...\\n## Proof\\nSo,
+        if you use Peano axioms - a set of axioms for natural numbers in mathematical
+        logic - then it can be said that as 1 is a natural number, it must have...\",\"source\":\"web\",\"title\":\"1
+        + 1 = 2 - The most simple sum ever or the most complex problem known to man?\",\"url\":\"https://tomrocksmaths.com/wp-content/uploads/2024/06/1-1-2-the-most-simple-sum-ever-or-the-most-complex-problem-known-to-man-thi-chakraborty.pdf\"},{\"date\":\"2024-10-03\",\"last_updated\":\"2026-12-16\",\"place_metadata\":null,\"snippet\":\"What
+        is sum of 1 and 1 | Number Line \\u0026 Place Value method | AskMathGuru\\n...\\n#
+        What is sum of 1 + 1?\\n## Answer: 1 + 1 = 2\\nThe answer is 1 + 1 = 2.\",\"source\":\"web\",\"title\":\"What
+        is sum of 1 and 1 | Number Line \\u0026 Place Value method\",\"url\":\"https://www.askmathguru.com/addition/what-is-1-plus-1\"},{\"date\":\"2024-07-19\",\"last_updated\":\"2026-11-06\",\"place_metadata\":null,\"snippet\":\"When
+        1+1 Equals 1 |\\n...\\n# When 1+1 Equals 1\\n...\\nIn an earlier blog-essay,
+        When 1+1 Equals 0, I explained how 1 + 1 = 0 makes sense in mod 2 arithmetic;
+        today I\u2019ll tell you how the equation 1 + 1 = 1 makes sense in Boolean
+        arithmetic and became a tool for designing the complex digital circuits that
+        p...\",\"source\":\"web\",\"title\":\"When 1+1 Equals 1\",\"url\":\"https://mathenchant.wordpress.com/2024/07/19/when-11-equals-1/\"},{\"date\":\"2024-05-31\",\"last_updated\":\"2026-12-18\",\"place_metadata\":null,\"snippet\":\"#
+        What is one added by one equal to?\\nFlexi Says:\\n## One added by one equals
+        to two. So, @$\\\\begin{align*}\\\\boldsymbol{1 + 1 = 2}\\\\end{align*}@$.\",\"source\":\"web\",\"title\":\"What
+        is one added by one equal to?\",\"url\":\"https://www.ck12.org/flexi/cbse-math/addition-and-subtraction-of-whole-numbers/what-is-one-added-by-one-equal-to/\"},{\"date\":\"2025-02-09\",\"last_updated\":\"2026-12-07\",\"place_metadata\":null,\"snippet\":\"What
+        is 1 + 1?\\nTwo, with binary, Boolean and programming examples | Ithy\\n#
+        What is 1 + 1? Two, with binary, Boolean and programming examples\\n...\\nIn
+        ordinary arithmetic, **1 + 1 = 2**.\\n...\\n## When 0 or 1 can be a valid
+        result\\n|Setting|Expression|Meaning|\\n|--|--|--|\\n|Integer addition|1 +
+        1 = 2|Count t...\",\"source\":\"web\",\"title\":\"What is 1 + 1? Two, with
+        binary, Boolean and programming examples\",\"url\":\"https://ithy.com/article/understanding-1-plus-1-z2kfiq9n\"},{\"date\":\"2025-01-09\",\"last_updated\":\"2026-12-22\",\"place_metadata\":null,\"snippet\":\"https://en.wikipedia.org
+        \u203A wiki \u203A 1+1\\n1+1 is a mathematical expression that evaluates to:
+        2 (number) (in ordinary arithmetic) 1 (number) (in Boolean algebra with a
+        notation where '+' denotes a ...\\n1+1 \xB7 One and One\\n...\\n1 + 1 equals
+        2.\\n...\\nWhat is 1 + 1 = ? The answer is not 2 nor 11.\\n...\\n## 1:50 1
+        +...\",\"source\":\"web\",\"title\":\"whats 1+1? \u2022 page 1/2 \u2022 Off-Topic
+        Discussion\",\"url\":\"https://lichess.org/forum/off-topic-discussion/whats-11-2\"}],\"usage\":{\"completion_tokens\":1,\"cost\":{\"input_tokens_cost\":0.00115,\"output_tokens_cost\":0.00001,\"request_cost\":0.0025,\"total_cost\":0.00366},\"prompt_tokens\":16,\"search_context_size\":\"low\",\"total_tokens\":17}}\n\n"
+    headers:
+      alt-svc:
+      - h3=":443"; ma=86400
+      cache-control:
+      - no-cache
+      cf-cache-status:
+      - DYNAMIC
+      connection:
+      - keep-alive
+      content-type:
+      - text/event-stream
+      date:
+      - Tue, 22 Dec 2026 17:36:56 GMT
+      server:
+      - cloudflare
+      strict-transport-security:
+      - max-age=31536000; includeSubDomains; preload
+      transfer-encoding:
+      - chunked
+      x-ratelimit-limit:
+      - '1'
+      x-ratelimit-remaining:
+      - '0'
+      x-ratelimit-reset:
+      - '1797961017'
+      x-ratelimit-used:
+      - '1'
+    http_version: HTTP/1.1
+    status:
+      code: 200
+      message: OK
+version: 1
