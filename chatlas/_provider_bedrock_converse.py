@@ -727,9 +727,7 @@ class BedrockConverseProvider(
         turns: Sequence[Turn] = (),
     ) -> AssistantTurn[ConverseResponseTypeDef]:
         # Reassemble into a ConverseResponseTypeDef shape so this can share
-        # `_as_turn` with `value_turn` -- matching the pattern
-        # SnowflakeProvider.stream_turn() uses for the same completion/chunk
-        # type mismatch.
+        # `_as_turn` with `value_turn`.
         content_blocks: list[ContentBlockOutputTypeDef] = []
         for _, block in sorted(completion.get("blocks", {}).items()):
             if "text" in block:

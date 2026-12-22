@@ -83,8 +83,8 @@ dev = [
     "numpy>1.24.4",
     "tiktoken",
     "databricks-sdk",
-    "snowflake-core>=1.5.0",
-    "snowflake-snowpark-python",
+    # Older versions need pkg_resources, which setuptools has removed
+    "snowflake-snowpark-python>=1.37.0",
     "tenacity",
     "opentelemetry-sdk>=1.30",
 ]
@@ -137,10 +137,14 @@ openai = []
 azure-openai = []
 perplexity = []
 posit = ["anthropic>=1.0.0"]
-# The provider talks to the Cortex REST API via snowflake.core and manages
-# connections via snowflake.snowpark -- snowflake-ml-python is not needed
-# (and its torch dependency chain doesn't support recent Python versions).
-snowflake = ["snowflake-core>=1.5.0", "snowflake-snowpark-python"]
+# Snowpark is left out since only password and SSO logins need it, and it
+# brings in dozens of packages.
+snowflake = [
+    "anthropic>=1.0.0",
+    "cryptography",
+    "PyJWT>=2.0.0",
+    "tomli>=2.0.0;python_version<'3.11'",
+]
 vertex = ["google-genai>=2.0.0"]
 
 [dependency-groups]
