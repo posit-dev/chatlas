@@ -336,6 +336,54 @@ def test_get_token_cost_with_variants():
     assert batches_cost < baseline_cost < priority_cost
 
 
+def test_get_token_cost_uses_long_prompt_tier_above_threshold():
+    """Gemini 2.5 Pro bills a higher rate once the prompt exceeds 200k tokens."""
+    tokens = (250_000, 10, 0)
+
+    below = get_token_cost(
+        "Google/Gemini", "gemini-2.5-pro", tokens, prompt_tokens=200_000
+    )
+    above = get_token_cost(
+        "Google/Gemini", "gemini-2.5-pro", tokens, prompt_tokens=200_001
+    )
+    assert below is not None
+    assert above is not None
+    # 200,000 exactly still gets the base rate: the tier is "> 200k", not ">=".
+    assert below == pytest.approx((250_000 * 1.25 + 10 * 10) / 1e6)
+    assert above == pytest.approx((250_000 * 2.5 + 10 * 15) / 1e6)
+
+    # Omitting prompt_tokens keeps the old base-rate-only behavior.
+    assert get_token_cost("Google/Gemini", "gemini-2.5-pro", tokens) == below
+
+
+def test_get_token_cost_long_prompt_tier_combines_with_other_variants():
+    """The long-prompt tier for a service-tier variant has its own suffix."""
+    tokens = (300_000, 1000, 0)
+
+    priority = get_token_cost(
+        "OpenAI", "gpt-5.6", tokens, "priority", prompt_tokens=300_000
+    )
+    assert priority == pytest.approx((300_000 * 20 + 1000 * 90) / 1e6)
+
+    # gpt-5.4 has no "above_272k_tokens_priority" row, so a long prompt at the
+    # priority tier falls back to the (non-tiered) priority rate.
+    no_tiered_priority = get_token_cost(
+        "OpenAI", "gpt-5.4", tokens, "priority", prompt_tokens=300_000
+    )
+    assert no_tiered_priority == pytest.approx((300_000 * 5 + 1000 * 30) / 1e6)
+
+
+def test_get_token_cost_long_prompt_tier_counts_cached_tokens():
+    """Claude Haiku 5.5's 100k-token threshold counts the whole prompt."""
+    # 60k fresh + 50k cached = 110k total prompt tokens, over the threshold,
+    # even though the fresh (first tuple element) count alone is under it.
+    tokens = (60_000, 10, 50_000)
+    cost = get_token_cost(
+        "Anthropic", "claude-haiku-5-5", tokens, prompt_tokens=60_000 + 50_000
+    )
+    assert cost == pytest.approx((60_000 * 0.5 + 10 * 2.5 + 50_000 * 0.05) / 1e6)
+
+
 def test_tokens_log_keeps_cost_when_a_later_turn_has_none():
     tokens_reset()
 

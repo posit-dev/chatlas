@@ -862,7 +862,12 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
             # Try to compute cost from pricing database
             if tokens is not None:
-                cost = get_token_cost(self.provider.name, self._model.name, tokens)
+                cost = get_token_cost(
+                    self.provider.name,
+                    self._model.name,
+                    tokens,
+                    prompt_tokens=tokens[0] + tokens[2],
+                )
                 if cost is not None:
                     return cost
                 raise KeyError(

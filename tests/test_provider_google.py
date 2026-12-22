@@ -175,6 +175,38 @@ def test_google_value_tokens_without_tool_use_prompt_tokens():
     assert provider.value_tokens(completion) == (70, 5, 30)
 
 
+def test_google_value_cost_uses_long_prompt_tier_above_200k_tokens():
+    """gemini-2.5-pro bills a higher rate once the prompt exceeds 200k tokens."""
+    from chatlas._tokens import get_token_cost
+    from google.genai.types import (
+        GenerateContentResponse,
+        GenerateContentResponseUsageMetadata,
+    )
+
+    provider = GoogleProvider(api_key="dummy", name="Google/Gemini", kwargs=None)
+    model = Model(name="gemini-2.5-pro")
+
+    def completion(prompt_tokens: int) -> GenerateContentResponse:
+        return GenerateContentResponse(
+            usage_metadata=GenerateContentResponseUsageMetadata(
+                prompt_token_count=prompt_tokens,
+                cached_content_token_count=0,
+                candidates_token_count=10,
+            )
+        )
+
+    below = provider.value_cost(completion(200_000), model=model)
+    above = provider.value_cost(completion(200_001), model=model)
+    assert below == pytest.approx(
+        get_token_cost("Google/Gemini", "gemini-2.5-pro", (200_000, 10, 0))
+    )
+    assert above == pytest.approx(
+        get_token_cost(
+            "Google/Gemini", "gemini-2.5-pro", (200_001, 10, 0), "above_200k_tokens"
+        )
+    )
+
+
 def test_google_value_reasoning_tokens_from_sdk_response():
     from google.genai.types import (
         GenerateContentResponse,

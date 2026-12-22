@@ -826,6 +826,7 @@ class BedrockConverseProvider(
             self.name,
             model.name,
             (input_tokens + premium, output_tokens, cached_tokens),
+            prompt_tokens=input_tokens + cached_tokens,
         )
 
     def token_count(

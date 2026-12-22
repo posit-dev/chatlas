@@ -800,8 +800,13 @@ class AnthropicProvider(
         if tokens is None:
             return None
 
+        input_tokens, _, cached_tokens = tokens
+        prompt_tokens = input_tokens + cached_tokens
+
         if completion is None:
-            return get_token_cost(self.name, model.name, tokens)
+            return get_token_cost(
+                self.name, model.name, tokens, prompt_tokens=prompt_tokens
+            )
 
         # Cache writes are billed at 125% of the input rate (5m TTL) or 200%
         # (1h TTL), but `tokens` counts them at 100%.
@@ -815,7 +820,7 @@ class AnthropicProvider(
         else:
             writes_1h = writes if self._cache == "1h" else 0
         premium = writes_1h + (writes - writes_1h) * 0.25
-        input_tokens, output_tokens, cached_tokens = tokens
+        output_tokens = tokens[1]
         # Bedrock returns a bare Claude name, omitting the region and provider
         # prefixes that determine the price of the requested model.
         price_model = (
@@ -825,6 +830,7 @@ class AnthropicProvider(
             self.name,
             price_model,
             (input_tokens + premium, output_tokens, cached_tokens),
+            prompt_tokens=prompt_tokens,
         )
 
     def token_count(

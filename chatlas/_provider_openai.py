@@ -544,6 +544,7 @@ class OpenAIProvider(
             model.name,
             (input_tokens + premium, output_tokens, cached_tokens),
             service_tier,
+            prompt_tokens=input_tokens + cached_tokens,
         )
 
     def batch_result_turn(self, result, has_data_model: bool = False):

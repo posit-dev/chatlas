@@ -543,6 +543,41 @@ def test_anthropic_session_usage_cost_includes_cache_write_premium(
     tokens_reset()
 
 
+def test_anthropic_value_cost_uses_long_prompt_tier_above_100k_tokens():
+    """Claude Haiku 5.5 bills a higher rate once the prompt exceeds 100k tokens."""
+    model = Model(name="claude-haiku-5-5")
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+
+    def completion(input_tokens: int) -> Message:
+        return Message(
+            id="msg",
+            type="message",
+            role="assistant",
+            model="claude-haiku-5-5",
+            content=[TextBlock(type="text", text="hi")],
+            stop_reason="end_turn",
+            stop_sequence=None,
+            usage=Usage(
+                input_tokens=input_tokens,
+                cache_creation_input_tokens=0,
+                cache_read_input_tokens=0,
+                output_tokens=5,
+            ),
+        )
+
+    below = provider.value_cost(completion(100_000), model=model)
+    above = provider.value_cost(completion(100_001), model=model)
+
+    assert below == pytest.approx(
+        get_token_cost("Anthropic", "claude-haiku-5-5", (100_000, 5, 0))
+    )
+    assert above == pytest.approx(
+        get_token_cost(
+            "Anthropic", "claude-haiku-5-5", (100_001, 5, 0), "above_100k_tokens"
+        )
+    )
+
+
 def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():
     provider = AnthropicProvider(
         api_key="dummy", kwargs=None

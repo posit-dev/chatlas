@@ -914,6 +914,30 @@ class TestResponseParsing:
             expected
         )
 
+    def test_value_cost_uses_long_prompt_tier_above_200k_tokens(self):
+        provider = self.provider()
+        model = Model(name="anthropic.claude-sonnet-4-5-20250929-v1:0")
+
+        below = usage_response(inputTokens=200_000, totalTokens=200_005)
+        above = usage_response(inputTokens=200_001, totalTokens=200_006)
+
+        below_cost = provider.value_cost(below, model=model)
+        above_cost = provider.value_cost(above, model=model)
+
+        assert below_cost == pytest.approx(
+            get_token_cost(
+                "AWS/Bedrock", "anthropic.claude-sonnet-4-5-20250929-v1:0", (200_000, 5, 0)
+            )
+        )
+        assert above_cost == pytest.approx(
+            get_token_cost(
+                "AWS/Bedrock",
+                "anthropic.claude-sonnet-4-5-20250929-v1:0",
+                (200_001, 5, 0),
+                "above_200k_tokens",
+            )
+        )
+
     def test_claude_cache_writes_use_reported_lifetimes(self):
         provider = self.provider()
         model = Model(name="us.anthropic.claude-sonnet-4-6")

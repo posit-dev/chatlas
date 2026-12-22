@@ -445,7 +445,10 @@ class Provider(
         if tokens is None:
             return None
 
-        return get_token_cost(self.name, model.name, tokens)
+        input_tokens, _, cached_tokens = tokens
+        return get_token_cost(
+            self.name, model.name, tokens, prompt_tokens=input_tokens + cached_tokens
+        )
 
     @abstractmethod
     def token_count(
