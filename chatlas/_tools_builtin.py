@@ -1,5 +1,5 @@
 """
-Built-in provider tools for web search and fetch.
+Built-in provider tools for web search, web fetch, and MCP servers.
 
 These classes provide a provider-agnostic way to configure built-in tools
 like web search and URL fetching. Each provider translates these configurations
@@ -9,14 +9,18 @@ into their specific API format.
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING, Literal, Optional, overload
+from typing import TYPE_CHECKING, Callable, Literal, Optional, Sequence, overload
 
 from ._content import ToolAnnotations
 from ._tools import ToolBuiltIn
 
 if TYPE_CHECKING:
     from anthropic.types import WebSearchTool20250305Param
-    from anthropic.types.beta import BetaWebFetchTool20250910Param
+    from anthropic.types.beta import (
+        BetaMCPToolsetParam,
+        BetaRequestMCPServerURLDefinitionParam,
+        BetaWebFetchTool20250910Param,
+    )
 
     try:
         # anthropic >= 1.11 renamed this param type (the old name now
@@ -38,6 +42,7 @@ if TYPE_CHECKING:
         UrlContext,
     )
     from openai.types.responses import WebSearchToolParam
+    from openai.types.responses.tool_param import Mcp
 
     from ._typing_extensions import TypedDict
 
@@ -57,8 +62,10 @@ if TYPE_CHECKING:
 __all__ = (
     "tool_web_search",
     "tool_web_fetch",
+    "tool_mcp_connector",
     "ToolWebSearch",
     "ToolWebFetch",
+    "ToolMCPConnector",
 )
 
 
@@ -458,6 +465,97 @@ class ToolWebFetch(ToolBuiltIn):
         return UrlContext()
 
 
+class ToolMCPConnector(ToolBuiltIn):
+    """
+    A remote MCP server that the model provider connects to.
+
+    See `tool_mcp_connector()` for parameters.
+    """
+
+    def __init__(
+        self,
+        *,
+        url: str,
+        name: str,
+        credentials: Optional[Callable[[], str]] = None,
+        include_tools: Optional[Sequence[str]] = None,
+    ):
+        self.url = url
+        self.credentials = credentials
+        self.include_tools = None if include_tools is None else list(include_tools)
+
+        super().__init__(
+            name=name,
+            definition={},
+            description=f"Tools from the {name} MCP server.",
+            annotations={"title": name, "openWorldHint": True},
+        )
+
+    @overload
+    def get_definition(self, provider_name: Literal["openai"]) -> "Mcp": ...
+
+    @overload
+    def get_definition(
+        self, provider_name: Literal["anthropic"]
+    ) -> "BetaMCPToolsetParam": ...
+
+    def get_definition(
+        self, provider_name: Literal["openai", "anthropic"]
+    ) -> "Mcp | BetaMCPToolsetParam":
+        """
+        Get the provider-specific tool definition.
+
+        Anthropic also needs `anthropic_server()`, which goes in a separate part
+        of the request.
+        """
+        if provider_name == "openai":
+            return self._openai_definition()
+        elif provider_name == "anthropic":
+            return self._anthropic_definition()
+        else:
+            raise ValueError(
+                f"MCP connectors are not supported for provider '{provider_name}'. "
+                "Supported providers: openai, anthropic."
+            )
+
+    def _openai_definition(self) -> "Mcp":
+        # https://platform.openai.com/docs/guides/tools-connectors-mcp
+        definition: Mcp = {
+            "type": "mcp",
+            "server_label": self.name,
+            "server_url": self.url,
+            # The API's default is to ask for approval, which chatlas can't give
+            "require_approval": "never",
+        }
+        if self.credentials is not None:
+            definition["authorization"] = self.credentials()
+        if self.include_tools is not None:
+            definition["allowed_tools"] = self.include_tools
+        return definition
+
+    def _anthropic_definition(self) -> "BetaMCPToolsetParam":
+        # https://platform.claude.com/docs/en/agents-and-tools/mcp-connector
+        definition: BetaMCPToolsetParam = {
+            "type": "mcp_toolset",
+            "mcp_server_name": self.name,
+        }
+        if self.include_tools is not None:
+            definition["default_config"] = {"enabled": False}
+            definition["configs"] = {x: {"enabled": True} for x in self.include_tools}
+        return definition
+
+    def anthropic_server(self) -> "BetaRequestMCPServerURLDefinitionParam":
+        """Get the entry for the `mcp_servers` field of an Anthropic request."""
+        server: BetaRequestMCPServerURLDefinitionParam = {
+            "type": "url",
+            "url": self.url,
+            "name": self.name,
+        }
+        if self.credentials is not None:
+            server["authorization_token"] = self.credentials()
+        return server
+
+
 def tool_web_search(
     *,
     allowed_domains: Optional[list[str]] = None,
@@ -646,4 +744,82 @@ def tool_web_fetch(
         allowed_domains=allowed_domains,
         blocked_domains=blocked_domains,
         max_uses=max_uses,
+    )
+
+
+def tool_mcp_connector(
+    *,
+    url: str,
+    name: str,
+    credentials: Optional[Callable[[], str]] = None,
+    include_tools: Optional[Sequence[str]] = None,
+) -> ToolMCPConnector:
+    """
+    Let the model provider use the tools of a remote MCP server.
+
+    The provider connects to the server and runs its tools, so you don't need
+    the `mcp` package or a connection of your own. To have chatlas connect to
+    the server instead (e.g., because it runs on your machine), use
+    [](`~chatlas.Chat.register_mcp_tools`).
+
+    Supported providers: OpenAI (`ChatOpenAI()`) and Claude (`ChatAnthropic()`).
+
+    Parameters
+    ----------
+    url
+        The server's URL. The provider must be able to reach it over the
+        internet.
+    name
+        A name for the server, which the model sees.
+    credentials
+        A function that returns an access token for the server. It's called for
+        every request, so it can refresh a token that expires.
+    include_tools
+        The names of the tools the model can use. By default, it can use all of
+        them.
+
+    Returns
+    -------
+    ToolMCPConnector
+        A tool that can be registered with `chat.register_tool()`.
+
+    Examples
+    --------
+    ```python
+    from chatlas import ChatOpenAI, tool_mcp_connector
+
+    chat = ChatOpenAI()
+    chat.register_tool(
+        tool_mcp_connector(url="https://mcp.deepwiki.com/mcp", name="deepwiki")
+    )
+    chat.chat("What is the posit-dev/chatlas repo about?")
+    ```
+
+    For a server that requires authentication, provide a token:
+
+    ```python
+    import os
+
+    tool_mcp_connector(
+        url="https://api.githubcopilot.com/mcp/",
+        name="github",
+        credentials=lambda: os.environ["GITHUB_TOKEN"],
+        include_tools=["search_issues"],
+    )
+    ```
+
+    Note
+    ----
+    The provider sees the access token, everything the model sends to the
+    server, and everything the server returns. Tools run without asking for
+    approval, so only connect to servers you trust.
+
+    Since chatlas doesn't run the tools, `.on_tool_request()` and
+    `.on_tool_result()` callbacks aren't called for them.
+    """
+    return ToolMCPConnector(
+        url=url,
+        name=name,
+        credentials=credentials,
+        include_tools=include_tools,
     )

@@ -4,7 +4,7 @@ from typing import Sequence
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ._content import ContentToolRequest, ContentToolResult
+from ._content import ContentToolResult, is_local_tool_request
 from ._turn import AssistantTurn, SystemTurn, Turn, TurnUnion, UserTurn
 
 __all__ = ("Round",)
@@ -58,7 +58,7 @@ class Round(BaseModel):
         if not isinstance(last, AssistantTurn) or last.is_partial:
             return False
 
-        return not any(isinstance(c, ContentToolRequest) for c in last.contents)
+        return not any(is_local_tool_request(c) for c in last.contents)
 
     def __str__(self) -> str:
         return "\n".join(str(turn) for turn in (*self.input, *self.response))

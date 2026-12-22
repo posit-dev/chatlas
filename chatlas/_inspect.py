@@ -8,12 +8,16 @@ from ._content import (
     ContentImageInline,
     ContentImageRemote,
     ContentJson,
+    ContentMCPListTools,
+    ContentMCPToolRequest,
+    ContentMCPToolResult,
     ContentPDF,
     ContentText,
     ContentThinking,
     ContentToolRequest,
     ContentToolResult,
     ContentUnion,
+    is_local_tool_request,
 )
 from ._content_file import ensure_bytes, parse_data_url
 from ._turn import AssistantTurn, SystemTurn, Turn, UserTurn
@@ -95,7 +99,7 @@ def turn_as_inspect_messages(
         tool_calls: list[ToolCall] = []
         other_contents: list[InspectContent] = []
         for x in turn.contents:
-            if isinstance(x, ContentToolRequest):
+            if is_local_tool_request(x):
                 tool_calls.append(
                     itool.ToolCall(
                         id=x.id,
@@ -107,7 +111,7 @@ def turn_as_inspect_messages(
                         ),
                     )
                 )
-            else:
+            elif not isinstance(x, ContentMCPListTools):
                 other_contents.append(chatlas_content_as_inspect(x))
 
         return [
@@ -210,6 +214,9 @@ def chatlas_content_as_inspect(content: ContentUnion) -> InspectContent:
         )
     elif isinstance(content, ContentJson):
         return itool.ContentData(data=content.value)
+    elif isinstance(content, (ContentMCPToolRequest, ContentMCPToolResult)):
+        # The provider already ran these, so they aren't calls to respond to
+        return itool.ContentText(text=str(content))
     elif isinstance(content, (ContentToolRequest, ContentToolResult)):
         # Tool request/results need to be handled at the Turn level
         # (i.e., by turn_as_messages)

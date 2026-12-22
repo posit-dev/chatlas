@@ -16,6 +16,7 @@ from ._provider import ModelInfo, no_file_management
 from ._provider_anthropic import AnthropicProvider, bedrock_anthropic_version
 from ._provider_openai import OpenAIProvider
 from ._provider_openai_generic import openai_models_to_info
+from ._tools_builtin import ToolWebFetch, ToolWebSearch
 from ._utils import MISSING, MISSING_TYPE, AnyTypeDict, split_http_client_kwargs
 
 if TYPE_CHECKING:
@@ -241,6 +242,8 @@ def ChatBedrock(
 class BedrockResponsesProvider(OpenAIProvider):
     """Reaches bedrock-mantle's OpenAI Responses API."""
 
+    supported_builtin_tools = (ToolWebSearch,)
+
     def __init__(
         self,
         *,
@@ -296,6 +299,8 @@ class BedrockResponsesProvider(OpenAIProvider):
 @no_file_management
 class BedrockMessagesProvider(AnthropicProvider):
     """Reaches bedrock-mantle's Anthropic Messages API."""
+
+    supported_builtin_tools = (ToolWebSearch, ToolWebFetch)
 
     def __init__(
         self,

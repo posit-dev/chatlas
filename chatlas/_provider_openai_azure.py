@@ -11,6 +11,7 @@ from ._provider import no_file_management
 from ._provider_openai import OpenAIProvider
 from ._provider_openai_completions import OpenAICompletionsProvider
 from ._provider_openai_generic import async_api_key, create_openai_client
+from ._tools_builtin import ToolWebSearch
 from ._utils import MISSING, MISSING_TYPE, is_testing, split_http_client_kwargs
 
 if TYPE_CHECKING:
@@ -132,6 +133,8 @@ def ChatAzureOpenAI(
 # Azure OpenAI has no Files API.
 @no_file_management
 class OpenAIAzureProvider(OpenAIProvider):
+    supported_builtin_tools = (ToolWebSearch,)
+
     def __init__(
         self,
         *,

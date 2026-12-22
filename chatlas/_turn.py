@@ -4,23 +4,38 @@ import inspect
 import json
 import os
 import warnings
-from typing import Any, Generic, Literal, Optional, Sequence, TypeVar, Union, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Generic,
+    Literal,
+    Optional,
+    Sequence,
+    TypeVar,
+    Union,
+    cast,
+)
 
 import orjson
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from ._content import (
+    MCP_CONTENT_TYPES,
     Content,
     ContentInput,
     ContentJson,
     ContentText,
-    ContentToolRequest,
     ContentToolResult,
     ContentUnion,
     SupportsContent,
     create_content,
+    is_local_tool_request,
 )
 from ._content_expand import expand_tool_result, merge_tool_results, tool_results_first
+from ._tools_builtin import ToolMCPConnector
+
+if TYPE_CHECKING:
+    from ._provider import Provider
 
 __all__ = ("Turn", "UserTurn", "SystemTurn", "AssistantTurn")
 
@@ -296,8 +311,24 @@ def normalize_turn_for_provider(turn: Turn) -> Turn:
     return turn.model_copy(update={"contents": tool_results_first(contents)})
 
 
-def normalize_turns_for_provider(turns: Sequence[Turn]) -> list[Turn]:
-    return [normalize_turn_for_provider(turn) for turn in turns]
+def normalize_turns_for_provider(
+    turns: Sequence[Turn], provider: "Provider[Any, Any, Any, Any]"
+) -> list[Turn]:
+    res = [normalize_turn_for_provider(turn) for turn in turns]
+    if not any(
+        issubclass(ToolMCPConnector, x) for x in provider.supported_builtin_tools
+    ):
+        res = [drop_mcp_contents(turn) for turn in res]
+    return res
+
+
+def drop_mcp_contents(turn: Turn) -> Turn:
+    # Otherwise, the provider would send these as calls to tools it doesn't have
+    contents = [x for x in turn.contents if not isinstance(x, MCP_CONTENT_TYPES)]
+    if len(contents) == len(turn.contents):
+        return turn
+    # Turns must alternate and can't be empty, so keep a placeholder
+    return turn.model_copy(update={"contents": contents or [ContentText(text="")]})
 
 
 class SystemTurn(Turn):
@@ -447,7 +478,7 @@ def complete_dangling_tool_requests(turns: Sequence[Turn]) -> list[ContentToolRe
     tool_requests = [
         content
         for content in last_turn.contents
-        if isinstance(content, ContentToolRequest)
+        if is_local_tool_request(content)
     ]
     if not tool_requests:
         return []

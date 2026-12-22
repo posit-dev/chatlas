@@ -3,7 +3,7 @@
 import base64
 from typing import Any, Sequence, cast
 
-from chatlas import UserTurn
+from chatlas import ChatAnthropic, UserTurn
 from chatlas._content import (
     Content,
     ContentImageInline,
@@ -257,7 +257,8 @@ def test_anthropic_tool_result_content_is_never_a_raw_content_object():
                     )
                 ]
             ),
-        ]
+        ],
+        ChatAnthropic().provider,
     )
 
     messages = AnthropicProvider(
@@ -559,7 +560,8 @@ def test_anthropic_puts_every_tool_result_block_first():
                     ContentToolResult(value="text b", request=request_b),
                 ]
             ),
-        ]
+        ],
+        ChatAnthropic().provider,
     )
 
     messages = AnthropicProvider(
@@ -601,7 +603,8 @@ def test_merge_expand_and_reorder_together():
                     ContentText(text="After"),
                 ]
             ),
-        ]
+        ],
+        ChatAnthropic().provider,
     )
 
     messages = AnthropicProvider(

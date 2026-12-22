@@ -26,7 +26,7 @@ pip install 'chatlas[mcp]'
 ## Registering tools {#registering-tools}
 
 Use [`.register_mcp_tools()`](../reference/Chat.qmd#chatlas.Chat.register_mcp_tools) to give a chat the tools from an MCP server.
-You can point it at a server in three ways.
+You can point it at a server by command, URL, or config file.
 
 ### Run a command {#command}
 
@@ -55,6 +55,35 @@ chat.register_mcp_tools(url="http://localhost:8000/mcp")
 
 If it requires authentication, pass `headers` (e.g., `{"Authorization": f"Bearer {token}"}`).
 For OAuth or a proxy, see [`http_client`](../reference/Chat.qmd#chatlas.Chat.register_mcp_tools).
+
+### Let the provider run the tools {#connector}
+
+With OpenAI and Anthropic, the provider can connect to a remote server for you.
+Register a [`tool_mcp_connector()`](../reference/tool_mcp_connector.qmd) instead (you don't need the `mcp` extra):
+
+```python
+import os
+
+from chatlas import ChatOpenAI, tool_mcp_connector
+
+chat = ChatOpenAI()
+chat.register_tool(
+    tool_mcp_connector(
+        url="https://api.githubcopilot.com/mcp/",
+        name="github",
+        credentials=lambda: os.environ["GITHUB_TOKEN"],
+        include_tools=["search_issues"],
+    )
+)
+chat.chat("What are the newest issues in posit-dev/chatlas?")
+```
+
+This is less to manage, since there's no connection to close.
+Use `.register_mcp_tools()` instead if:
+
+* The server isn't reachable from the internet (e.g., it runs on your machine).
+* The provider shouldn't see your access token.
+* You use another provider, or want to approve or log tool calls with `.on_tool_request()`. Since chatlas doesn't run these tools, that callback isn't called.
 
 ### Use a config file {#config}
 

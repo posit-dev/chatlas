@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### New features
 
 * MCP tools now work in synchronous chats (e.g. `.chat()`), not just async ones. Register them with the new `Chat.register_mcp_tools()` (or `.register_mcp_tools_async()`), and remove them with `.unregister_mcp_tools()`. If you already have a JSON file of MCP servers (as used by Claude, Cursor, etc.), register them all with `.register_mcp_tools(config="mcp.json")`. These replace `.register_mcp_tools_http_stream_async()`, `.register_mcp_tools_stdio_async()`, and `.cleanup_mcp_tools()`, which are now deprecated. (#462, #546)
+* New `tool_mcp_connector()` lets OpenAI and Anthropic connect to a remote MCP server and run its tools for you, with no `mcp` package or connection to manage: `chat.register_tool(tool_mcp_connector(url="https://mcp.deepwiki.com/mcp", name="deepwiki"))`. (#561)
 * OpenTelemetry support now makes it easier to monitor and debug an app in production (#470, #447, #524):
   * **Metrics** are now emitted as well as traces: request latency, time to first token, token usage, tool execution time, and model/tool call counts, following the [GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-metrics/).
   * Chat spans also record the server address, request parameters (temperature, max tokens, reasoning level, etc.), finish reason, and, with content capture enabled, the tool definitions sent.

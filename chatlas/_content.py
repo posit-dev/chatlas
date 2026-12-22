@@ -10,6 +10,7 @@ from typing import (
     Literal,
     Optional,
     Protocol,
+    TypeGuard,
     Union,
     cast,
     get_args,
@@ -233,6 +234,9 @@ ContentTypeEnum = Literal[
     "web_fetch_request",
     "web_fetch_results",
     "citation",
+    "mcp_tool_request",
+    "mcp_tool_result",
+    "mcp_list_tools",
 ]
 """
 A discriminated union of all content types.
@@ -1179,6 +1183,69 @@ class ContentCitation(Content):
         return f"**citation**: {label}"
 
 
+class ContentMCPToolRequest(ContentToolRequest):
+    """
+    A tool call that the provider made to a remote MCP server.
+
+    This content type is automatically generated when a
+    [](`~chatlas.tool_mcp_connector`) is used. The provider has already run the
+    tool, so it doesn't need a response.
+
+    Parameters
+    ----------
+    server_name
+        The name of the MCP server.
+    extra
+        The raw provider-specific response data.
+    """
+
+    server_name: str
+
+    content_type: ContentTypeEnum = "mcp_tool_request"
+
+
+class ContentMCPToolResult(ContentToolResult):
+    """
+    The result of a tool call that the provider made to a remote MCP server.
+
+    This content type is automatically generated when a
+    [](`~chatlas.tool_mcp_connector`) is used.
+    """
+
+    # Narrowed so that a restored result keeps its request's `server_name`
+    request: Optional[ContentMCPToolRequest] = None  # pyright: ignore[reportIncompatibleVariableOverride]
+
+    content_type: ContentTypeEnum = "mcp_tool_result"
+
+
+class ContentMCPListTools(Content):
+    """
+    The tools that a remote MCP server offered to the provider.
+
+    This content type is automatically generated when a
+    [](`~chatlas.tool_mcp_connector`) is used with OpenAI. Sending it back saves
+    OpenAI from asking the server for its tools on every request.
+
+    Parameters
+    ----------
+    server_name
+        The name of the MCP server.
+    tools
+        The names of the tools.
+    extra
+        The raw provider-specific response data.
+    """
+
+    server_name: str
+    tools: list[str]
+    extra: Optional[dict[str, Any]] = None
+
+    content_type: ContentTypeEnum = "mcp_list_tools"
+
+    def __str__(self):
+        return f"**{self.server_name} MCP tools**: {', '.join(self.tools)}"
+
+
 # Input types accepted anywhere user-facing APIs take content (`.chat()` and
 # friends): a `Content` object, a plain string (wrapped in `ContentText`), or
 # any object implementing `to_content()` (e.g. `FileMetadata` from
@@ -1202,6 +1269,9 @@ ContentUnion = Union[
     ContentToolRequestFetch,
     ContentToolResponseFetch,
     ContentCitation,
+    ContentMCPToolRequest,
+    ContentMCPToolResult,
+    ContentMCPListTools,
 ]
 
 
@@ -1234,6 +1304,22 @@ PROVIDER_ANNOTATION_TYPES = (
 )
 """Runtime `isinstance` form of `ProviderAnnotation` (keep the two in sync)."""
 
+MCP_CONTENT_TYPES = (ContentMCPToolRequest, ContentMCPToolResult, ContentMCPListTools)
+"""
+What a provider reports about the MCP servers it connects to.
+
+Like `PROVIDER_ANNOTATION_TYPES`, only the provider that produced one can resend
+it. They're separate because these are displayed as tool calls, not web activity.
+"""
+
+
+# Not a `TypeIs`: a `False` can still be a (provider-run) `ContentToolRequest`
+def is_local_tool_request(x: object) -> TypeGuard[ContentToolRequest]:
+    """Whether `x` is a tool request that chatlas (not the provider) should run."""
+    return isinstance(x, ContentToolRequest) and not isinstance(
+        x, ContentMCPToolRequest
+    )
+
 
 BYTES_SENTINEL = "__base64_bytes__"
 
@@ -1260,6 +1346,13 @@ def validate_dict_with_bytes(d: dict[str, Any]) -> dict[str, Any]:
         else:
             result[key] = value
     return result
+
+
+def mcp_result_value(content: object) -> object:
+    """The text of a raw MCP result, or the result as-is if it's more than text."""
+    if not isinstance(content, list) or any(x.get("type") != "text" for x in content):
+        return content
+    return "\n".join(x["text"] for x in content)
 
 
 def create_source(data: dict[str, Any]) -> Source:
@@ -1311,6 +1404,12 @@ def create_content(data: dict[str, Any]) -> ContentUnion:
         return ContentToolResponseFetch.model_validate(data)
     elif ct == "citation":
         return ContentCitation.model_validate(data)
+    elif ct == "mcp_tool_request":
+        return ContentMCPToolRequest.model_validate(data)
+    elif ct == "mcp_tool_result":
+        return ContentMCPToolResult.model_validate(data)
+    elif ct == "mcp_list_tools":
+        return ContentMCPListTools.model_validate(data)
     else:
         raise ValueError(f"Unknown content type: {ct}")
 
