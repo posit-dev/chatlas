@@ -130,7 +130,13 @@ def test_token_not_stored():
 
 
 @pytest.mark.parametrize(
-    "chat_fun", [ChatGoogle, ChatOpenAICompletions, ChatBedrockAnthropic]
+    "chat_fun",
+    [
+        ChatGoogle,
+        ChatOpenAICompletions,
+        lambda: ChatBedrockAnthropic(aws_region="us-east-1"),
+    ],
+    ids=["ChatGoogle", "ChatOpenAICompletions", "ChatBedrockAnthropic"],
 )
 def test_unsupported_chats(chat_fun):
     with pytest.raises(ValueError, match="not supported"):
@@ -289,8 +295,11 @@ def test_echo(monkeypatch, stream, echo, n):
 
 def test_inspect_export():
     pytest.importorskip("inspect_ai")
+    from inspect_ai.model import ChatMessageAssistant
+
     turn = AssistantTurn([*mcp_contents(), ContentText(text="done")])
     (msg,) = turn.to_inspect_messages()
+    assert isinstance(msg, ChatMessageAssistant)
     assert not msg.tool_calls
     assert "add(x=1)" in msg.text and "done" in msg.text
 
