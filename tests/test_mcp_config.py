@@ -66,6 +66,19 @@ class TestReadMCPConfig:
         # Only matters for the servers in use
         assert list(read_mcp_config(path, servers="a")) == ["a"]
 
+    def test_empty_env_var(self, write_config, monkeypatch):
+        monkeypatch.setenv("EMPTY", "")
+        path = write_config(
+            a={"command": "x", "args": ["${EMPTY:-default}", "${EMPTY}"]}
+        )
+        assert read_mcp_config(path)["a"].args == ["default", ""]
+
+    def test_only_validates_selected_servers(self, write_config):
+        path = write_config(a=MATH, b={"command": "x", "env": {"PORT": 8080}})
+        assert list(read_mcp_config(path, servers="a")) == ["a"]
+        with pytest.raises(ValueError, match="'b'.*mcp.json"):
+            read_mcp_config(path)
+
     def test_unknown_server(self, write_config):
         with pytest.raises(ValueError, match=r"\['nope'\].*\['math'\]"):
             read_mcp_config(write_config(math=MATH), servers=["math", "nope"])
@@ -179,6 +192,14 @@ class TestRegisterFromConfig:
             with pytest.raises(RuntimeError, match="Lost connection") as excinfo:
                 chat._tools["die"].func()
         assert "hunter2" not in str(excinfo.value)
+
+    def test_server_already_registered(self, write_config):
+        path = write_config(math=MATH)
+        with ChatOpenAI() as chat:
+            chat.register_mcp_tools(config=path)
+            with pytest.raises(ValueError, match=r"unregister_mcp_tools\('math'\)"):
+                chat.register_mcp_tools(config=path)
+            assert set(chat._tools) == {"subtract", "multiply"}
 
     def test_tool_name_collision(self, write_config):
         with ChatOpenAI() as chat:

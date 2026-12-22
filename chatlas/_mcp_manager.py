@@ -343,7 +343,8 @@ class MCPSessionManager:
         if name in self._mcp_sessions:
             raise ValueError(
                 f"Already connected to an MCP server named: '{name}'. "
-                "Provide a different `name=` to register another one."
+                "Provide a different `name=` (or rename it in your config file), or "
+                f"first remove the other one with `.unregister_mcp_tools('{name}')`."
             )
         self._mcp_sessions[name] = session_info
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import Any, Optional, Sequence
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -24,7 +24,8 @@ class MCPServerConfig(BaseModel):
 class MCPConfig(BaseModel):
     model_config = ConfigDict(hide_input_in_errors=True)
 
-    mcpServers: dict[str, MCPServerConfig]
+    # Validated later, so a problem with one server doesn't affect the others
+    mcpServers: dict[str, Any]
 
 
 def read_mcp_config(
@@ -51,7 +52,7 @@ def read_mcp_config(
     res: dict[str, MCPServerConfig] = {}
     for name in servers:
         try:
-            res[name] = resolve_server(available[name])
+            res[name] = resolve_server(MCPServerConfig.model_validate(available[name]))
         except ValueError as err:
             raise ValueError(
                 f"Invalid server '{name}' in MCP config file '{path}': {err}"
@@ -91,9 +92,11 @@ def expand_vars(value: str) -> str:
 
     def replace(match: re.Match[str]) -> str:
         name, default = match.groups()
-        res = os.environ.get(name, default)
-        if res is None:
+        value = os.environ.get(name)
+        if not value and default is not None:
+            return default
+        if value is None:
             raise ValueError(f"environment variable '{name}' is not set.")
-        return res
+        return value
 
     return re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}", replace, value)
