@@ -14,6 +14,13 @@ import os
 
 from uvicorn import Config, Server
 
+# Each page's tool names and next cursor, by the cursor that requests it
+TOOL_PAGES = {
+    "one": {None: (["echo"], None)},
+    "two": {None: (["echo"], "2"), "2": (["echo2"], None)},
+    "looping": {None: (["echo"], "2"), "2": (["echo2"], "2")},
+}[os.getenv("MCP_TOOL_PAGES", "one")]
+
 session_ids = itertools.count(1)
 
 
@@ -67,25 +74,25 @@ async def app(scope, receive, send):
     elif method == "notifications/initialized":
         await respond({}, status=202)
     elif method == "tools/list":
-        await respond(
-            {
-                "jsonrpc": "2.0",
-                "id": request["id"],
-                "result": {
-                    "tools": [
-                        {
-                            "name": "echo",
-                            "description": "Echo back the input.",
-                            "inputSchema": {
-                                "type": "object",
-                                "properties": {"text": {"type": "string"}},
-                                "required": ["text"],
-                            },
-                        }
-                    ]
-                },
-            }
-        )
+        cursor = (request.get("params") or {}).get("cursor")
+        names, next_cursor = TOOL_PAGES[cursor]
+        result = {
+            "tools": [
+                {
+                    "name": name,
+                    "description": "Echo back the input.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {"text": {"type": "string"}},
+                        "required": ["text"],
+                    },
+                }
+                for name in names
+            ]
+        }
+        if next_cursor is not None:
+            result["nextCursor"] = next_cursor
+        await respond({"jsonrpc": "2.0", "id": request["id"], "result": result})
     elif method == "tools/call":
         text = request["params"]["arguments"]["text"]
         await respond(

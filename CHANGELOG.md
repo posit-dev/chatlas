@@ -79,6 +79,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * Generator tools ("progressive results") now work with `.chat_async()` and `.stream_async()`. (#455)
   * MCP tools registered with a `namespace` now work. OpenAI and Anthropic rejected their names, so they're now `namespace_tool_name` instead of `namespace.tool_name`. (#458, #549)
   * `.register_tool()` now keeps the description and parameters of a `Tool` you built yourself, as `.set_tools()` does. (#496)
+  * All of an MCP server's tools are now registered when it lists them over several pages. Previously, only the first page was, without a warning. (#PRNUM)
 * `ChatBedrock()` and `ChatBedrockAnthropic()` now work with more models, regions, and inputs:
   * `ChatBedrock()` no longer fails with a read timeout when a non-streamed request, such as `.chat_structured()`, takes longer than 5 seconds to answer. It now waits up to 10 minutes, like `ChatAnthropic()` and `ChatOpenAI()`. (#530)
   * `ChatBedrock()` now automatically selects the right API for OpenAI GPT models (e.g. `"openai.gpt-6.1-sol"` or `"global.openai.gpt-5.6-terra"`), and for models that some AWS regions serve only through the Responses or Messages API (e.g. Gemma 4 in `eu-central-1`). Previously, these could fail with a 400 or 404 unless you specified `api`. (#525, #512)
