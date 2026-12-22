@@ -109,6 +109,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `ChatGoogle()` and `ChatVertex()` no longer return an empty response without a warning when Gemini blocks a prompt. You now get a warning, or a clear error for `.chat_structured()`. (#567)
 * `Chat.export()` and `interpolate_file()` now always use UTF-8, so they no longer fail or garble text on non-UTF-8 systems (e.g. Windows). (#437)
 * `content_image_file(resize="200x200!")` no longer errors on images larger than the target size, and `content_image_url()` no longer ignores `detail` for `data:` URLs. (#433, #467)
+* `ChatMistral()` now warns when a response is cut off by the model's context length (or raises a clear error, for `.chat_structured()`), as other providers do. (#477)
 * `ChatAnthropic()` citations now point to the right source when a tool returns documents as-is. (#381)
 * `ChatGoogle()` now reports the same `finish_reason` values as other providers (e.g. `"content_filter"` and `"tool_use"`) instead of raw Gemini values. (#473)
 * `ChatMistral(seed=0)` now sends the seed instead of silently dropping it, and setting a seed no longer discards other `extra_body` options such as `safe_prompt`. (#475)
