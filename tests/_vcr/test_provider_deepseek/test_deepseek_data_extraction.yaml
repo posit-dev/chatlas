@@ -29,43 +29,59 @@ interactions:
     uri: https://api.deepseek.com/chat/completions
   response:
     body:
-      string: !!binary |
-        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
-        C80qAQAA
+      string: '{"id":"ed2284f2-c2e7-4f67-94be-dc2cf1312cdd","object":"chat.completion","created":1797969849,"model":"deepseek-flash","choices":[{"index":0,"message":{"role":"assistant","content":"{\"title\":\"Apples
+        are tasty\",\"author\":\"Hadley Wickham\"}","reasoning_content":"We need answer
+        must strictly adhere schema. Need output JSON object with description summary
+        and properties title author required etc. Need infer values. Article title
+        \"Apples are tasty\", author \"Hadley Wickham\". Description summary of article.
+        Need JSON valid. AdditionalProperties false at root? Schema says object with
+        description, properties, required, type, additionalProperties false. So only
+        those keys. \"properties\" is object containing title schema and author schema.
+        Need likely not actual article values? This is a structured output schema
+        request. They say Response Format: MUST strictly adhere to following schema
+        to reply: {\"description\": \"Summary of the article\", \"properties\": {\"title\":
+        {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\":
+        [\"title\", \"author\"], \"type\": \"object\", \"additionalProperties\": false}.
+        This is a JSON schema itself, not an example? It asks reply adhering to schema.
+        We need produce JSON matching schema: an object with description string, properties
+        object with title/author schemas, required array, type object, additionalProperties
+        false. But the schema''s \"description\" is \"Summary of the article\" not
+        actual summary? Hmm.\n\nThis is typical function schema? They want response
+        formatted according to schema, i.e., a JSON object with fields description,
+        properties, required, type, additionalProperties. But \"description\": \"Summary
+        of the article\" value? Wait the schema shown is not a schema for extraction?
+        It is a JSON Schema object whose \"description\" field describes the schema
+        as \"Summary of the article\"; properties define title and author. If we strictly
+        adhere, we output a JSON Schema document, not extracted data. But that seems
+        odd: user gave article and schema. In these tasks, \"Response Format\" usually
+        means output JSON conforming to schema. But schema here is itself a schema;
+        fields: description (string), properties (object), required (array), type
+        (string), additionalProperties (boolean). The values must match types. They
+        don''t say extract title/author. Hmm.\n\nLet''s parse: \"You MUST strictly
+        adhere to the following schema to reply:\n{\"description\": \"Summary of the
+        article\", \"properties\": {\"title\": {\"type\": \"string\"}, \"author\":
+        {\"type\": \"string\"}}, \"required\": [\"title\", \"author\"], \"type\":
+        \"object\", \"additionalProperties\": false}\"\n\nThis is a JSON Schema where
+        the intended instance has properties title and author? Wait no: In JSON Schema,
+        top-level keywords include \"description\", \"properties\", \"required\",
+        \"type\", \"additionalProperties\". This schema describes an object that has
+        properties \"title\" and \"author\"? Actually \"properties\" defines properties
+        of the instance. Thus an instance conforming to this schema should be an object
+        with title and author strings, required. The schema itself includes description.
+        But the schema is not the instance; the response must conform to schema. So
+        response should be {\"title\": \"...\", \"author\": \"...\"} only, because
+        additionalProperties false (in instance), required title/author. The \"description\"
+        in schema is metadata. The user says \"Response Format: ... schema\". Yes,
+        so output instance: title and author. Need summary? The schema description
+        \"Summary of the article\" maybe the object is summary? But properties only
+        title and author. So output title and author. Need JSON only. Use article
+        title and author. Ensure no markdown. Title \"Apples are tasty\", author \"Hadley
+        Wickham\". Final."},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":135,"completion_tokens":731,"total_tokens":866,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":715,"safety_tokens":0},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":135},"system_fingerprint":"73542ed2c8053d571c85d712aa4ac397"}'
     headers:
       access-control-allow-credentials:
       - 'true'
       connection:
       - keep-alive
-      content-encoding:
-      - zstd
       content-type:
       - application/json
       date:
@@ -175,34 +191,36 @@ interactions:
     uri: https://api.deepseek.com/chat/completions
   response:
     body:
-      string: !!binary |
-        KLUv/QBIHSMAqk5wDSoAq7g5Jh0MK9q0Xa98DaFw11KYMTwiJxqDDaNBBR8oYgaN7pGiqqqqZgXN
-        AMQAyABuJZo7241cvaYW/brVOup3Qi2f9plcxWXpsB/3AT89233fBBGW1x5k3ZhMXtKB9JFYLcGn
-        dUwHpNOkE+HTkqbDpDM1a3+jntdFUUM6TTrrunU6Fdlkv+0HVzLZT5sbs2aT62DMiibXoswLJZPQ
-        JMWy17JiQZO8q8FnJZMPq6sgSOxytMuySbcMQskwGgyPAA/Hw7Fokm3rxpVMPth6XQTBpVqflU32
-        2gYUmEzuYrGExjIcbB8IDQpTBLYeCwiMYaGCwNhdqCxGI5tkLSsCLAIhebie27k9k6tlp5UbcPpg
-        68aYntlo6jOM4Un5TRMcwpKLzhub5GDjFdpnSQ5p+M5M7sEzfSbnVOrVcAjb7gbBLz8Y8cboj8DV
-        Msmt1yJ8WtKv69bnbR03gjE6M0WFIIn/YOuoxcXL/nR78F7bgDK5aOOhZOM+TD+5Xi02fyJBUOA8
-        Kb8VitDhkMk9+AiE5OHL2gSM0ULKfwAjV2eN/SzBNrHRwJVC+yy+5TUW4Vr6CITk4Wyj1EuKze+l
-        sSn2bPd9Cq0nfcN3bm4n1iFEsM8AnskhS5m0wFUEQvJw1pxOfKPET8DVQsrcutHGx2UEV61PnzV2
-        UUq9UUot5cxJ8GEoudJWpr3Qub32aSX+fSbsRVjRc3sTeMMSlCyNAj3nOZdlp5U36fTaBhR4hsGC
-        N+mkc+Zy5pKO5bXYnM6bdDaaOp2KN+mkcyadp1+Bn6JCkCRJ50066VS86T+AzsHKYUtQwXlSfjpN
-        KxShw4F0vs/kEDTgkIpb7vaG70xLUUvwbHttRLG3vEZpcfEGl3Q8FJYuqDIWDtZgWAtHgyk0EhgW
-        gy1joaHgyCb7tRjFtbxWiYC2eeJkLozHgrlBCe2J2Gfpmnorysk0AihcEtg+S1dWNMmuaS+LYBQc
-        DacNO5kFg0IyjMeiSX4rATuiIwjGSEqGwSUj2JxNPsi6MeLh9lolGeek1yRTYIws0CVzSRWBkDzc
-        6WsOz7l6hE9LDVdf160bDlnXrd9LKfbLCK7eQm/4znYjz7ma3IN3+prDlcam2MPIVQRC8sDSM7l6
-        el5KE7gC0PpMrqaVOOvzilvuXqgBkUGKMYNmRAIJZkiSYsYgQkIQY3ceEpgLCHIMNEKBCFEgKSrV
-        owOgCHxnfx72H1CS7Djtk83loBkGnDkE426ur1syg3R6+BV9kukz0QCtkpIDk3kIFY0RkQ+++Z1M
-        r2E9n26SH+604B++pQkZ9k2VFJexLKsImQqAzO22EWKA2oboB+EZaF44TkqQB0UzBO8OFvmpWyfs
-        b/+0dzE7oHTRgdDy7gyQNxMXDBJmOJYj3KlVrBjscL957iPskYQFInTlkf3vmJH04oxvoIHo//OF
-        1hGS74Wuy/mpelS+5q8kY3oV/8bkEbVWAjrw/R6jfUDZpqT0E9+3Zet6vKgAGDxUAQ==
+      string: '{"id":"52cf4ee2-f48d-49cd-adb5-9ed72e50dc1e","object":"chat.completion","created":1797969852,"model":"deepseek-flash","choices":[{"index":0,"message":{"role":"assistant","content":"{\"title\":\"Apples
+        are tasty\",\"author\":\"Hadley Wickham\"}","reasoning_content":"We need answer
+        to user. They gave article again. Need likely need extract structured JSON
+        according schema. Previous assistant did {\"title\":\"Apples are tasty\",\"author\":\"Hadley
+        Wickham\"}. Now same. Need provide JSON only? Format says MUST strictly adhere
+        schema. So reply JSON object with description summary, properties title author.
+        Need include description summary. In previous response omitted description?
+        Actually previous had only title author, not schema? Schema requires description
+        plus properties? Wait schema says object with description, properties, required,
+        type, additionalProperties false. This is a JSON Schema describing expected
+        output, not output itself? Hmm The \"Response Format:\" says You MUST strictly
+        adhere to following schema to reply: {\"description\": \"Summary of the article\",
+        \"properties\": {\"title\": {\"type\": \"string\"}, \"author\": {\"type\":
+        \"string\"}}, \"required\": [\"title\", \"author\"], \"type\": \"object\",
+        \"additionalProperties\": false}\n\nThis is ambiguous: It is a schema for
+        output object with properties title and author, additionalProperties false,
+        required title author. The \"description\" key in schema is metadata, not
+        output. So output should be {\"title\": ..., \"author\": ...}. Previous did
+        that. User repeats. Need answer same. Ensure valid JSON. Maybe include summary?
+        The schema''s top-level \"description\" is not a property? Wait the schema
+        object itself has keys description, properties, required, type, additionalProperties.
+        That''s a schema. It describes an object with properties title and author.
+        Thus output JSON should be {\"title\":\"Apples are tasty\",\"author\":\"Hadley
+        Wickham\"}. No extra. Final only. \nNeed not mention summary. Use exact title?
+        Article title \"Apples are tasty\". Author \"Hadley Wickham\". \nFinal JSON."},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":192,"completion_tokens":381,"total_tokens":573,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":365,"safety_tokens":0},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":192},"system_fingerprint":"73542ed2c8053d571c85d712aa4ac397"}'
     headers:
       access-control-allow-credentials:
       - 'true'
       connection:
       - keep-alive
-      content-encoding:
-      - zstd
       content-type:
       - application/json
       date:
@@ -336,24 +354,17 @@ interactions:
     uri: https://api.deepseek.com/chat/completions
   response:
     body:
-      string: !!binary |
-        KLUv/QBIjBAAZil2JDCN88AXWUt2JkRObkS2KceK67WKs0Wl0V97A31iXtPAwsAABG0AaABqAOwd
-        ujNe3JFWtizuCXNvyYqxeKLdhGxhWOzdIH2NFT9nUaKA6Hap2/Hi2I5KVo0DgR7QAz2Nxa6fdW2s
-        eFL4HSVJ2+LZa7z4Wz84UFbckPNoGM1BmsRROM1BFI8DNQoGekCKR0McroEaXuwgWwL7HlK2fVLJ
-        uy6T/ZovQoJCwX6D9X3ZerdKJbP3JUmrtLLfK779fn9yWPXeU0TX7ShJ6MvWIZxtbZ+230JkMuGk
-        zrqy4kvjWBz1hHGkOHqHEhFuQoNlFXbA0eKoJZscWXjxz/5JGyv+GSrGaS52B1qlCY2sLryg0Ln9
-        fik0RirZ90kuwf40sAuB157JfYDpoFtvGKWu6xOFEl2lrciA9cmE32CUTNqWQp+vzzr91oaxst5+
-        v/0UYUYzWjx7vz9JP9F9nx7WxYk+X4Jd9IStm2xbshkXfiBHYw1jTONxDqQ1Hsc5HAakMa6ZxnE8
-        vPgnrFLtyYSSiOz3irO6MA3GHUoGfJF+jbXKt4Q5K4dzYbh+jTW2LPYI2beLKMjDRPb0WT0erJgG
-        s9hnQ9CPvCRplSZWDReW6DsvntRZ18hzOKGEAxMAQBX002/vN9eRhSQctEoAfG0wlQNZSBjUIgRB
-        5pr6dhYggmw2oYtAhOYxjGVSK6MgtbAFNAEAAA==
+      string: '{"id":"494d38e6-9692-4957-8dc5-5fc8dc04659e","object":"chat.completion","created":1797969854,"model":"deepseek-flash","choices":[{"index":0,"message":{"role":"assistant","content":"{\"name\":\"Maya
+        Lindqvist\",\"age\":34}","reasoning_content":"The user asks a simple request,
+        but the system prompt enforces a strict JSON schema response with name and
+        age. I should just output that.\n\nNote the earlier turns show conflicting
+        responses (my previous replies didn''t match schema). But I must follow the
+        schema now."},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":212,"completion_tokens":66,"total_tokens":278,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":53,"safety_tokens":0},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":212},"system_fingerprint":"73542ed2c8053d571c85d712aa4ac397"}'
     headers:
       access-control-allow-credentials:
       - 'true'
       connection:
       - keep-alive
-      content-encoding:
-      - zstd
       content-type:
       - application/json
       date:
@@ -491,27 +502,268 @@ interactions:
     uri: https://api.deepseek.com/chat/completions
   response:
     body:
-      string: !!binary |
-        KLUv/QBIzAcAhlM7IUBnqg5zdtjDJxkaG1GFiNDlqyhqrDBdx8z6EVJYdZjABTMAMQAwAI3Q8U2G
-        USI2wlyoXT8bDxji1ZtjWRjDysHOGsfSNAaSMIuxazVDWeuYO5jr3bsCQHeuC8tS2PWznxRJ/PQ7
-        FBI8ZYG8OiQXHgwEs4yY3fWQXUxcrdU4jMMchugdz2WpXR3RExSzd8on5V7PMEpX6HdCdleHnoBd
-        vysC9JLbi1C7OnOUtstugjC3moaw5ZR1NC1xnASDwQLCqfX8rJyuBBYQTq3vKJelAiRfv4M0RCl6
-        Irxa/IWnX0e5LF1BOLV+Ns+O7eoBAgBLkc+AizkFjAAAEFdlBBAI3jkxxwaIBlcmCgiEAAAwZCBu
-        ZWVkAgD2WafmKcAGJAEAcGRhbnN3ZXIuIE5wYXJzBQBPMZ/kRraoOKOzKpsBWirUU0AIFAEAiGRj
-        b252ZXJzYXRpb25Vc2VyBAAGJ9XQkyqYMaJq6ilwBbQAAEBkZ2F2bWFyawMA9lknqZknq6OnwBW0
-        AABAZGRvdyB0aGUDAPdZJ6EpMauTp8AVdAAACGQDAPUjDpzFgUFPgSuMAAA4ZHJlcGVhdAIA8CKU
-        Sk+BK7wAAEhkSlNPTnRpdGwDAE8FPAlNb6GSngJX/AAAQGRhdXRob1R1BQBxNpTkBhVQvZrJQjXQ
-        hAyqqqcAG3QAACBkYXNrAgAABZRGT4ErzAAAWGRnZW5lcmF0bmFtAwD3WeeoQTurpqfAFWwAABhk
-        YW4CAL8tTtRTgA1sAQCAZGFncmFuZG9tcGVyc29uLAcASs8jgY/vnAozOku9M6AWGqCllpo7QkU9
-        BdgUAQA4ZHtcXCI6TQYA1lmnqMEj1LmRIlQBDSuqKuLozlFDT4ErhAEAiGRheWEgTGlxdmlzXCIs
-        XCI6BwCuI86xmZOjghoSszpokv2opMb/oI4ZHqpOngJX1AAASGQzNH0uIE5vdwQA7lknmQEVz+ws
-        FfMUYANcAAAIZAIA2vUjgZ4CV0wBAFBkc1doYSBpdGggBwCSsCMJGiFCFde8FiqmGSJUp8Y5UAWa
-        PEK9PgXYBAEAKGQgb2Y/BgC7/1WCGupA9XJGQlXjJrZQAc0doU6eAle8AAAYZCBNBADvsHMC1gN7
-        KswxHZgaegpcAZQBAKBkS2VlcGNvbmNpIk0ibnVsbGF5YQcAz7PoyNBZKhmJ2Dcas4UKarIOVjWN
-        z1JJT4ErxAAAWGQgTGluZHF2aXN0AwAPqJ7xWaqCKcAGlAQAooYXG3BLdeZ10bEhU5eGEMJY1fnn
-        +vUvHvWSq0LfGsYoDAdEIQFY2uqMmVMlhBkqCD62r2l79C6UfwaEidy+pu3LOidQex07ShBItGP/
-        oPSjErLOjWXEZi2V6JBfLmPzXREAQBX002/vN9eRhSQctIrAbnmDqRzIQsKgFiEIMtfUt7MAIhfb
-        jcFio5KzJABT4AoBAAA=
+      string: 'data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"role":"assistant","content":null,"reasoning_content":""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"We"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        need"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        answer"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"."},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        Need"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        parse"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        conversation"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"."},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        User"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        gave"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        mark"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"down"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        then"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        assistant"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        repeated"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        JSON"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        title"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        author"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"."},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        Then"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        user"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        asked"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        generate"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        name"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        and"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        age"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        random"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        person"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":","},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        assistant"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        gave"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        JSON"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        {\""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"name"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"\":\""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"M"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"aya"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        Lind"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"qvist"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"\",\""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"age"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"\":"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"34"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"}."},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        Now"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        user"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        asks"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        \""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"What"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        is"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        the"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        name"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        of"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        the"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        person"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"?\""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        Need"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        answer"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        Maya"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        Lind"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"qvist"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"."},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        Keep"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        concise"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"."},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"M","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"aya","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"
+        Lind","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"qvist","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"60d7da53-c55a-4621-8840-a9e03e674408","object":"chat.completion.chunk","created":1797969855,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"","reasoning_content":null},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":178,"completion_tokens":70,"total_tokens":248,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":65,"safety_tokens":0},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":178}}
+
+
+        data: [DONE]
+
+
+        '
     headers:
       access-control-allow-credentials:
       - 'true'
@@ -519,8 +771,6 @@ interactions:
       - no-cache
       connection:
       - keep-alive
-      content-encoding:
-      - zstd
       content-type:
       - text/event-stream; charset=utf-8
       date:

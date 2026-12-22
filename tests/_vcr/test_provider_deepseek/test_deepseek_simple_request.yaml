@@ -25,18 +25,58 @@ interactions:
     uri: https://api.deepseek.com/chat/completions
   response:
     body:
-      string: !!binary |
-        KLUv/QBIvAcAhtM6IUCHWAdzdrbsSAka+x+JEDI40jHM3mIV0LcEVUjC5WFMDjIAMQAwAI3Q0E1+
-        CwVshKlQO/tsPNDApy/SHJbuOslax3KWOZqiytG05hzMNEijqD37ujMAmE7dymJQZ5/t4iLy085B
-        KHjKAvl0SOpzjgSzXDDv2R8vVDwtjFqHpZZC2JencmxPT3QEBbN1Sielnp0fjGew63y8TwV2At52
-        ZwSwS24OQu3pahmaKqoJonZhGqKWNSwFpiXLSYNB472o2flRGT0JNN6Lmr2hVI4ISLp2jmxgXDzw
-        PTV+xNOuoVSOT+9FzT6bZ8P29AIAS5HPgIs5BYwAABBXZQQQCN45MccGiAZXJgoIhAAAMGQgbmVl
-        ZAIA9lmn5inABrQAAEBkYW5zd2VydAMA3tlT0AAttfQUuAKcAAAoZGVyc28DAOZZp7BpJ6uTp8AV
-        DAEAeGRwdW5jdHVhdGlvbi4gXAQAhxicOKNDKpspourUU0AIhAAAEGQyAwCQIxLM6Cz18hRgA6wA
-        AEBkIjIibnVsbAMAlSNOQmv4zZcCV5QEANLGFxtwS3XmddGxIVOXhpSEsarzzz2ADB7jyarQQw3G
-        IAgFw+AAUNnJjIkROZidsrZpqmtrm6Y2ehPJPylFxLZp6hd1Tlz2snWQIMl+/RNIP8ihzotVvF4N
-        lceAXw5f888CEQBAC0Zsg51triMLSThoFQEFYoOpHMBCwp4qwlfS1dSis6wDcfZ1PxgwOVSSLwWu
-        AQAA
+      string: 'data: {"id":"d74b1b8e-fccb-4a4c-8df9-992fdda96b1d","object":"chat.completion.chunk","created":1797969785,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"role":"assistant","content":null,"reasoning_content":""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"d74b1b8e-fccb-4a4c-8df9-992fdda96b1d","object":"chat.completion.chunk","created":1797969785,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"We"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"d74b1b8e-fccb-4a4c-8df9-992fdda96b1d","object":"chat.completion.chunk","created":1797969785,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        need"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"d74b1b8e-fccb-4a4c-8df9-992fdda96b1d","object":"chat.completion.chunk","created":1797969785,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        answer"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"d74b1b8e-fccb-4a4c-8df9-992fdda96b1d","object":"chat.completion.chunk","created":1797969785,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        t"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"d74b1b8e-fccb-4a4c-8df9-992fdda96b1d","object":"chat.completion.chunk","created":1797969785,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"erse"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"d74b1b8e-fccb-4a4c-8df9-992fdda96b1d","object":"chat.completion.chunk","created":1797969785,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        no"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"d74b1b8e-fccb-4a4c-8df9-992fdda96b1d","object":"chat.completion.chunk","created":1797969785,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        punctuation"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"d74b1b8e-fccb-4a4c-8df9-992fdda96b1d","object":"chat.completion.chunk","created":1797969785,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"."},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"d74b1b8e-fccb-4a4c-8df9-992fdda96b1d","object":"chat.completion.chunk","created":1797969785,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"
+        \""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"d74b1b8e-fccb-4a4c-8df9-992fdda96b1d","object":"chat.completion.chunk","created":1797969785,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"2"},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"d74b1b8e-fccb-4a4c-8df9-992fdda96b1d","object":"chat.completion.chunk","created":1797969785,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"\""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"d74b1b8e-fccb-4a4c-8df9-992fdda96b1d","object":"chat.completion.chunk","created":1797969785,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"2","reasoning_content":null},"logprobs":null,"finish_reason":null}],"usage":null}
+
+
+        data: {"id":"d74b1b8e-fccb-4a4c-8df9-992fdda96b1d","object":"chat.completion.chunk","created":1797969785,"model":"deepseek-flash","system_fingerprint":"73542ed2c8053d571c85d712aa4ac397","choices":[{"index":0,"delta":{"content":"","reasoning_content":null},"logprobs":null,"finish_reason":"stop"}],"usage":{"prompt_tokens":47,"completion_tokens":13,"total_tokens":60,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":11,"safety_tokens":0},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":47}}
+
+
+        data: [DONE]
+
+
+        '
     headers:
       access-control-allow-credentials:
       - 'true'
@@ -44,8 +84,6 @@ interactions:
       - no-cache
       connection:
       - keep-alive
-      content-encoding:
-      - zstd
       content-type:
       - text/event-stream; charset=utf-8
       date:

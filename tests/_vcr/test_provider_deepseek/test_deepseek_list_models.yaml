@@ -18,21 +18,12 @@ interactions:
     uri: https://api.deepseek.com/models
   response:
     body:
-      string: !!binary |
-        KLUv/QBITQsA1ttOI0BrnAN9GNSXDUmoiSbWWqiRFYu73xlck+MQZBIvxakoigsCRwBFAEMABQYE
-        B4iARL3BzG1jtUPbsaKAJACIBoShyvBUE66uTrqnPxaLqWvw05sydtIbmG1BGKrwqbKrs32UUM9O
-        9vSG267eijos+FFvmG2e3uD2hDps+qBtMe2H34PgI/V+eFn0SdEQPymuTDr79HZoP6EOdXtbMnZW
-        Q8/tU0EiMIAwoA6dMrhXQ68hXo50ngK9jGVj7qc/Hm64DeL26trJHrT6Ofy85WjDB3ykDpVJCNVZ
-        yj5+mnb5aBf5Uln78im+Yba5etMHbasblIuyJ8Ud6TwFURFjbI4Rxi1LbfwsIPw8BPGQYozxvLi9
-        ujrupyMSgeTq7dB+pK4My8UjdQjVPdkgkXp2smx1VjvdpjzF+EdzjDjeDQBADyC9nqOglwqNvSgJ
-        90qFthdBrq3ygM82l+MRsSGtpyM4DKoIQMJqDw==
+      string: '{"object":"list","data":[{"id":"deepseek-flash","object":"model","owned_by":"deepseek","name":"DeepSeek-V4.1-Flash","context_window":1048576,"max_output_tokens":393216,"input_modalities":["text","image"],"output_modalities":["text"],"effort":{"supported_levels":["low","high","max"],"default_level":"high"},"api_capabilities":{"anthropic_messages":{"system_prompt_update":"in-history","tool_update":"addition-only"}},"client_metadata":{"deepseek-harness":{"badge":{"text":"1214","tone":"info"}}}},{"id":"deepseek-v4-pro","object":"model","owned_by":"deepseek","name":"DeepSeek-V4-Pro","context_window":1048576,"max_output_tokens":393216,"input_modalities":["text"],"output_modalities":["text"],"effort":{"supported_levels":["low","high","max"],"default_level":"high"},"api_capabilities":{"anthropic_messages":{"system_prompt_update":"leading-only","tool_update":"leading-only"}}}]}'
     headers:
       access-control-allow-credentials:
       - 'true'
       connection:
       - keep-alive
-      content-encoding:
-      - zstd
       content-type:
       - application/json
       date:
