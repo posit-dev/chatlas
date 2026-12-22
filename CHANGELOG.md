@@ -105,6 +105,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `ChatSnowflake()` no longer errors with `ValueError: Unexpected streaming delta type: anthropic` when `claude-sonnet-5` uses extended thinking. The thinking is now shown and kept for later turns. (#431)
 * `ChatOpenAI()` now supports multi-turn conversations with OpenAI-compatible servers such as llama.cpp, and Chat Completions-based providers no longer drop streamed text from servers that send an empty `reasoning` field. (#444, #483)
 * `ChatOpenAI()`, `ChatOpenAICompletions()`, and the providers built on them no longer return an empty response when the model refuses a request. You now get the refusal text and a warning, or a clear error for `.chat_structured()`. (#484, #566)
+* `ChatGoogle()` and `ChatVertex()` no longer return an empty response without a warning when Gemini blocks a prompt. You now get a warning, or a clear error for `.chat_structured()`. (#567)
 * `Chat.export()` and `interpolate_file()` now always use UTF-8, so they no longer fail or garble text on non-UTF-8 systems (e.g. Windows). (#437)
 * `content_image_file(resize="200x200!")` no longer errors on images larger than the target size, and `content_image_url()` no longer ignores `detail` for `data:` URLs. (#433, #467)
 * `ChatAnthropic()` citations now point to the right source when a tool returns documents as-is. (#381)

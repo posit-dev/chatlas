@@ -11,6 +11,7 @@ from chatlas._provider_google import (
 from chatlas._provider_google import (
     normalize_finish_reason as google_normalize_finish_reason,
 )
+from chatlas._turn import AssistantTurn
 from chatlas.types import (
     Content,
     ContentCitation,
@@ -29,6 +30,7 @@ from google.genai.types import (
     FinishReason as GoogleFinishReason,
 )
 from google.genai.types import (
+    GenerateContentResponse,
     GroundingMetadataDict,
     UrlContextMetadata,
     UrlMetadata,
@@ -82,6 +84,39 @@ def test_normalize_finish_reason_maps_image_and_language_filters():
     )
     assert google_normalize_finish_reason("IMAGE_RECITATION") == "content_filter"
     assert google_normalize_finish_reason("LANGUAGE") == "content_filter"
+
+
+def blocked_prompt_response():
+    return GenerateContentResponse.model_validate(
+        {"prompt_feedback": {"block_reason": "PROHIBITED_CONTENT"}}
+    )
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_google_blocked_prompt_warns(monkeypatch, stream):
+    chat = ChatGoogle(api_key="key")
+    response = blocked_prompt_response()
+    monkeypatch.setattr(
+        chat.provider,
+        "chat_perform",
+        lambda **kwargs: iter([response]) if kwargs["stream"] else response,
+    )
+
+    with pytest.warns(UserWarning, match="content moderation"):
+        if stream:
+            list(chat.stream("Hi"))
+        else:
+            chat.chat("Hi", echo="none", stream=False)
+
+    turn = chat.get_last_turn()
+    assert isinstance(turn, AssistantTurn)
+    assert turn.finish_reason == "content_filter"
+
+
+def test_google_blocked_prompt_with_a_data_model_errors():
+    provider = ChatGoogle(api_key="key").provider
+    with pytest.raises(ValueError, match="content moderation"):
+        provider.value_turn(blocked_prompt_response(), has_data_model=True)
 
 
 def _function_call_response(finish_reason):
