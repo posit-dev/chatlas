@@ -14,6 +14,7 @@ website:
       - reference/ChatGoogle.qmd
       - reference/ChatGroq.qmd
       - reference/ChatHuggingFace.qmd
+      - reference/ChatLlamaCpp.qmd
       - reference/ChatLMStudio.qmd
       - reference/ChatMistral.qmd
       - reference/ChatOllama.qmd

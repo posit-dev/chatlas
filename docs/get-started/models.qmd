@@ -24,6 +24,7 @@ To see the pre-requisites for a given provider, visit the relevant usage page in
 | Google (Vertex)          | [`ChatVertex()`](../reference/ChatVertex.qmd)           | ✅ |
 | Ollama (local models)    | [`ChatOllama()`](../reference/ChatOllama.qmd)           |    |
 | LM Studio (local models) | [`ChatLMStudio()`](../reference/ChatLMStudio.qmd)       |    |
+| llama.cpp (local models) | [`ChatLlamaCpp()`](../reference/ChatLlamaCpp.qmd)       |    |
 | Open Router              | [`ChatOpenRouter()`](../reference/ChatOpenRouter.qmd)   |    |
 | DeepSeek                 | [`ChatDeepSeek()`](../reference/ChatDeepSeek.qmd)       |    |
 | Hugging Face             | [`ChatHuggingFace()`](../reference/ChatHuggingFace.qmd) |    |
