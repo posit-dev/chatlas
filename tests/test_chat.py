@@ -755,6 +755,16 @@ def test_get_cost():
         chat2.get_cost(include="all")
 
 
+def test_get_cost_judges_long_prompts_per_request():
+    chat = ChatOpenAI(api_key="fake_key", model="gpt-5.4")
+    turn = AssistantTurn("Hello", tokens=(150_000, 10, 0))
+    chat.set_turns([UserTurn("Hi"), turn, UserTurn("Hi"), turn])
+
+    # Together the prompts pass the 272k limit, but neither does on its own.
+    expected = 2 * (150_000 * 2.5 + 10 * 15) / 1e6
+    assert chat.get_cost(include="all") == pytest.approx(expected)
+
+
 def chat_with_listing(
     monkeypatch: pytest.MonkeyPatch, model: str, models: list[ModelInfo]
 ) -> tuple[Chat, list[int]]:

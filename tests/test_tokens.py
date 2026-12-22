@@ -1,8 +1,16 @@
+import json
 from types import SimpleNamespace
 from typing import Any, Optional, cast
 
 import pytest
-from chatlas import AssistantTurn, ChatAnthropic, ChatGoogle, ChatOpenAI, UserTurn
+from chatlas import (
+    AssistantTurn,
+    ChatAnthropic,
+    ChatGoogle,
+    ChatOpenAI,
+    UserTurn,
+    _prices,
+)
 from chatlas._model import Model
 from chatlas._prices import prices_bundled
 from chatlas._provider_openai import OpenAIProvider
@@ -335,6 +343,75 @@ def test_get_token_cost_with_variants():
 
     # Verify ordering: batches < baseline < priority
     assert batches_cost < baseline_cost < priority_cost
+
+
+@pytest.mark.parametrize(
+    "tokens, rates",
+    [
+        # The limit is "over 100k", so exactly 100k gets the base rates.
+        ((100_000, 10, 0), (0.1, 0.5, 0.01)),
+        ((100_001, 10, 0), (0.5, 2.5, 0.05)),
+        # Cached tokens count toward the limit.
+        ((60_000, 10, 40_000), (0.1, 0.5, 0.01)),
+        ((60_000, 10, 40_001), (0.5, 2.5, 0.05)),
+    ],
+)
+def test_get_token_cost_long_prompt(tokens, rates):
+    cost = get_token_cost("Anthropic", "claude-haiku-5-5", tokens)
+    assert cost == pytest.approx(sum(t * r for t, r in zip(tokens, rates)) / 1e6)
+
+
+@pytest.mark.parametrize(
+    "model, variant, rates",
+    [
+        ("gpt-5.6", "priority", (20, 90)),
+        # OpenAI reports "default" for standard pricing, which has no row.
+        ("gpt-5.6", "default", (10, 45)),
+        # No long-prompt priority rate, so this keeps the regular one.
+        ("gpt-5.4", "priority", (5, 30)),
+    ],
+)
+def test_get_token_cost_long_prompt_with_variant(model, variant, rates):
+    cost = get_token_cost("OpenAI", model, (300_000, 1000, 0), variant)
+    assert cost == pytest.approx((300_000 * rates[0] + 1000 * rates[1]) / 1e6)
+
+
+def test_get_token_cost_long_prompt_from_updated_cache(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+):
+    """Long-prompt rates also apply to prices from `models_update_prices()`, not just the bundled ones."""
+    cache_path = tmp_path / "prices.json"
+    monkeypatch.setattr(_prices, "prices_cache_path", lambda: cache_path)
+    _prices.prices_get.cache_clear()
+
+    data = [
+        {"provider": "Acme", "model": "test-model", "input": 1.0, "output": 2.0},
+        {
+            "provider": "Acme",
+            "model": "test-model",
+            "variant": "above_10k_tokens",
+            "input": 5.0,
+            "output": 2.0,
+        },
+    ]
+    cache_path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "updated_at": "2999-01-01T00:00:00Z",
+                "data": data,
+            }
+        )
+    )
+
+    try:
+        below = get_token_cost("Acme", "test-model", (10_000, 0, 0))
+        assert below == pytest.approx(10_000 * 1.0 / 1e6)
+
+        above = get_token_cost("Acme", "test-model", (10_001, 0, 0))
+        assert above == pytest.approx(10_001 * 5.0 / 1e6)
+    finally:
+        _prices.prices_get.cache_clear()
 
 
 def test_tokens_log_keeps_cost_when_a_later_turn_has_none():

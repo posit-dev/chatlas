@@ -543,6 +543,24 @@ def test_anthropic_session_usage_cost_includes_cache_write_premium(
     tokens_reset()
 
 
+def test_anthropic_cache_write_premium_does_not_count_toward_long_prompt():
+    provider = AnthropicProvider(api_key="dummy", kwargs=None)
+    completion = Message(
+        id="msg",
+        type="message",
+        role="assistant",
+        model="claude-haiku-5-5",
+        content=[TextBlock(type="text", text="hi")],
+        usage=Usage(
+            input_tokens=0, cache_creation_input_tokens=90_000, output_tokens=5
+        ),
+    )
+
+    # Billed as 112.5k input tokens, but the prompt is under the 100k limit.
+    cost = provider.value_cost(completion, model=Model(name="claude-haiku-5-5"))
+    assert cost == pytest.approx((90_000 * 1.25 * 0.1 + 5 * 0.5) / 1e6)
+
+
 def test_anthropic_web_fetch_citation_stream_uses_document_index_for_source():
     provider = AnthropicProvider(
         api_key="dummy", kwargs=None
