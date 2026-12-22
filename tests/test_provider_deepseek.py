@@ -141,7 +141,9 @@ def test_deepseek_drops_unsupported_penalties():
     assert "presence_penalty" not in supported
 
     with pytest.warns(UserWarning, match="not supported by the provider"):
-        chat.set_model_params(frequency_penalty=0.5, presence_penalty=0.5, temperature=0.5)
+        chat.set_model_params(
+            frequency_penalty=0.5, presence_penalty=0.5, temperature=0.5
+        )
 
     params = chat.get_model_object().params
     assert "frequency_penalty" not in params

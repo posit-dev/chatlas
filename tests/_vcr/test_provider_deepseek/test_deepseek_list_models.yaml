@@ -18,16 +18,25 @@ interactions:
     uri: https://api.deepseek.com/models
   response:
     body:
-      string: '{"object":"list","data":[{"id":"deepseek-flash","object":"model","owned_by":"deepseek","name":"DeepSeek-V4.1-Flash","context_window":1048576,"max_output_tokens":393216,"input_modalities":["text","image"],"output_modalities":["text"],"effort":{"supported_levels":["low","high","max"],"default_level":"high"},"api_capabilities":{"anthropic_messages":{"system_prompt_update":"in-history","tool_update":"addition-only"}},"client_metadata":{"deepseek-harness":{"badge":{"text":"1214","tone":"info"}}}},{"id":"deepseek-v4-pro","object":"model","owned_by":"deepseek","name":"DeepSeek-V4-Pro","context_window":1048576,"max_output_tokens":393216,"input_modalities":["text"],"output_modalities":["text"],"effort":{"supported_levels":["low","high","max"],"default_level":"high"},"api_capabilities":{"anthropic_messages":{"system_prompt_update":"leading-only","tool_update":"leading-only"}}}]}'
+      string: !!binary |
+        KLUv/QBITQsA1ttOI0BrnAN9GNSXDUmoiSbWWqiRFYu73xlck+MQZBIvxakoigsCRwBFAEMABQYE
+        B4iARL3BzG1jtUPbsaKAJACIBoShyvBUE66uTrqnPxaLqWvw05sydtIbmG1BGKrwqbKrs32UUM9O
+        9vSG267eijos+FFvmG2e3uD2hDps+qBtMe2H34PgI/V+eFn0SdEQPymuTDr79HZoP6EOdXtbMnZW
+        Q8/tU0EiMIAwoA6dMrhXQ68hXo50ngK9jGVj7qc/Hm64DeL26trJHrT6Ofy85WjDB3ykDpVJCNVZ
+        yj5+mnb5aBf5Uln78im+Yba5etMHbasblIuyJ8Ud6TwFURFjbI4Rxi1LbfwsIPw8BPGQYozxvLi9
+        ujrupyMSgeTq7dB+pK4My8UjdQjVPdkgkXp2smx1VjvdpjzF+EdzjDjeDQBADyC9nqOglwqNvSgJ
+        90qFthdBrq3ygM82l+MRsSGtpyM4DKoIQMJqDw==
     headers:
       access-control-allow-credentials:
       - 'true'
       connection:
       - keep-alive
+      content-encoding:
+      - zstd
       content-type:
       - application/json
       date:
-      - Wed, 16 Dec 2026 01:28:22 GMT
+      - Tue, 22 Dec 2026 20:03:24 GMT
       server:
       - elb
       strict-transport-security:
@@ -37,17 +46,20 @@ interactions:
       vary:
       - accept-encoding,origin, access-control-request-method, access-control-request-headers
       via:
-      - 1.1 cbd27a758c685c0d72875eba5e88b19c.cloudfront.net (CloudFront)
+      - 1.1 4a81e797858c0f27fe8d88b4dc2782c0.cloudfront.net (CloudFront)
       x-amz-cf-id:
-      - O1PoO1J-TSw9P-j07HhpjxQF92O5raeQjwhPorBq8ESsvspW62mukg==
+      - WCdU1nDo_-JCA-rxky-pq3x2ZZm9ktiXNmcAb9SSfQBn2T46Yj06HQ==
       x-amz-cf-pop:
-      - MSP50-P6
+      - MSP50-P4
       x-cache:
       - Miss from cloudfront
       x-content-type-options:
       - nosniff
+      x-ds-request-id:
+      - 508174b9-83fe-4ced-a610-ee7093a0ad27
       x-ds-trace-id:
-      - c118e26e1b65ca0f04b44b80c992a0d3
+      - 248e8c5acccd669ef5c5b92936e835e9
+    http_version: HTTP/1.1
     status:
       code: 200
       message: OK

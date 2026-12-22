@@ -1,13 +1,13 @@
 interactions:
 - request:
-    body: '{"model": "deepseek-v4-flash", "stream": false, "messages": [{"content":
-      [{"type": "text", "text": "\n# Apples are tasty\n\nBy Hadley Wickham\nApples
-      are delicious and tasty and I like to eat them.\nExcept for red delicious, that
-      is. They are NOT delicious.\n"}], "role": "user"}], "response_format": {"type":
-      "json_schema", "json_schema": {"name": "structured_data", "description": "Summary
-      of the article", "schema": {"description": "Summary of the article", "properties":
-      {"title": {"type": "string"}, "author": {"type": "string"}}, "required": ["title",
-      "author"], "type": "object", "additionalProperties": false}}}, "seed": 1014}'
+    body: '{"model": "deepseek-flash", "stream": false, "messages": [{"content": [{"type":
+      "text", "text": "\n# Apples are tasty\n\nBy Hadley Wickham\nApples are delicious
+      and tasty and I like to eat them.\nExcept for red delicious, that is. They are
+      NOT delicious.\n"}], "role": "user"}], "response_format": {"type": "json_schema",
+      "json_schema": {"name": "structured_data", "description": "Summary of the article",
+      "schema": {"description": "Summary of the article", "properties": {"title":
+      {"type": "string"}, "author": {"type": "string"}}, "required": ["title", "author"],
+      "type": "object", "additionalProperties": false}}}, "seed": 1014}'
     headers:
       accept:
       - application/json
@@ -16,7 +16,7 @@ interactions:
       connection:
       - keep-alive
       content-length:
-      - '596'
+      - '593'
       content-type:
       - application/json
       host:
@@ -30,26 +30,35 @@ interactions:
   response:
     body:
       string: !!binary |
-        KLUv/QBIPCMAWk0sDSoArbY5TFqGTbRgu17U7jfZpgKAmAI8vKX2bLBHRx6fh+8TVCjJ////hxXJ
-        AMIAwQD89fTrVOuof/q1q0WA8Xm0bPJGXIYO+3Ex+OnX7vtSVFBee5B1Yy5ZyeQou1CN4tG6pQYy
-        MZkiZA1ppiVT1Kz9jXpe9zwCMjGZ1nXrTBnJZL/tB1Uu2U+bG7Mmk+tgzAwml6LM6+TiYFLCrtcy
-        owGTvKpBpnJJxuoahYtdfnZXMul2QScXB8ejweEReYgsMLm2daPKJR9sve5xoGq0MpVMttoHFjCX
-        VJGFtapRjoaIKqyHxkHh8QBpUFgLDBAFFcBhHY7ISiZXy4wboVHOumxyCOda87X7Hrm9aO4NDXhj
-        2WmTwOmDrdta+mWfqL84aPBW+8ACXmJCEnEo2QU59ZrEhCTi/RTj0bLJSy9lakwmJL5Rub2V9Ze1
-        8RE272eVBAIvNZxl/dY97O9Fcz/w9fRRs/bX0zMEm2pu13s04KV3AJnO9OPA+HzZ5BA7oa1diTfW
-        xgZB2PglQtaQfl23Pm/ruA+Mz5coquNA/AdbPy0q3nXWDeMSE5KIq7NM8VudCJsvP/jwxnOkfGeb
-        o5TXYjOjzjLFTqFW+mWTN5bb1rzh+8L6cyvrxi13Y6JuEKVZOPpuSnEI+L7wctuaN/Q0BDEOJQre
-        WO/B1g8rex84RENPQ/BrW+0jYU95zUKdZUpybufGJi+9VFl22pzJlOlLplb7wAJ+ccBkyvSl8qWS
-        ifJabM50JtM+UWfK+JlMmb5kYv0GPorqOJAk05lMmTLORO7ZeNiU1zCgc7A57G9ctvSRa9Vi8yeS
-        BQgOQQZnWp0IC1zBOVJ+HzizrzW7/gKVjDw8lDaoMixEFsRBLUQg6wFxOCiGtQwNkEckmezX4hOX
-        8lpT4WxzxLlUII8F5uY4GqtYplRVAkQeFcdaplRlBpPsmvauiiXCAHHasHNheHjkAnksMMlvL2BX
-        9OPA+EC5OKjkA5uTyQdZN1Ywbq81uTgHPSbZAsaHAl0ulWxITEgiHrkH7/S1Am+c2x0Ym2WTNzS2
-        hD183wjx29WcRngz5Hwp3mjoaQhye+3RXnzZ5I2o4bu2Lu112tfTL0Oq1uLLbWseQYk31uLLQZDx
-        EmmoQYlCzChFRERERmaSgqQDIIKjlMn1EhgR9jhMBWNiQUZJSUE5qYwBoDh5v7jFmrxZVW0hPTVn
-        zexg8xMCivlZt0YoUhIQg+Qh3UcMJpSRDfh9K242JHMn6QxVD/n8B2P9HHNesunaPqCqNAX3+t+C
-        bKbxhittmJtVFsVt0SOARC+X8OuJeYSyo3EHOMpsXLLWDHFUMBOOyeE/iP2OTcQr3wIS9LOR+eg4
-        BOnoER2D/d+vDDA47J3IQeF6wAWzvkVvhefRQfEaTQjvTiFyeD0iXM4ev0HJa9ky6wTTSq+dshgv
-        CTUCO/huTsS3tjITWGGiN0dw94DAL6DqNkdaEa8J4i+ufD9LKXYQuFeDmw8K4qG0CoApcRUBAAA=
+        KLUv/QBItDEAGmYUESvQrohzphH1i1aaZCCw8WU33ehJHLL6A8YBxjJchThGui1jT1K+8IIrvJQJ
+        BwEBAf0ADS/lFONxodfOdiverN6zjY2ysPERRk3p13Xr87aOO8E4nT19FVWSKP6DracWFy971M3y
+        XlthAl9hEaF4U1NT8Gy34o1KGy3+xo2YvnK9Wmx+MyU9roWfnu2+b4QLymsPsm5MJi/5SBpVVovw
+        ah3TBfk4+UQYNaX5MPlUzdrfqOd102QgHyefdd06n4x0st/2gyuZ7KfNjVnTyXUwZoaTS1HmlZIZ
+        4OSFZa9lxgQneVeD0UomI1YHNVR2edpl6aRbBqVkJB4iJAhIPCQeDSfZtm5cyeSDrddNElxNa7TS
+        yV5bYQKTScaWo+HQgJZjsYadPEg0PAhADw2PdawGB/QQ4XCwTSdZy4xRv6kDO1V9ptIY9QLWdWvK
+        a7Gf3olWq/QKiwjFd1EMxukN7FNemzaeK6zviUPWTZJe2D99w3cGcsvdKiwiFM1l2Sl0J59eW2EC
+        z1CYcCeffM5czlzyobwWm/O5k89OVeeT8TtMPhv1IRjJ504++WTcqdy08bBPec0CnYPQYUsiEBrc
+        aZUiVPDlByfeB6+UX20kedO8lIWNkepFxebruZ1bJDmEl3KKcadUL33D98ptpTn29CpttJjy2mva
+        D672fPJ5w9VWvgyjfuUePIy80TM7VX2GYbhSvkobrcghDWF865edQg6cPti6MWbgDWtOMV5hEaFY
+        t1pHPQQRvFm3WkcDD6zRdz1tfu1s2dt+7Rv1N25kyec9GzUFJeRzZznqdAbQy6CplN8AHmSvNpK8
+        4Z2qfrRapTdT0iPJmwBP10E4YQhQaYzK8AC9tsIEMjwA5bXYzPAHW08OM7cNegHILXc7t2/c6MAb
+        KULowfUKiwgFP13plXNKMfV88jnDFdb+8kb9N/GGPT2GUh6XqTuMwbO0y2/VVna2Dd+ZfitRC7K1
+        nFnLoYk3+xq07AWUd8LcNujLMOL2njjkwdZLY1/YRwhd3/Cd258FRvymEQ5ZyinGmzrwhpnbBjHN
+        Nu0Mi3AtPduG4vup5dVGkkMebL0eBd3palPV73lPI0kLDuH2M4CXfEg4LH1QdTQeDCJiNR4QzAFi
+        QMRysHU8QDg80sl+LU5xKa9BF9I2V5zMBcKhwdykAS262Gjpqnoh5WQgGo/LALbR0pUZTrJr2ssu
+        GAIEIpw27GQaDo9kIBwaTvLbCuyLniQYJyoZCpecYHM6+SDrxouI22tQMs5Rz0mewDhRoEvmko3T
+        1xRI3jwLZJWo0uH7RopfAobwpnIPRir3mjpwCLdH/Z1UKt2BfIZXwpt8mqa5w5Xy4zL1jSRvtJVp
+        r3Rub48kjeHLlK6dnKncg780TZMPjDRT0kb9Ag3fWfKG8lrsnZw5CkbcT89UJHlTOadULwOHsKdv
+        jZpRbr12ZhFaqq3cLca6hgn2mTdxB76Av6hxEVIIISMzIiIiSZPCcCCCYpBy1wMSSBCAgkmkhEmF
+        FCIKJIgkLuzHZqDA/b/7/dkclqKwBT+dcNaqNjCDHiLwsXbDvVjKLe6pziL6z52iFdVlqKUqSu1/
+        kfURDY62qcOVYloLC6MOG/5ZJhKADNvJg6acIwO1EMDz97GqL9szmexlgI5HjEGmr3M08Lw/Ja6K
+        wSOgZ65TKX6FFgIw+uIbsudRYvfgI7bxLsBBoMbbG0+6dqNm8LMqlQbBqKbZJIFuRawRjIDTF6uR
+        U6cv6PqmeYWr3vbZYK61jPuEXwBFJ8HiPQZzCsgC9Ip3AImajTbB4uH4agOf6Bp7FzE7qb8Z6fJU
+        eMycq5lFFtfOTxZppIla1oMJo6TlF+PuNOEnY0gHySxyAJSlH7entmTe6IAS7Ji84hPAGyg3qkjq
+        Xc1f3XCxJsTAzNNA5YVHwg3fwQ2gNP8wgkpkFR6SjGBddweWtwUQWZTp5adrCEbcrl/oYxe+rKoo
+        Beez2n6a0Zwc4SKT1T7qfzQYCK0L7/vk1WxxSwmyLYalW+xM4YYJI0tTDJuljizqaJ6Ml6ng62tb
+        EbcDZERRevcTmYE7PF78Dah11cjAColQ6/NFpMREKZ8GdR1RKcDut5kImquT2MnjZ/XrHyCUGxUA
+        C80qAQAA
     headers:
       access-control-allow-credentials:
       - 'true'
@@ -60,7 +69,7 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 16 Dec 2026 01:25:08 GMT
+      - Tue, 22 Dec 2026 20:04:10 GMT
       server:
       - elb
       strict-transport-security:
@@ -70,58 +79,81 @@ interactions:
       vary:
       - accept-encoding,origin, access-control-request-method, access-control-request-headers
       via:
-      - 1.1 201d28088a80960bad0dc1a7e1603060.cloudfront.net (CloudFront)
+      - 1.1 06d82d76b8d29592f12bd05f6c83e016.cloudfront.net (CloudFront)
       x-amz-cf-id:
-      - eI4AFb27xBdAR3HkpYYdjENqKh-MzKrrvfp79fcLrpZZ872UFoew6A==
+      - ians-_oyejVeSRcSo7S3YwpUltKXc77_Y3nfob0Uh3BJcbGUSucdPw==
       x-amz-cf-pop:
-      - MSP50-P6
+      - MSP50-P4
       x-cache:
       - Miss from cloudfront
       x-content-type-options:
       - nosniff
+      x-ds-request-id:
+      - ed2284f2-c2e7-4f67-94be-dc2cf1312cdd
       x-ds-trace-id:
-      - a07cdb92a498eb7631940dbc23f8a6a6
+      - abaab981782dace6203c67294098ce6b
+    http_version: HTTP/1.1
     status:
       code: 200
       message: OK
 - request:
-    body: '{"model": "deepseek-v4-flash", "stream": false, "messages": [{"content":
-      [{"type": "text", "text": "\n# Apples are tasty\n\nBy Hadley Wickham\nApples
-      are delicious and tasty and I like to eat them.\nExcept for red delicious, that
-      is. They are NOT delicious.\n"}], "role": "user"}, {"role": "assistant", "content":
-      [{"type": "text", "text": "{\"title\":\"Apples are tasty\",\"author\":\"Hadley
-      Wickham\"}"}], "reasoning_content": "We need answer to user. They provided an
-      article and system says response format schema JSON with description summary,
-      properties title author, required. Need summarize article? The prompt: \"# Apples
-      are tasty\n\nBy Hadley Wickham\nApples are delicious and tasty and I like to
-      eat them.\nExcept for red delicious, that is. They are NOT delicious.\"\n\nThey
-      want JSON schema response. Need include description summary, properties title
-      author, required. So JSON object with description, properties title author,
-      required [\"title\",\"author\"], type object, additionalProperties false. But
-      likely need fill properties? The schema as given defines response format: It
-      says Response Format: You MUST strictly adhere to following schema to reply:
-      {\"description\": \"Summary of the article\", \"properties\": {\"title\": {\"type\":
-      \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\": [\"title\",
-      \"author\"], \"type\": \"object\", \"additionalProperties\": false}\n\nThis
-      is a JSON Schema describing expected output? It has description \"Summary of
-      the article\", properties title and author. Required title author, additionalProperties
-      false. So we need output a JSON object with title and author fields, no description?
-      Wait ambiguity: The schema itself is a JSON object that includes \"description\":
-      \"Summary of the article\" as schema description, not required field. The actual
-      response schema: type object, properties title string, author string, required
-      title author, additionalProperties false. So output should be {\"title\":\"Apples
-      are tasty\",\"author\":\"Hadley Wickham\"}. No summary field because additionalProperties
-      false and description is schema metadata not property. The \"description\" key
-      in schema is metadata, not required output. We must output valid JSON with title
-      and author. Need ensure no extra. The title from article is \"Apples are tasty\",
-      author Hadley Wickham. Final only JSON."}, {"content": [{"type": "text", "text":
-      "\n# Apples are tasty\n\nBy Hadley Wickham\nApples are delicious and tasty and
-      I like to eat them.\nExcept for red delicious, that is. They are NOT delicious.\n"}],
-      "role": "user"}], "response_format": {"type": "json_schema", "json_schema":
-      {"name": "structured_data", "description": "Summary of the article", "schema":
-      {"description": "Summary of the article", "properties": {"title": {"type": "string"},
-      "author": {"type": "string"}}, "required": ["title", "author"], "type": "object",
-      "additionalProperties": false}}}, "seed": 1014}'
+    body: '{"model": "deepseek-flash", "stream": false, "messages": [{"content": [{"type":
+      "text", "text": "\n# Apples are tasty\n\nBy Hadley Wickham\nApples are delicious
+      and tasty and I like to eat them.\nExcept for red delicious, that is. They are
+      NOT delicious.\n"}], "role": "user"}, {"role": "assistant", "content": [{"type":
+      "text", "text": "{\"title\":\"Apples are tasty\",\"author\":\"Hadley Wickham\"}"}],
+      "reasoning_content": "We need answer must strictly adhere schema. Need output
+      JSON object with description summary and properties title author required etc.
+      Need infer values. Article title \"Apples are tasty\", author \"Hadley Wickham\".
+      Description summary of article. Need JSON valid. AdditionalProperties false
+      at root? Schema says object with description, properties, required, type, additionalProperties
+      false. So only those keys. \"properties\" is object containing title schema
+      and author schema. Need likely not actual article values? This is a structured
+      output schema request. They say Response Format: MUST strictly adhere to following
+      schema to reply: {\"description\": \"Summary of the article\", \"properties\":
+      {\"title\": {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\":
+      [\"title\", \"author\"], \"type\": \"object\", \"additionalProperties\": false}.
+      This is a JSON schema itself, not an example? It asks reply adhering to schema.
+      We need produce JSON matching schema: an object with description string, properties
+      object with title/author schemas, required array, type object, additionalProperties
+      false. But the schema''s \"description\" is \"Summary of the article\" not actual
+      summary? Hmm.\n\nThis is typical function schema? They want response formatted
+      according to schema, i.e., a JSON object with fields description, properties,
+      required, type, additionalProperties. But \"description\": \"Summary of the
+      article\" value? Wait the schema shown is not a schema for extraction? It is
+      a JSON Schema object whose \"description\" field describes the schema as \"Summary
+      of the article\"; properties define title and author. If we strictly adhere,
+      we output a JSON Schema document, not extracted data. But that seems odd: user
+      gave article and schema. In these tasks, \"Response Format\" usually means output
+      JSON conforming to schema. But schema here is itself a schema; fields: description
+      (string), properties (object), required (array), type (string), additionalProperties
+      (boolean). The values must match types. They don''t say extract title/author.
+      Hmm.\n\nLet''s parse: \"You MUST strictly adhere to the following schema to
+      reply:\n{\"description\": \"Summary of the article\", \"properties\": {\"title\":
+      {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\": [\"title\",
+      \"author\"], \"type\": \"object\", \"additionalProperties\": false}\"\n\nThis
+      is a JSON Schema where the intended instance has properties title and author?
+      Wait no: In JSON Schema, top-level keywords include \"description\", \"properties\",
+      \"required\", \"type\", \"additionalProperties\". This schema describes an object
+      that has properties \"title\" and \"author\"? Actually \"properties\" defines
+      properties of the instance. Thus an instance conforming to this schema should
+      be an object with title and author strings, required. The schema itself includes
+      description. But the schema is not the instance; the response must conform to
+      schema. So response should be {\"title\": \"...\", \"author\": \"...\"} only,
+      because additionalProperties false (in instance), required title/author. The
+      \"description\" in schema is metadata. The user says \"Response Format: ...
+      schema\". Yes, so output instance: title and author. Need summary? The schema
+      description \"Summary of the article\" maybe the object is summary? But properties
+      only title and author. So output title and author. Need JSON only. Use article
+      title and author. Ensure no markdown. Title \"Apples are tasty\", author \"Hadley
+      Wickham\". Final."}, {"content": [{"type": "text", "text": "\n# Apples are tasty\n\nBy
+      Hadley Wickham\nApples are delicious and tasty and I like to eat them.\nExcept
+      for red delicious, that is. They are NOT delicious.\n"}], "role": "user"}],
+      "response_format": {"type": "json_schema", "json_schema": {"name": "structured_data",
+      "description": "Summary of the article", "schema": {"description": "Summary
+      of the article", "properties": {"title": {"type": "string"}, "author": {"type":
+      "string"}}, "required": ["title", "author"], "type": "object", "additionalProperties":
+      false}}}, "seed": 1014}'
     headers:
       accept:
       - application/json
@@ -130,7 +162,7 @@ interactions:
       connection:
       - keep-alive
       content-length:
-      - '2879'
+      - '4480'
       content-type:
       - application/json
       host:
@@ -144,17 +176,26 @@ interactions:
   response:
     body:
       string: !!binary |
-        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
+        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
     headers:
       access-control-allow-credentials:
       - 'true'
@@ -165,7 +206,7 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 16 Dec 2026 01:25:10 GMT
+      - Tue, 22 Dec 2026 20:04:12 GMT
       server:
       - elb
       strict-transport-security:
@@ -175,66 +216,105 @@ interactions:
       vary:
       - accept-encoding,origin, access-control-request-method, access-control-request-headers
       via:
-      - 1.1 201d28088a80960bad0dc1a7e1603060.cloudfront.net (CloudFront)
+      - 1.1 06d82d76b8d29592f12bd05f6c83e016.cloudfront.net (CloudFront)
       x-amz-cf-id:
-      - Ht_yjtRx_w0c2s8jtfBobJE9oU2gljalGPu2IXEYXnNMyNfeS-79WA==
+      - hQC1Fp9ZJ5mGKHY8lMgtfi9c7z0xfjiyvS0ORlXH1Oh9n-94FAtDsw==
       x-amz-cf-pop:
-      - MSP50-P6
+      - MSP50-P4
       x-cache:
       - Miss from cloudfront
       x-content-type-options:
       - nosniff
+      x-ds-request-id:
+      - 52cf4ee2-f48d-49cd-adb5-9ed72e50dc1e
       x-ds-trace-id:
-      - 6557229acc2e08ab1961e904fae6cf94
+      - 93922687c3834f42608dfd44ae5ca355
+    http_version: HTTP/1.1
     status:
       code: 200
       message: OK
 - request:
-    body: '{"model": "deepseek-v4-flash", "stream": false, "messages": [{"content":
-      [{"type": "text", "text": "\n# Apples are tasty\n\nBy Hadley Wickham\nApples
-      are delicious and tasty and I like to eat them.\nExcept for red delicious, that
-      is. They are NOT delicious.\n"}], "role": "user"}, {"role": "assistant", "content":
-      [{"type": "text", "text": "{\"title\":\"Apples are tasty\",\"author\":\"Hadley
-      Wickham\"}"}], "reasoning_content": "We need answer to user. They provided an
-      article and system says response format schema JSON with description summary,
-      properties title author, required. Need summarize article? The prompt: \"# Apples
-      are tasty\n\nBy Hadley Wickham\nApples are delicious and tasty and I like to
-      eat them.\nExcept for red delicious, that is. They are NOT delicious.\"\n\nThey
-      want JSON schema response. Need include description summary, properties title
-      author, required. So JSON object with description, properties title author,
-      required [\"title\",\"author\"], type object, additionalProperties false. But
-      likely need fill properties? The schema as given defines response format: It
-      says Response Format: You MUST strictly adhere to following schema to reply:
-      {\"description\": \"Summary of the article\", \"properties\": {\"title\": {\"type\":
-      \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\": [\"title\",
+    body: '{"model": "deepseek-flash", "stream": false, "messages": [{"content": [{"type":
+      "text", "text": "\n# Apples are tasty\n\nBy Hadley Wickham\nApples are delicious
+      and tasty and I like to eat them.\nExcept for red delicious, that is. They are
+      NOT delicious.\n"}], "role": "user"}, {"role": "assistant", "content": [{"type":
+      "text", "text": "{\"title\":\"Apples are tasty\",\"author\":\"Hadley Wickham\"}"}],
+      "reasoning_content": "We need answer must strictly adhere schema. Need output
+      JSON object with description summary and properties title author required etc.
+      Need infer values. Article title \"Apples are tasty\", author \"Hadley Wickham\".
+      Description summary of article. Need JSON valid. AdditionalProperties false
+      at root? Schema says object with description, properties, required, type, additionalProperties
+      false. So only those keys. \"properties\" is object containing title schema
+      and author schema. Need likely not actual article values? This is a structured
+      output schema request. They say Response Format: MUST strictly adhere to following
+      schema to reply: {\"description\": \"Summary of the article\", \"properties\":
+      {\"title\": {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\":
+      [\"title\", \"author\"], \"type\": \"object\", \"additionalProperties\": false}.
+      This is a JSON schema itself, not an example? It asks reply adhering to schema.
+      We need produce JSON matching schema: an object with description string, properties
+      object with title/author schemas, required array, type object, additionalProperties
+      false. But the schema''s \"description\" is \"Summary of the article\" not actual
+      summary? Hmm.\n\nThis is typical function schema? They want response formatted
+      according to schema, i.e., a JSON object with fields description, properties,
+      required, type, additionalProperties. But \"description\": \"Summary of the
+      article\" value? Wait the schema shown is not a schema for extraction? It is
+      a JSON Schema object whose \"description\" field describes the schema as \"Summary
+      of the article\"; properties define title and author. If we strictly adhere,
+      we output a JSON Schema document, not extracted data. But that seems odd: user
+      gave article and schema. In these tasks, \"Response Format\" usually means output
+      JSON conforming to schema. But schema here is itself a schema; fields: description
+      (string), properties (object), required (array), type (string), additionalProperties
+      (boolean). The values must match types. They don''t say extract title/author.
+      Hmm.\n\nLet''s parse: \"You MUST strictly adhere to the following schema to
+      reply:\n{\"description\": \"Summary of the article\", \"properties\": {\"title\":
+      {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\": [\"title\",
+      \"author\"], \"type\": \"object\", \"additionalProperties\": false}\"\n\nThis
+      is a JSON Schema where the intended instance has properties title and author?
+      Wait no: In JSON Schema, top-level keywords include \"description\", \"properties\",
+      \"required\", \"type\", \"additionalProperties\". This schema describes an object
+      that has properties \"title\" and \"author\"? Actually \"properties\" defines
+      properties of the instance. Thus an instance conforming to this schema should
+      be an object with title and author strings, required. The schema itself includes
+      description. But the schema is not the instance; the response must conform to
+      schema. So response should be {\"title\": \"...\", \"author\": \"...\"} only,
+      because additionalProperties false (in instance), required title/author. The
+      \"description\" in schema is metadata. The user says \"Response Format: ...
+      schema\". Yes, so output instance: title and author. Need summary? The schema
+      description \"Summary of the article\" maybe the object is summary? But properties
+      only title and author. So output title and author. Need JSON only. Use article
+      title and author. Ensure no markdown. Title \"Apples are tasty\", author \"Hadley
+      Wickham\". Final."}, {"content": [{"type": "text", "text": "\n# Apples are tasty\n\nBy
+      Hadley Wickham\nApples are delicious and tasty and I like to eat them.\nExcept
+      for red delicious, that is. They are NOT delicious.\n"}], "role": "user"}, {"role":
+      "assistant", "content": [{"type": "text", "text": "{\"title\":\"Apples are tasty\",\"author\":\"Hadley
+      Wickham\"}"}], "reasoning_content": "We need answer to user. They gave article
+      again. Need likely need extract structured JSON according schema. Previous assistant
+      did {\"title\":\"Apples are tasty\",\"author\":\"Hadley Wickham\"}. Now same.
+      Need provide JSON only? Format says MUST strictly adhere schema. So reply JSON
+      object with description summary, properties title author. Need include description
+      summary. In previous response omitted description? Actually previous had only
+      title author, not schema? Schema requires description plus properties? Wait
+      schema says object with description, properties, required, type, additionalProperties
+      false. This is a JSON Schema describing expected output, not output itself?
+      Hmm The \"Response Format:\" says You MUST strictly adhere to following schema
+      to reply: {\"description\": \"Summary of the article\", \"properties\": {\"title\":
+      {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\": [\"title\",
       \"author\"], \"type\": \"object\", \"additionalProperties\": false}\n\nThis
-      is a JSON Schema describing expected output? It has description \"Summary of
-      the article\", properties title and author. Required title author, additionalProperties
-      false. So we need output a JSON object with title and author fields, no description?
-      Wait ambiguity: The schema itself is a JSON object that includes \"description\":
-      \"Summary of the article\" as schema description, not required field. The actual
-      response schema: type object, properties title string, author string, required
-      title author, additionalProperties false. So output should be {\"title\":\"Apples
-      are tasty\",\"author\":\"Hadley Wickham\"}. No summary field because additionalProperties
-      false and description is schema metadata not property. The \"description\" key
-      in schema is metadata, not required output. We must output valid JSON with title
-      and author. Need ensure no extra. The title from article is \"Apples are tasty\",
-      author Hadley Wickham. Final only JSON."}, {"content": [{"type": "text", "text":
-      "\n# Apples are tasty\n\nBy Hadley Wickham\nApples are delicious and tasty and
-      I like to eat them.\nExcept for red delicious, that is. They are NOT delicious.\n"}],
-      "role": "user"}, {"role": "assistant", "content": [{"type": "text", "text":
-      "{\"title\":\"Apples are tasty\",\"author\":\"Hadley Wickham\"}"}], "reasoning_content":
-      "The user has sent the same message again. The previous response was just the
-      JSON object. Now they send the same article again. It seems they want me to
-      respond again \u2014 presumably the same schema-constrained JSON response. The
-      format says I must strictly adhere to the schema. So reply with the JSON object
-      again.\n\nI should just output the JSON. Perhaps they want the same answer.
-      Let me just do it."}, {"content": [{"type": "text", "text": "Generate the name
-      and age of a random person."}], "role": "user"}], "response_format": {"type":
-      "json_schema", "json_schema": {"name": "structured_data", "description": "",
-      "schema": {"properties": {"name": {"type": "string"}, "age": {"type": "integer"}},
-      "required": ["name", "age"], "type": "object", "additionalProperties": false}}},
-      "seed": 1014}'
+      is ambiguous: It is a schema for output object with properties title and author,
+      additionalProperties false, required title author. The \"description\" key in
+      schema is metadata, not output. So output should be {\"title\": ..., \"author\":
+      ...}. Previous did that. User repeats. Need answer same. Ensure valid JSON.
+      Maybe include summary? The schema''s top-level \"description\" is not a property?
+      Wait the schema object itself has keys description, properties, required, type,
+      additionalProperties. That''s a schema. It describes an object with properties
+      title and author. Thus output JSON should be {\"title\":\"Apples are tasty\",\"author\":\"Hadley
+      Wickham\"}. No extra. Final only. \nNeed not mention summary. Use exact title?
+      Article title \"Apples are tasty\". Author \"Hadley Wickham\". \nFinal JSON."},
+      {"content": [{"type": "text", "text": "Generate the name and age of a random
+      person."}], "role": "user"}], "response_format": {"type": "json_schema", "json_schema":
+      {"name": "structured_data", "description": "", "schema": {"properties": {"name":
+      {"type": "string"}, "age": {"type": "integer"}}, "required": ["name", "age"],
+      "type": "object", "additionalProperties": false}}}, "seed": 1014}'
     headers:
       accept:
       - application/json
@@ -243,7 +323,7 @@ interactions:
       connection:
       - keep-alive
       content-length:
-      - '3457'
+      - '6471'
       content-type:
       - application/json
       host:
@@ -257,15 +337,16 @@ interactions:
   response:
     body:
       string: !!binary |
-        KLUv/QBIjQ4AhmNmJCBtrAPh9Olqj+7BbaMQCCmiFZAbGIEkeagC/1TctRIKAQgROF4AVQBcANLV
-        Yl2CG3yXKKw3sxcdu7rrjSAKB+aemNvXI25RulIUpnEwjYCGst54Lkt2dRjf5GiSIgOY69jXJ+MG
-        hnh1xrEwkOYscxSGYh0Bq1gapFEwmkNRMDAcxoKb9vX2Lglwpa5CojK02uAqSwuV3VSeKxmywB9d
-        7dCrkjui7BIeEHww9rK8+qRh1h+G9o/6A2NPUnQJuhNb8Gf9YWnhH8nXJ+QJI7v6hDv7de/XOYry
-        knWGtpsDh7GX5cP1gw9yFUURuN4MUU5QjK4mZ4gH6ewIgQKsxI61spsKwefYXKm9aCF0lVmkRTlp
-        iyLRtQ4ogJsvQg0OEAi0Wb7IA0udK8kIUW4Yp2ap7BL0DwCMLXlSKbaTNwIYts3uojSa42BKw2mM
-        s3CwpfHSOEzj6xM+OUmG4IM8JJ490VeTRVm6n7R47sGOLZswzWTR2LFll6x39HZye6gGY4l2xnnl
-        OFeLsqw3ZIc4H3OSopwiVwuTT3H2VxMAQBX00+/qNx9DGasEQtcGUzmQhYRBLUIQZK6pb6cA0bSZ
-        w4ioDY+V8bYTtnE2cWI62IIU
+        KLUv/QBIjBAAZil2JDCN88AXWUt2JkRObkS2KceK67WKs0Wl0V97A31iXtPAwsAABG0AaABqAOwd
+        ujNe3JFWtizuCXNvyYqxeKLdhGxhWOzdIH2NFT9nUaKA6Hap2/Hi2I5KVo0DgR7QAz2Nxa6fdW2s
+        eFL4HSVJ2+LZa7z4Wz84UFbckPNoGM1BmsRROM1BFI8DNQoGekCKR0McroEaXuwgWwL7HlK2fVLJ
+        uy6T/ZovQoJCwX6D9X3ZerdKJbP3JUmrtLLfK779fn9yWPXeU0TX7ShJ6MvWIZxtbZ+230JkMuGk
+        zrqy4kvjWBz1hHGkOHqHEhFuQoNlFXbA0eKoJZscWXjxz/5JGyv+GSrGaS52B1qlCY2sLryg0Ln9
+        fik0RirZ90kuwf40sAuB157JfYDpoFtvGKWu6xOFEl2lrciA9cmE32CUTNqWQp+vzzr91oaxst5+
+        v/0UYUYzWjx7vz9JP9F9nx7WxYk+X4Jd9IStm2xbshkXfiBHYw1jTONxDqQ1Hsc5HAakMa6ZxnE8
+        vPgnrFLtyYSSiOz3irO6MA3GHUoGfJF+jbXKt4Q5K4dzYbh+jTW2LPYI2beLKMjDRPb0WT0erJgG
+        s9hnQ9CPvCRplSZWDReW6DsvntRZ18hzOKGEAxMAQBX002/vN9eRhSQctEoAfG0wlQNZSBjUIgRB
+        5pr6dhYggmw2oYtAhOYxjGVSK6MgtbAFNAEAAA==
     headers:
       access-control-allow-credentials:
       - 'true'
@@ -276,7 +357,7 @@ interactions:
       content-type:
       - application/json
       date:
-      - Wed, 16 Dec 2026 01:25:11 GMT
+      - Tue, 22 Dec 2026 20:04:14 GMT
       server:
       - elb
       strict-transport-security:
@@ -286,68 +367,109 @@ interactions:
       vary:
       - accept-encoding,origin, access-control-request-method, access-control-request-headers
       via:
-      - 1.1 201d28088a80960bad0dc1a7e1603060.cloudfront.net (CloudFront)
+      - 1.1 06d82d76b8d29592f12bd05f6c83e016.cloudfront.net (CloudFront)
       x-amz-cf-id:
-      - Fg8R08LCHyRmJ4XiDET2dL7S-tvcSNKyAy24fjzoTkBgXQl6wMjjPw==
+      - 7IQ5C8hNIr2Bk4BSUennNkXJCnyD8iXOlPM2cIexPYo_rCfEIUxl3g==
       x-amz-cf-pop:
-      - MSP50-P6
+      - MSP50-P4
       x-cache:
       - Miss from cloudfront
       x-content-type-options:
       - nosniff
+      x-ds-request-id:
+      - 494d38e6-9692-4957-8dc5-5fc8dc04659e
       x-ds-trace-id:
-      - b583a3a80c7c4d2201154e0382065bff
+      - f8d1a27c395b6bca8ce7115e5eb7a603
+    http_version: HTTP/1.1
     status:
       code: 200
       message: OK
 - request:
-    body: '{"model": "deepseek-v4-flash", "stream": true, "messages": [{"content":
-      [{"type": "text", "text": "\n# Apples are tasty\n\nBy Hadley Wickham\nApples
-      are delicious and tasty and I like to eat them.\nExcept for red delicious, that
-      is. They are NOT delicious.\n"}], "role": "user"}, {"role": "assistant", "content":
-      [{"type": "text", "text": "{\"title\":\"Apples are tasty\",\"author\":\"Hadley
-      Wickham\"}"}], "reasoning_content": "We need answer to user. They provided an
-      article and system says response format schema JSON with description summary,
-      properties title author, required. Need summarize article? The prompt: \"# Apples
-      are tasty\n\nBy Hadley Wickham\nApples are delicious and tasty and I like to
-      eat them.\nExcept for red delicious, that is. They are NOT delicious.\"\n\nThey
-      want JSON schema response. Need include description summary, properties title
-      author, required. So JSON object with description, properties title author,
-      required [\"title\",\"author\"], type object, additionalProperties false. But
-      likely need fill properties? The schema as given defines response format: It
-      says Response Format: You MUST strictly adhere to following schema to reply:
-      {\"description\": \"Summary of the article\", \"properties\": {\"title\": {\"type\":
-      \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\": [\"title\",
+    body: '{"model": "deepseek-flash", "stream": true, "messages": [{"content": [{"type":
+      "text", "text": "\n# Apples are tasty\n\nBy Hadley Wickham\nApples are delicious
+      and tasty and I like to eat them.\nExcept for red delicious, that is. They are
+      NOT delicious.\n"}], "role": "user"}, {"role": "assistant", "content": [{"type":
+      "text", "text": "{\"title\":\"Apples are tasty\",\"author\":\"Hadley Wickham\"}"}],
+      "reasoning_content": "We need answer must strictly adhere schema. Need output
+      JSON object with description summary and properties title author required etc.
+      Need infer values. Article title \"Apples are tasty\", author \"Hadley Wickham\".
+      Description summary of article. Need JSON valid. AdditionalProperties false
+      at root? Schema says object with description, properties, required, type, additionalProperties
+      false. So only those keys. \"properties\" is object containing title schema
+      and author schema. Need likely not actual article values? This is a structured
+      output schema request. They say Response Format: MUST strictly adhere to following
+      schema to reply: {\"description\": \"Summary of the article\", \"properties\":
+      {\"title\": {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\":
+      [\"title\", \"author\"], \"type\": \"object\", \"additionalProperties\": false}.
+      This is a JSON schema itself, not an example? It asks reply adhering to schema.
+      We need produce JSON matching schema: an object with description string, properties
+      object with title/author schemas, required array, type object, additionalProperties
+      false. But the schema''s \"description\" is \"Summary of the article\" not actual
+      summary? Hmm.\n\nThis is typical function schema? They want response formatted
+      according to schema, i.e., a JSON object with fields description, properties,
+      required, type, additionalProperties. But \"description\": \"Summary of the
+      article\" value? Wait the schema shown is not a schema for extraction? It is
+      a JSON Schema object whose \"description\" field describes the schema as \"Summary
+      of the article\"; properties define title and author. If we strictly adhere,
+      we output a JSON Schema document, not extracted data. But that seems odd: user
+      gave article and schema. In these tasks, \"Response Format\" usually means output
+      JSON conforming to schema. But schema here is itself a schema; fields: description
+      (string), properties (object), required (array), type (string), additionalProperties
+      (boolean). The values must match types. They don''t say extract title/author.
+      Hmm.\n\nLet''s parse: \"You MUST strictly adhere to the following schema to
+      reply:\n{\"description\": \"Summary of the article\", \"properties\": {\"title\":
+      {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\": [\"title\",
+      \"author\"], \"type\": \"object\", \"additionalProperties\": false}\"\n\nThis
+      is a JSON Schema where the intended instance has properties title and author?
+      Wait no: In JSON Schema, top-level keywords include \"description\", \"properties\",
+      \"required\", \"type\", \"additionalProperties\". This schema describes an object
+      that has properties \"title\" and \"author\"? Actually \"properties\" defines
+      properties of the instance. Thus an instance conforming to this schema should
+      be an object with title and author strings, required. The schema itself includes
+      description. But the schema is not the instance; the response must conform to
+      schema. So response should be {\"title\": \"...\", \"author\": \"...\"} only,
+      because additionalProperties false (in instance), required title/author. The
+      \"description\" in schema is metadata. The user says \"Response Format: ...
+      schema\". Yes, so output instance: title and author. Need summary? The schema
+      description \"Summary of the article\" maybe the object is summary? But properties
+      only title and author. So output title and author. Need JSON only. Use article
+      title and author. Ensure no markdown. Title \"Apples are tasty\", author \"Hadley
+      Wickham\". Final."}, {"content": [{"type": "text", "text": "\n# Apples are tasty\n\nBy
+      Hadley Wickham\nApples are delicious and tasty and I like to eat them.\nExcept
+      for red delicious, that is. They are NOT delicious.\n"}], "role": "user"}, {"role":
+      "assistant", "content": [{"type": "text", "text": "{\"title\":\"Apples are tasty\",\"author\":\"Hadley
+      Wickham\"}"}], "reasoning_content": "We need answer to user. They gave article
+      again. Need likely need extract structured JSON according schema. Previous assistant
+      did {\"title\":\"Apples are tasty\",\"author\":\"Hadley Wickham\"}. Now same.
+      Need provide JSON only? Format says MUST strictly adhere schema. So reply JSON
+      object with description summary, properties title author. Need include description
+      summary. In previous response omitted description? Actually previous had only
+      title author, not schema? Schema requires description plus properties? Wait
+      schema says object with description, properties, required, type, additionalProperties
+      false. This is a JSON Schema describing expected output, not output itself?
+      Hmm The \"Response Format:\" says You MUST strictly adhere to following schema
+      to reply: {\"description\": \"Summary of the article\", \"properties\": {\"title\":
+      {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}}, \"required\": [\"title\",
       \"author\"], \"type\": \"object\", \"additionalProperties\": false}\n\nThis
-      is a JSON Schema describing expected output? It has description \"Summary of
-      the article\", properties title and author. Required title author, additionalProperties
-      false. So we need output a JSON object with title and author fields, no description?
-      Wait ambiguity: The schema itself is a JSON object that includes \"description\":
-      \"Summary of the article\" as schema description, not required field. The actual
-      response schema: type object, properties title string, author string, required
-      title author, additionalProperties false. So output should be {\"title\":\"Apples
-      are tasty\",\"author\":\"Hadley Wickham\"}. No summary field because additionalProperties
-      false and description is schema metadata not property. The \"description\" key
-      in schema is metadata, not required output. We must output valid JSON with title
-      and author. Need ensure no extra. The title from article is \"Apples are tasty\",
-      author Hadley Wickham. Final only JSON."}, {"content": [{"type": "text", "text":
-      "\n# Apples are tasty\n\nBy Hadley Wickham\nApples are delicious and tasty and
-      I like to eat them.\nExcept for red delicious, that is. They are NOT delicious.\n"}],
-      "role": "user"}, {"role": "assistant", "content": [{"type": "text", "text":
-      "{\"title\":\"Apples are tasty\",\"author\":\"Hadley Wickham\"}"}], "reasoning_content":
-      "The user has sent the same message again. The previous response was just the
-      JSON object. Now they send the same article again. It seems they want me to
-      respond again \u2014 presumably the same schema-constrained JSON response. The
-      format says I must strictly adhere to the schema. So reply with the JSON object
-      again.\n\nI should just output the JSON. Perhaps they want the same answer.
-      Let me just do it."}, {"content": [{"type": "text", "text": "Generate the name
-      and age of a random person."}], "role": "user"}, {"role": "assistant", "content":
-      [{"type": "text", "text": "{\"name\":\"Maya Thompson\",\"age\":34}"}], "reasoning_content":
-      "The user asks: \"Generate the name and age of a random person.\" The response
-      format requires JSON with name and age. I should produce a valid response matching
-      the schema. Just give a random name and age."}, {"content": [{"type": "text",
-      "text": "What is the name of the person?"}], "role": "user"}], "seed": 1014,
-      "stream_options": {"include_usage": true}}'
+      is ambiguous: It is a schema for output object with properties title and author,
+      additionalProperties false, required title author. The \"description\" key in
+      schema is metadata, not output. So output should be {\"title\": ..., \"author\":
+      ...}. Previous did that. User repeats. Need answer same. Ensure valid JSON.
+      Maybe include summary? The schema''s top-level \"description\" is not a property?
+      Wait the schema object itself has keys description, properties, required, type,
+      additionalProperties. That''s a schema. It describes an object with properties
+      title and author. Thus output JSON should be {\"title\":\"Apples are tasty\",\"author\":\"Hadley
+      Wickham\"}. No extra. Final only. \nNeed not mention summary. Use exact title?
+      Article title \"Apples are tasty\". Author \"Hadley Wickham\". \nFinal JSON."},
+      {"content": [{"type": "text", "text": "Generate the name and age of a random
+      person."}], "role": "user"}, {"role": "assistant", "content": [{"type": "text",
+      "text": "{\"name\":\"Maya Lindqvist\",\"age\":34}"}], "reasoning_content": "The
+      user asks a simple request, but the system prompt enforces a strict JSON schema
+      response with name and age. I should just output that.\n\nNote the earlier turns
+      show conflicting responses (my previous replies didn''t match schema). But I
+      must follow the schema now."}, {"content": [{"type": "text", "text": "What is
+      the name of the person?"}], "role": "user"}], "seed": 1014, "stream_options":
+      {"include_usage": true}}'
     headers:
       accept:
       - application/json
@@ -356,7 +478,7 @@ interactions:
       connection:
       - keep-alive
       content-length:
-      - '3661'
+      - '6739'
       content-type:
       - application/json
       host:
@@ -370,26 +492,26 @@ interactions:
   response:
     body:
       string: !!binary |
-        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
+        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
+        jcFio5KzJABT4AoBAAA=
     headers:
       access-control-allow-credentials:
       - 'true'
@@ -402,7 +524,7 @@ interactions:
       content-type:
       - text/event-stream; charset=utf-8
       date:
-      - Wed, 16 Dec 2026 01:25:11 GMT
+      - Tue, 22 Dec 2026 20:04:15 GMT
       server:
       - elb
       strict-transport-security:
@@ -412,17 +534,20 @@ interactions:
       vary:
       - accept-encoding,origin, access-control-request-method, access-control-request-headers
       via:
-      - 1.1 201d28088a80960bad0dc1a7e1603060.cloudfront.net (CloudFront)
+      - 1.1 06d82d76b8d29592f12bd05f6c83e016.cloudfront.net (CloudFront)
       x-amz-cf-id:
-      - koCs7nibkbsoFttwbWs9_On68xDoE7HH-slhojRH33XeMotS5XZEcQ==
+      - 8mI6WwiOfv_4Kg20vxVyPcBVfDT7qnBzktREm4EXq8qNQBcga4ci8A==
       x-amz-cf-pop:
-      - MSP50-P6
+      - MSP50-P4
       x-cache:
       - Miss from cloudfront
       x-content-type-options:
       - nosniff
+      x-ds-request-id:
+      - 60d7da53-c55a-4621-8840-a9e03e674408
       x-ds-trace-id:
-      - 058ef5d42c5e986154eb965dc27b9fd0
+      - 3cad098913b6d81eacb5c488779fa543
+    http_version: HTTP/1.1
     status:
       code: 200
       message: OK
