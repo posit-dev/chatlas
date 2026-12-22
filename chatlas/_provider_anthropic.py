@@ -1463,7 +1463,7 @@ def ChatBedrockAnthropic(
     model: Optional[str | Model] = None,
     max_tokens: int = 32000,
     reasoning: Optional["int | ReasoningEffort | ThinkingConfigEnabledParam"] = None,
-    cache: Literal["5m", "none"] = "5m",
+    cache: Literal["5m", "1h", "none"] = "5m",
     structured_output_mode: StructuredOutputMode = "auto",
     aws_secret_key: Optional[str] = None,
     aws_access_key: Optional[str] = None,
@@ -1555,10 +1555,8 @@ def ChatBedrockAnthropic(
         thinking](https://docs.claude.com/en/docs/build-with-claude/extended-thinking)
         for details.
     cache
-        How long to cache inputs? Defaults to "5m" (5-minute TTL), matching
-        `ChatAnthropic`. Set to "none" to disable caching. Note that Bedrock
-        only supports a 5-minute TTL (unlike the direct Anthropic API which
-        also offers "1h").
+        How long to cache inputs? Defaults to "5m" (five minutes). Set to
+        "none" to disable caching or "1h" to cache for one hour.
     structured_output_mode
         How to handle structured data extraction (i.e., `data_model`).
         See `ChatAnthropic` for details.
@@ -1692,7 +1690,7 @@ class AnthropicBedrockProvider(AnthropicProvider):
         aws_profile: str | None,
         aws_session_token: str | None,
         max_tokens: int = 32000,
-        cache: Literal["5m", "none"] = "5m",
+        cache: Literal["5m", "1h", "none"] = "5m",
         base_url: str | None,
         name: str = "AWS/Bedrock",
         kwargs: Optional["ChatBedrockClientArgs"] = None,
