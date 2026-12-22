@@ -815,17 +815,12 @@ class AnthropicProvider(
         else:
             writes_1h = writes if self._cache == "1h" else 0
         premium = writes_1h + (writes - writes_1h) * 0.25
-        input_tokens, output_tokens, cached_tokens = tokens
         # Bedrock returns a bare Claude name, omitting the region and provider
         # prefixes that determine the price of the requested model.
         price_model = (
             model.name if self.name == "AWS/Bedrock" else serving_model(completion)
         )
-        return get_token_cost(
-            self.name,
-            price_model,
-            (input_tokens + premium, output_tokens, cached_tokens),
-        )
+        return get_token_cost(self.name, price_model, tokens, premium=premium)
 
     def token_count(
         self,
