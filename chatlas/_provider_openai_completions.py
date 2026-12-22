@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import base64
-import warnings
 from typing import TYPE_CHECKING, Any, Callable, Literal, Optional, cast
 from urllib.parse import urlparse
 
@@ -23,8 +22,8 @@ from ._chat import Chat
 from ._connect import connect_viewer_headers
 from ._content import (
     Content,
-    ContentDocument,
     ContentAudio,
+    ContentDocument,
     ContentImageInline,
     ContentImageRemote,
     ContentJson,

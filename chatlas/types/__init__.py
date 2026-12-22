@@ -6,9 +6,9 @@ from .._chat import (  # noqa: A005
 from .._content import (
     AudioContentTypes,
     Content,
+    ContentAudio,
     ContentCitation,
     ContentDocument,
-    ContentAudio,
     ContentImage,
     ContentImageInline,
     ContentImageRemote,

@@ -6,6 +6,7 @@ import httpx
 import pytest
 from chatlas import AssistantTurn, ChatOpenAI, UserTurn, tool_web_search
 from chatlas._content import (
+    ContentAudio,
     ContentDocument,
     ContentImageInline,
     ContentJson,
@@ -17,9 +18,6 @@ from chatlas._content import (
 from chatlas._model import Model
 from chatlas._provider_bedrock import BedrockResponsesProvider
 from chatlas._provider_openai import OpenAIProvider, as_input_param
-from chatlas import ChatOpenAI, tool_web_search
-from chatlas._content import ContentAudio, ContentUploaded
-from chatlas._provider_openai import as_input_param
 from chatlas._provider_openai import (
     normalize_finish_reason as openai_normalize_finish_reason,
 )

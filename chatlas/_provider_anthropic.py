@@ -25,9 +25,9 @@ from ._connect import connect_viewer_headers
 from ._content import (
     PROVIDER_ANNOTATION_TYPES,
     Content,
+    ContentAudio,
     ContentCitation,
     ContentDocument,
-    ContentAudio,
     ContentImageInline,
     ContentImageRemote,
     ContentJson,

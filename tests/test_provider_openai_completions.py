@@ -5,10 +5,10 @@ import httpx
 import pytest
 from chatlas import ChatOpenAICompletions
 from chatlas._content import (
+    ContentAudio,
     ContentDocument,
     ContentImageInline,
     ContentPDF,
-    ContentAudio,
     ContentText,
     ContentThinking,
     ContentThinkingDelta,

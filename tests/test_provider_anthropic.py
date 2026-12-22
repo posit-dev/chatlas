@@ -40,6 +40,7 @@ from chatlas import (
 )
 from chatlas._chat import finalize_assistant_turn
 from chatlas._content import (
+    ContentAudio,
     ContentDocument,
     ContentImageInline,
     ContentJson,
@@ -55,8 +56,6 @@ from chatlas._provider_anthropic import (
     anthropic_fetch_result,
     serving_model,
 )
-from chatlas._content import ContentAudio, ContentUploaded
-from chatlas._provider_anthropic import _ANTHROPIC_FINISH_REASON_MAP, AnthropicProvider
 from chatlas._provider_anthropic import (
     normalize_finish_reason as anthropic_normalize_finish_reason,
 )
