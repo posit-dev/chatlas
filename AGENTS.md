@@ -35,8 +35,8 @@ AI-written docs in this repo tend to over-explain. This is the most common revie
 chatlas is the Python equivalent of the R package ellmer, whose source is in the sibling directory `../ellmer` (it has its own `CLAUDE.md` with a useful overview). Before implementing a feature or fix, check whether it already exists in ellmer and how it's done there.
 
 - By default, match ellmer. Any deviation needs a stated reason. Known intentional deviations:
-  - `chatlas.ChatOpenAI()` uses the Responses API, while `ellmer::chat_openai()` uses Completions. The counterparts are `ellmer::chat_openai_responses()` and `chatlas.ChatOpenAICompletions()`.
   - `.chat_structured()` sends registered tools by default (`include_tools=False` opts out).
+- `chatlas.ChatOpenAI()` and `ellmer::chat_openai()` both use the Responses API. For Chat Completions, the counterparts are `chatlas.ChatOpenAICompletions()` and `ellmer::chat_openai_compatible()`.
 - Any claim about what ellmer does, or used to do, must cite a file, function, or commit in `../ellmer`. Don't infer it from memory or code comments.
 - Third-party packages must be able to write a provider using only chatlas's public API. Don't make the provider contract depend on private modules.
 
