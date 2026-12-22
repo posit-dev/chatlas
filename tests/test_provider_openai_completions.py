@@ -22,7 +22,7 @@ from chatlas._provider_openai_completions import (
 )
 from chatlas._tools import Tool
 from chatlas._turn import AssistantTurn, UserTurn
-from openai.types.chat import ChatCompletion
+from openai.types.chat import ChatCompletion, ChatCompletionChunk
 from pydantic import BaseModel
 
 from .conftest import (
@@ -95,8 +95,6 @@ def test_refusal_with_a_data_model_reports_the_content_filter():
 
 
 def test_streamed_refusal_is_yielded_and_ends_the_turn():
-    from openai.types.chat import ChatCompletionChunk
-
     def chunk(delta, finish_reason=None):
         return ChatCompletionChunk.model_validate(
             {
@@ -133,8 +131,6 @@ def test_streamed_refusal_is_yielded_and_ends_the_turn():
 def test_streamed_refusal_with_empty_content_is_yielded():
     # Some servers send `content: ""` alongside the refusal instead of
     # omitting content entirely
-    from openai.types.chat import ChatCompletionChunk
-
     chunk = ChatCompletionChunk.model_validate(
         {
             "id": "chatcmpl-1",
@@ -310,8 +306,6 @@ def test_stream_content_extracts_reasoning_content():
 
 def test_stream_content_empty_reasoning_keeps_text():
     """Some backends send `reasoning_content: ""` alongside the text of a chunk."""
-    from openai.types.chat import ChatCompletionChunk
-
     provider = OpenAICompletionsProvider()
 
     def chunk(**delta):

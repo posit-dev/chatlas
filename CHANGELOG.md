@@ -104,7 +104,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `chat.app()` no longer fails on startup with shinychat 0.8.0 or later when the chat already has turns, and those earlier turns now appear in the app. To show them, `.app()` turns off shinychat's own conversation history; pass `history=True` to keep it instead. (#512)
 * `ChatSnowflake()` no longer errors with `ValueError: Unexpected streaming delta type: anthropic` when `claude-sonnet-5` uses extended thinking. The thinking is now shown and kept for later turns. (#431)
 * `ChatOpenAI()` now supports multi-turn conversations with OpenAI-compatible servers such as llama.cpp, and Chat Completions-based providers no longer drop streamed text from servers that send an empty `reasoning` field. (#444, #483)
-* `ChatOpenAICompletions()` and the providers built on it no longer return an empty response when the model refuses a request. You now get the refusal text and a warning, or a clear error for `.chat_structured()`. (#484)
+* `ChatOpenAI()`, `ChatOpenAICompletions()`, and the providers built on them no longer return an empty response when the model refuses a request. You now get the refusal text and a warning, or a clear error for `.chat_structured()`. (#484, #566)
 * `Chat.export()` and `interpolate_file()` now always use UTF-8, so they no longer fail or garble text on non-UTF-8 systems (e.g. Windows). (#437)
 * `content_image_file(resize="200x200!")` no longer errors on images larger than the target size, and `content_image_url()` no longer ignores `detail` for `data:` URLs. (#433, #467)
 * `ChatAnthropic()` citations now point to the right source when a tool returns documents as-is. (#381)
@@ -113,7 +113,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * The Inspect integration (e.g. `chat.to_solver()`) no longer crashes on conversations that include thinking content. (#493)
 * `params(top_k=)` is no longer sent as `top_logprobs` to OpenAI-based providers. (#412)
 * `ChatOpenAICompletions(seed=)` and the providers built on it no longer override a seed set with `.set_model_params(seed=)` or passed in a request's `kwargs`.
-* `ChatOpenAI()` no longer returns an empty response when the model refuses a request. You now get the refusal text and a warning, or a clear error for `.chat_structured()`. (#566)
 * `ChatCloudflare()` no longer errors when a response is just a number. (#454)
 
 
