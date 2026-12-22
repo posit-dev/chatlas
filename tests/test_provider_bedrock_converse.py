@@ -2081,6 +2081,42 @@ class TestStructuredOutputAndCaching:
 
         self.assert_cache_point(args, expected=False)
 
+    @pytest.mark.parametrize(
+        "model",
+        [
+            "anthropic.claude-sonnet-5-5",
+            "us.anthropic.claude-sonnet-5-5",
+            "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet-5-5",
+            "arn:aws:bedrock:us-east-1:123456789012:inference-profile/"
+            "us.anthropic.claude-sonnet-5-5",
+        ],
+    )
+    def test_cache_auto_recognizes_claude_through_an_arn(self, model: str):
+        from chatlas._provider_bedrock_converse import converse_cache_point_enabled
+
+        assert converse_cache_point_enabled("auto", model) is True
+
+    def test_cache_auto_leaves_an_application_inference_profile_arn_off(self):
+        from chatlas._provider_bedrock_converse import converse_cache_point_enabled
+
+        # An application inference profile's resource id is an opaque
+        # identifier, not a model id -- there's nothing to recognize without
+        # an extra API call.
+        arn = (
+            "arn:aws:bedrock:us-east-1:123456789012:"
+            "application-inference-profile/abcdef123456"
+        )
+        assert converse_cache_point_enabled("auto", arn) is False
+
+    def test_explicit_cache_overrides_an_application_inference_profile_arn(self):
+        from chatlas._provider_bedrock_converse import converse_cache_point_enabled
+
+        arn = (
+            "arn:aws:bedrock:us-east-1:123456789012:"
+            "application-inference-profile/abcdef123456"
+        )
+        assert converse_cache_point_enabled("5m", arn) is True
+
     def assert_cache_point(self, args, *, expected: bool):
         system = args.get("system")
         assert system is not None

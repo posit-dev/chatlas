@@ -360,8 +360,9 @@ class OpenAICompletionsProvider(
     def value_tokens(self, completion):
         usage, x_groq_usage = self._usage_and_x_groq_usage(completion)
         if usage is None:
-            # For some reason ChatGroq() includes tokens under completion.x_groq
-            # Groq does not support caching, so we set cached_tokens to 0
+            # For some reason ChatGroq() includes tokens under completion.x_groq.
+            # Groq does support prompt caching today, but x_groq's usage dict
+            # has no cached-token field, so cached_tokens is 0 here.
             if x_groq_usage is not None:
                 return (
                     x_groq_usage["prompt_tokens"],

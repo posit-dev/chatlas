@@ -369,6 +369,22 @@ def as_converse_tools(tools: dict[str, Tool | ToolBuiltIn]) -> ToolConfiguration
     return {"tools": [converse_tool_spec(tool) for tool in tools.values()]}
 
 
+def bedrock_model_id_from_arn(model: str) -> str:
+    """The model ID embedded in an ARN, or `model` unchanged if there isn't one.
+
+    Application inference profile ARNs end in an opaque ID, so they're unchanged.
+    """
+    if not model.startswith("arn:"):
+        return model
+    parts = model.split(":", 5)
+    if len(parts) != 6:
+        return model
+    resource_type, _, resource_id = parts[5].partition("/")
+    if resource_type in ("foundation-model", "inference-profile"):
+        return resource_id
+    return model
+
+
 def converse_cache_point_enabled(
     cache: Literal["auto", "5m", "1h", "none"], model: str
 ) -> bool:
@@ -377,7 +393,7 @@ def converse_cache_point_enabled(
         return False
     if cache in ("5m", "1h"):
         return True
-    model_id = bedrock_strip_region_prefix(model)
+    model_id = bedrock_strip_region_prefix(bedrock_model_id_from_arn(model))
     return model_id.startswith(("anthropic.", "amazon.nova"))
 
 
