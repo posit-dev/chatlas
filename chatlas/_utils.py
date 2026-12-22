@@ -8,6 +8,7 @@ import inspect
 import os
 import re
 import threading
+import time
 import weakref
 from contextlib import AbstractAsyncContextManager
 from typing import (
@@ -314,8 +315,8 @@ class LoopThread:
         self._release: Callable[[], None] | None = None
         self._portal_cm = start_blocking_portal()
         self._portal = self._portal_cm.__enter__()
-        self._thread = self._portal.call(threading.current_thread)
-        self._thread.name = name
+        self._loop = self._portal.call(asyncio.get_running_loop)
+        self._portal.call(threading.current_thread).name = name
         open_loop_threads.add(self)
 
     def run(self, coro: Coroutine[Any, Any, T]) -> T:
@@ -387,8 +388,12 @@ class LoopThread:
                 self._portal.call(self._portal.stop, True)
                 self._portal_cm.__exit__(None, None, None)
             except BaseException:
-                # e.g. Ctrl+C: finish cleaning up first, since there's no second try
-                self._thread.join(timeout)
+                # e.g. Ctrl+C: finish cleaning up first, since there's no second try.
+                # Before Python 3.13, a thread whose join() was interrupted can't be
+                # joined again, so wait on the loop instead.
+                deadline = time.monotonic() + timeout
+                while not self._loop.is_closed() and time.monotonic() < deadline:
+                    time.sleep(0.01)
                 raise
 
     def __deepcopy__(self, memo: dict[int, Any]) -> LoopThread:

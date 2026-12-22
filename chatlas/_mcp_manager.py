@@ -296,7 +296,7 @@ class MCPSessionManager:
                 await asyncio.wrap_future(loop_thread.hold(session_info.held_session()))
             self.add_session(session_info)
         except BaseException:
-            await asyncio.to_thread(loop_thread.close)
+            await stop_sessions_async([session_info])
             raise
         return session_info
 

@@ -1316,6 +1316,38 @@ class TestHeldSessions:
         assert wait_for_exit(int(pid_file.read_text()))
         assert not manager.has_open_sessions
 
+    @pytest.mark.asyncio
+    async def test_cancelled_rollback_leaves_no_process_when_threads_are_busy(
+        self, tmp_path, monkeypatch
+    ):
+        manager = MCPSessionManager()
+        rejected = asyncio.Event()
+
+        def reject(info):
+            rejected.set()
+            raise ValueError("Already connected")
+
+        monkeypatch.setattr(manager, "add_session", reject)
+        pid_file = tmp_path / "pid"
+        info = self.stateful_info(MCP_PID_FILE=str(pid_file))
+
+        loop = asyncio.get_running_loop()
+        loop.set_default_executor(ThreadPoolExecutor(max_workers=1))
+        unblock = threading.Event()
+        busy = asyncio.create_task(asyncio.to_thread(unblock.wait, 20))
+        try:
+            task = asyncio.create_task(manager.register_held_tools_async(info))
+            await asyncio.wait_for(rejected.wait(), 15)
+            await asyncio.sleep(0.1)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        finally:
+            unblock.set()
+            await busy
+
+        assert await asyncio.to_thread(wait_for_exit, int(pid_file.read_text()))
+
     def test_interrupted_registration_leaves_no_process(self, tmp_path):
         manager = MCPSessionManager()
         pid_file = tmp_path / "pid"
