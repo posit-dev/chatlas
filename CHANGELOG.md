@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Files uploaded with `chat.files` can now be reused later from their id, without uploading them again: `chat.chat("Summarize this.", chat.files.get("file_011CRabc..."))`. More generally, any object with a `to_content()` method is now accepted as chat input, so other packages can make their own objects usable in a chat. (#417)
 * `Chat` gains `.get_rounds()` and `.get_last_round()`, which group the conversation by user message: each `Round` holds a user message plus the tool calls, tool results, and reply it triggered. This makes it easier to build transcripts or review how the model responded to each message. (#506)
 * MCP support now covers the latest protocol revision (`2026-07-28`), and tool results keep more of what the server sends: `structuredContent` is passed to the model instead of being dropped, and `_meta` is available in `ContentToolResult.extra`, so servers can send client-only hints (e.g. shinychat display options) that the model never sees. (#456, #489, #490)
+* New `models_update_prices()` downloads the latest model prices, so you can see costs for newly released models without waiting for a chatlas release. (#395)
 
 ### Improvements
 

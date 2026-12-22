@@ -4,6 +4,7 @@ from typing import Any, Optional, cast
 import pytest
 from chatlas import AssistantTurn, ChatAnthropic, ChatGoogle, ChatOpenAI, UserTurn
 from chatlas._model import Model
+from chatlas._prices import prices_bundled
 from chatlas._provider_openai import OpenAIProvider
 from chatlas._provider_openai_azure import OpenAIAzureProvider
 from chatlas._tokens import (
@@ -206,7 +207,7 @@ def test_get_token_cost():
 
 def test_get_token_cost_handles_missing_input_price():
     """Some models (e.g. output-only video generation) have no `input` price."""
-    from chatlas._tokens import pricing_list
+    pricing_list = prices_bundled()["data"]
 
     entry = next((p for p in pricing_list if "input" not in p), None)
     assert entry is not None, "expected at least one price entry without 'input'"
@@ -265,7 +266,7 @@ class TokenPricePydantic(BaseModel):
 
 
 def test_prices_json_validates_against_typeddict():
-    from chatlas._tokens import pricing_list
+    pricing_list = prices_bundled()["data"]
 
     try:
         validated_entries = [TokenPricePydantic(**entry) for entry in pricing_list]

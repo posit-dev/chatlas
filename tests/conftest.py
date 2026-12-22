@@ -16,6 +16,7 @@ from chatlas import (
     content_pdf_file,
     content_pdf_url,
 )
+from chatlas import _prices
 from chatlas._content import ContentCitation, ContentText
 from pydantic import BaseModel
 from tenacity import retry, stop_after_attempt, wait_exponential
@@ -548,6 +549,15 @@ retry_api_call = retry(
     stop=stop_after_attempt(3),
     reraise=True,
 )
+
+
+@pytest.fixture(scope="session", autouse=True)
+def ignore_real_prices_cache(tmp_path_factory: pytest.TempPathFactory):
+    """Keep prices from a developer's own `models_update_prices()` out of tests."""
+    path = tmp_path_factory.mktemp("prices") / "prices.json"
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(_prices, "prices_cache_path", lambda: path)
+        yield
 
 
 @pytest.fixture
