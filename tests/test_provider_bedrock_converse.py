@@ -473,6 +473,19 @@ class TestContentSerialization:
         # so Converse would 400 without padding.
         assert messages[0]["content"][-1] == {"text": " "}
 
+    def test_text_before_trailing_document_is_still_padded(self):
+        # A text block elsewhere in the message satisfies Converse's generic
+        # "document needs a text block" rule, but Nova still 400s if a
+        # cachePoint lands directly after a trailing document -- this guards
+        # that the trailing-document check isn't dropped as "redundant" now
+        # that a document-without-text check also exists.
+        from chatlas._content import ContentPDF
+        from chatlas._provider_bedrock_converse import as_converse_messages
+
+        turns = [UserTurn(["intro", ContentPDF(data=b"doc", filename="report.pdf")])]
+        messages = as_converse_messages(turns)
+        assert messages[0]["content"][-1] == {"text": " "}
+
     def test_thinking_becomes_a_reasoning_content_block(self):
         from chatlas._content import ContentThinking
         from chatlas._provider_bedrock_converse import as_converse_content
