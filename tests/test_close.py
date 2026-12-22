@@ -138,13 +138,8 @@ def _make_mock_snowflake_modules():
     snowpark = MagicMock()
     snowpark.Session.builder = builder
 
-    root = MagicMock()
-    core = MagicMock()
-    core.Root = root
-
     snowflake = MagicMock()
     snowflake.snowpark = snowpark
-    snowflake.core = core
 
     return snowflake, session
 
@@ -153,7 +148,7 @@ def test_snowflake_provider_close():
     from chatlas import ChatSnowflake
 
     snowflake, session = _make_mock_snowflake_modules()
-    with patch.dict(sys.modules, {"snowflake": snowflake, "snowflake.snowpark": snowflake.snowpark, "snowflake.core": snowflake.core}):
+    with patch.dict(sys.modules, {"snowflake": snowflake, "snowflake.snowpark": snowflake.snowpark}):
         chat = ChatSnowflake(model="llama3.1-70b", account="a", user="u", password="p")
     chat.close()
     session.close.assert_called_once()
@@ -166,7 +161,7 @@ def test_snowflake_provider_close_ownership():
     from chatlas import ChatSnowflake
 
     snowflake, session = _make_mock_snowflake_modules()
-    with patch.dict(sys.modules, {"snowflake": snowflake, "snowflake.snowpark": snowflake.snowpark, "snowflake.core": snowflake.core}):
+    with patch.dict(sys.modules, {"snowflake": snowflake, "snowflake.snowpark": snowflake.snowpark}):
         chat = ChatSnowflake(model="llama3.1-70b", session=session)
     chat.close()
     # A caller-supplied session is not closed.

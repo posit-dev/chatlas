@@ -28,7 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Improvements
 
-* `pip install "chatlas[snowflake]"` no longer installs torch, so it's much lighter and now works on Python 3.13+. (#442)
+* `ChatSnowflake()` now supports the newest Claude models (e.g., `claude-sonnet-5-5`), images, PDFs, prompt caching (see `cache`), and structured output with nested data models. It also reports token usage for streamed responses. (#562)
+* `ChatSnowflake()` can now pick up credentials from `SNOWFLAKE_*` environment variables or Posit Workbench, and gains a `credentials` parameter for supplying your own (possibly expiring) token. (#562)
+* `pip install "chatlas[snowflake]"` is now much lighter, and works on Python 3.13+. (#442, #562)
 * `ChatOpenRouter()` now uses prompt caching for Claude models by default, which makes follow-up turns in long conversations much cheaper. Use `cache="1h"` to cache for longer or `cache="none"` to opt out. (#553)
 * `ChatOpenRouter()` now reports the actual cost of each request (previously always `None`), and its `.list_models()` returns OpenRouter's own prices and context lengths. (#514)
 * `ChatBedrockAnthropic(reasoning=)` now accepts an effort level such as `"high"`, as `ChatAnthropic()` does. Before, there was no way to enable thinking with its default model. (#448)
@@ -40,10 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changes
 
 * New default models (#500, #513, #540):
-  * `ChatAnthropic()`, `ChatBedrockAnthropic()`, `ChatBedrock()`, `ChatPosit()`: `claude-sonnet-5-5`
+  * `ChatAnthropic()`, `ChatBedrockAnthropic()`, `ChatBedrock()`, `ChatPosit()`, `ChatSnowflake()`: `claude-sonnet-5-5`
   * `ChatOpenAI()`, `ChatOpenAICompletions()`, `ChatOpenRouter()`: `gpt-6.1-terra` (`gpt-6*` models are now also recognized as reasoning models)
   * `ChatGoogle()`, `ChatVertex()`: `gemini-3.8-flash`
-  * `ChatSnowflake()`: `claude-sonnet-5`
   * `ChatDatabricks()`: `databricks-claude-sonnet-5`
   * `ChatDeepSeek()`: `deepseek-flash`
 * `ChatAnthropic()` and other Claude providers now default `max_tokens` to 32,000 (previously 4,096), so long responses are less likely to be cut off. (#516)
@@ -52,6 +53,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * `ChatOllama()` respects `OLLAMA_BASE_URL`, and `ChatBedrock()` respects the generic `AWS_ENDPOINT_URL` (Bedrock-specific variables still take precedence).
   * An explicit `base_url` always wins, now including in `ChatLMStudio()`, where `LMSTUDIO_BASE_URL` used to silently override it.
   * To confirm which endpoint a chat uses, check `chat.provider.base_url` (`None` if the provider can't determine it).
+* `ChatSnowflake()` now uses Snowflake's [Cortex REST API](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-rest-api) (#562):
+  * **If you log in with a password or single sign-on, you now also need to `pip install snowflake-snowpark-python`.** Key-pair and token authentication don't need it.
+  * Request `kwargs` (e.g., `chat.chat(..., kwargs=)`) and `turn.completion` now follow Anthropic's format for Claude models and OpenAI's Chat Completions format for all others.
+  * Usage is now recorded in Snowflake's `CORTEX_REST_API_USAGE_HISTORY` view.
 * `chat.provider.model` is deprecated; use `chat.model` instead. If you've written your own `Provider` subclass, pass `model=chatlas.types.Model("...")` to `Chat()` instead of to your provider, and accept the `model` argument its methods now receive (e.g. `chat_perform()`). (#502)
 * `.register_mcp_tools_http_stream_async()` no longer accepts an `http_client` in `transport_kwargs`. Use `.register_mcp_tools_async(url=..., http_client=lambda: httpx2.AsyncClient(...))` instead. (#462)
 * Structured output now works with more OpenAI-compatible providers, and with data models that have optional fields when using OpenAI models through `ChatOpenRouter()`. This is because most of these providers no longer use OpenAI's strict mode, which some backends reject; OpenAI itself, `ChatGroq()`, `ChatAzureOpenAICompletions()`, and `ChatPosit()` with `openai/` models are unchanged. If structured output becomes less reliable with your provider, pass `strict=True` to `ChatOpenAICompletions()`, `ChatOpenRouter()`, `ChatPortkey()`, or `ChatHuggingFace()`. (#446, #514)
