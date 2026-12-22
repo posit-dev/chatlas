@@ -112,7 +112,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * The Inspect integration (e.g. `chat.to_solver()`) no longer crashes on conversations that include thinking content. (#493)
 * `params(top_k=)` is no longer sent as `top_logprobs` to OpenAI-based providers. (#412)
 * `ChatOpenAICompletions(seed=)` and the providers built on it no longer override a seed set with `.set_model_params(seed=)` or passed in a request's `kwargs`.
-* `ChatOpenAI()` no longer returns an empty response when the model refuses a request. You now get the refusal text and a warning, or a clear error for `.chat_structured()`.
+* `ChatOpenAI()` no longer returns an empty response when the model refuses a request. You now get the refusal text and a warning, or a clear error for `.chat_structured()`. (#566)
 * `ChatCloudflare()` no longer errors when a response is just a number. (#454)
 
 
