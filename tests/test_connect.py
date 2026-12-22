@@ -25,9 +25,7 @@ def connect_env(monkeypatch):
 
 @pytest.fixture
 def viewer_token(monkeypatch):
-    monkeypatch.setattr(
-        "chatlas._connect._connect_viewer_token", lambda: "token"
-    )
+    monkeypatch.setattr("chatlas._connect._connect_viewer_token", lambda: "token")
 
 
 def test_viewer_token_forwarded_only_to_connect_gateway(connect_env, viewer_token):
@@ -35,9 +33,15 @@ def test_viewer_token_forwarded_only_to_connect_gateway(connect_env, viewer_toke
     assert headers == {CONNECT_VIEWER_TOKEN_HEADER: "token"}
 
     assert connect_viewer_headers("https://api.anthropic.com/v1") == {}
-    assert connect_viewer_headers("https://evil.example.com/__gateway__/anthropic/guid/v1") == {}
+    assert (
+        connect_viewer_headers("https://evil.example.com/__gateway__/anthropic/guid/v1")
+        == {}
+    )
     # A host that only shares a string prefix with the server is not the server.
-    assert connect_viewer_headers("https://connect.example.com.evil.com/__gateway__/x") == {}
+    assert (
+        connect_viewer_headers("https://connect.example.com.evil.com/__gateway__/x")
+        == {}
+    )
 
 
 def test_viewer_token_never_sent_off_connect(monkeypatch, viewer_token):
@@ -143,13 +147,14 @@ class FakeConnect:
         }
         self.token: "str | None" = "token-1"
         self.exchanges: list[dict[str, str]] = []
+        self.associations_status = 200
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
         assert request.headers["Authorization"] == "Key connect-key"
         path = request.url.path.removeprefix("/__api__/v1/")
         if path == "content/content-1/oauth/integrations/associations":
             return httpx2.Response(
-                200,
+                self.associations_status,
                 json=[
                     {
                         "oauth_integration_guid": guid,
@@ -245,6 +250,19 @@ def test_viewer_not_logged_in(connect):
     connect.token = None
     with pytest.raises(ConnectCredentialsError, match="log in"):
         snowflake_credentials()
+
+
+def test_connect_without_oauth_integrations_support(connect, monkeypatch):
+    monkeypatch.setenv("SNOWFLAKE_TOKEN", "shared")
+    connect.associations_status = 404
+    assert resolve_access(account="acct").authorization() == "Bearer shared"
+
+
+def test_failed_lookup_does_not_fall_back_to_shared_credentials(connect, monkeypatch):
+    monkeypatch.setenv("SNOWFLAKE_TOKEN", "shared")
+    connect.associations_status = 500
+    with pytest.raises(ConnectCredentialsError, match="HTTP 500"):
+        resolve_access(account="acct")
 
 
 def test_no_viewer_credentials_without_a_viewer(connect, monkeypatch):

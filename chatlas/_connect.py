@@ -67,9 +67,16 @@ def connect_viewer_credentials(
         return None
 
     api = ConnectApi(server, api_key)
+    try:
+        associations = api.get(
+            f"content/{content_guid}/oauth/integrations/associations"
+        )
+    except ConnectNotFoundError:
+        return None  # This version of Connect predates OAuth integrations
+
     # Don't rely on OAuth's `resource` parameter to pick the integration: Connect
     # can ignore it and return a token for some other service.
-    for x in api.get(f"content/{content_guid}/oauth/integrations/associations"):
+    for x in associations:
         if x["oauth_integration_template"] != template:
             continue
         if x.get("oauth_integration_auth_type", "Viewer") != "Viewer":
@@ -93,6 +100,10 @@ class ConnectCredentialsError(RuntimeError):
     pass
 
 
+class ConnectNotFoundError(ConnectCredentialsError):
+    pass
+
+
 class ConnectApi:
     def __init__(self, server: str, api_key: str):
         self._url = f"{server.rstrip('/')}/__api__/v1"
@@ -113,7 +124,12 @@ class ConnectApi:
     @staticmethod
     def _json(response: httpx2.Response) -> Any:
         if response.status_code != 200:
-            raise ConnectCredentialsError(
+            error = (
+                ConnectNotFoundError
+                if response.status_code == 404
+                else ConnectCredentialsError
+            )
+            raise error(
                 "Couldn't get the viewer's credentials from Posit Connect: "
                 f"HTTP {response.status_code} {response.text[:200]}"
             )
