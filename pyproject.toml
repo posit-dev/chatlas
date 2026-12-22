@@ -7,7 +7,6 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
   "requests",
-  "anyio>=4.0",
   "httpx",
   "httpx2",
   "platformdirs",
@@ -104,7 +103,8 @@ docs = [
     "numpy",
 ]
 mcp = [
-    "mcp>=2.0.0;python_version>='3.10'"
+    "mcp>=2.0.0;python_version>='3.10'",
+    "anyio>=4.9",
 ]
 eval = [
     # inspect-ai 0.3.283 adapted its Anthropic provider to anthropic SDK 2.0 and

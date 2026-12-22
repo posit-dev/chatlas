@@ -24,7 +24,6 @@ from typing import (
 
 import httpx
 import httpx2
-from anyio.from_thread import start_blocking_portal
 
 from ._typing_extensions import ParamSpec, TypedDict, TypeGuard
 
@@ -267,6 +266,8 @@ def run_coro_sync(coro: Coroutine[Any, Any, T]) -> T:
     except RuntimeError:
         return asyncio.run(coro)
 
+    from anyio.from_thread import start_blocking_portal
+
     with start_blocking_portal() as portal:
         return portal.call(lambda: coro)
 
@@ -304,6 +305,9 @@ class LoopThread:
     """
 
     def __init__(self, name: str) -> None:
+        # Only installed with the `mcp` extra
+        from anyio.from_thread import start_blocking_portal
+
         self.name = name
         self._closed = False
         self._lock = threading.Lock()
