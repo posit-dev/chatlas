@@ -425,6 +425,32 @@ class TestContentSerialization:
         # a regression to per-turn numbering would produce "document-0" twice.
         assert names == ["document-0", "document-2"]
 
+    def test_trailing_document_gets_a_padding_text_block(self):
+        from chatlas._content import ContentPDF
+        from chatlas._provider_bedrock_converse import as_converse_messages
+
+        turns = [UserTurn([ContentPDF(data=b"doc", filename="report.pdf")])]
+        messages = as_converse_messages(turns)
+        assert messages[0]["content"] == [
+            {
+                "document": {
+                    "format": "pdf",
+                    "name": "document-0",
+                    "source": {"bytes": b"doc"},
+                }
+            },
+            {"text": " "},
+        ]
+
+    def test_document_followed_by_text_is_not_padded(self):
+        from chatlas._content import ContentPDF
+        from chatlas._provider_bedrock_converse import as_converse_messages
+
+        turns = [UserTurn([ContentPDF(data=b"doc", filename="report.pdf"), "ok"])]
+        messages = as_converse_messages(turns)
+        assert messages[0]["content"][-1] == {"text": "ok"}
+        assert len(cast(list, messages[0]["content"])) == 2
+
     def test_thinking_becomes_a_reasoning_content_block(self):
         from chatlas._content import ContentThinking
         from chatlas._provider_bedrock_converse import as_converse_content

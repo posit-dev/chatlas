@@ -86,6 +86,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * `content_pdf_url()` and `content_document_url()` now work: chatlas downloads the file, since Bedrock can't fetch URLs itself. `content_image_url()` now gives a clear error; use `content_image_file()` instead. (#410)
   * Claude models older than 4.7 no longer fail with `400 Invalid API version` in `ChatBedrockAnthropic()` and `ChatBedrock(api="messages")` when anthropic SDK 2.0 is installed. (#493)
   * `ChatBedrock()` now enables prompt caching by default for Claude inference profiles in India (`in.`) and AWS GovCloud (`us-gov.`), as it already did in other regions. (#525)
+  * Sending only a PDF now works, as in `chat.chat_structured(content_pdf_file("report.pdf"), data_model=Report)`. Before, Bedrock rejected any message without text, and Amazon Nova also rejected messages that ended with a PDF.
 * Continuing, restoring, or switching models in an existing conversation is now more reliable:
   * Switching `chat.model` between Claude and non-Claude models now works: `ChatPosit()` sends requests to the right endpoint, and Claude providers (`ChatAnthropic()`, `ChatPosit()`, `ChatBedrock()`, etc.) no longer fail with `Invalid signature in thinking block` when the history contains reasoning from a non-Claude model. (#430)
   * `ChatAnthropic()` and `ChatBedrock()` no longer drop redacted thinking (`ChatBedrock()` only did so when streaming), which could cause errors in multi-turn conversations that use extended thinking with tool calls. (#508, #468)
