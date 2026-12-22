@@ -90,7 +90,8 @@ def resolve_access(
             if access is not None:
                 return access
 
-    params = {**read_connection(connection_name), **explicit}
+    connections_file = explicit.get("connections_file_path")
+    params = {**read_connection(connection_name, connections_file), **explicit}
 
     if credentials is not None:
         if not (params.get("account") or params.get("host")):
@@ -243,7 +244,8 @@ def connection_token_provider(
         if "token" in explicit:
             return lambda: params["token"]
         # Posit Workbench rotates the token in this file.
-        return lambda: read_connection(connection_name)["token"]
+        connections_file = explicit.get("connections_file_path")
+        return lambda: read_connection(connection_name, connections_file)["token"]
 
     return None
 
@@ -252,14 +254,21 @@ def bearer_access(
     params: dict[str, Any], token_provider: Callable[[], str]
 ) -> SnowflakeAccess:
     return SnowflakeAccess(
-        base_url=f"https://{params.get('host') or account_host(params['account'])}",
+        base_url=f"https://{account_host(params)}",
         authorization=lambda: f"Bearer {token_provider()}",
         role=params.get("role"),
     )
 
 
-def account_host(account: str) -> str:
+def account_host(params: dict[str, Any]) -> str:
     # https://docs.snowflake.com/en/user-guide/organizations-connect
+    if params.get("host"):
+        return params["host"]
+    account: str = params["account"]
+    region = params.get("region")
+    # Snowflake leaves its original region, us-west-2, out of hostnames.
+    if region and region != "us-west-2":
+        account = f"{account.partition('.')[0]}.{region}"
     domain = "cn" if ".cn-" in account.lower() else "com"
     return f"{account.replace('_', '-')}.snowflakecomputing.{domain}"
 
@@ -331,7 +340,9 @@ def load_rsa_key(
     return key if isinstance(key, RSAPrivateKey) else None
 
 
-def read_connection(name: Optional[str]) -> dict[str, Any]:
+def read_connection(
+    name: Optional[str], connections_file: Optional[str] = None
+) -> dict[str, Any]:
     """
     Read a named connection the way Snowflake's Python connector does.
 
@@ -343,6 +354,10 @@ def read_connection(name: Optional[str]) -> dict[str, Any]:
     env_connections = os.environ.get("SNOWFLAKE_CONNECTIONS")
     if env_connections:
         return parse_toml(env_connections).get(name, {})
+
+    if connections_file:
+        text = Path(connections_file).expanduser().read_text("utf-8")
+        return parse_toml(text).get(name, {})
 
     home = Path(os.environ.get("SNOWFLAKE_HOME", "~/.snowflake")).expanduser()
     if not home.exists():
