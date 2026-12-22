@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * New `update_model_prices()` downloads the latest model prices, so you can see costs for newly released models without waiting for a chatlas release. (#554)
 * `ChatOpenAI()`, `ChatAnthropic()`, `ChatAzureOpenAI()`, and most OpenAI-compatible providers now accept a function for `api_key`, which is called before each request. This keeps a long-running chat (e.g., in a Shiny app) working when its token expires. (#563)
 * New `ChatLlamaCpp()` provider for chatting with local models served by [llama.cpp](https://github.com/ggml-org/llama.cpp)'s built-in server. (#570)
+* Added video input for `ChatGoogle()`/`ChatVertex()` (Gemini is the only provider that accepts video): `content_video_file()` for small inline clips (mp4, mpeg, mov, avi, x-flv, mpg, webm, wmv, 3gpp), and `content_video_youtube()` to reference a public YouTube URL directly, with no upload and no MIME type. Passing either to a provider other than Gemini raises a clear `NotImplementedError`. For larger local video files, use `chat.files.upload()` instead.
 
 ### Improvements
 
