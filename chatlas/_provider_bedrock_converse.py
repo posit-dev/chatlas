@@ -847,13 +847,7 @@ class BedrockConverseProvider(
             # Converse supports only implicit 30-minute caching for GPT models.
             premium = completion["usage"].get("cacheWriteInputTokens", 0) * 0.25
 
-        input_tokens, output_tokens, cached_tokens = tokens
-        return get_token_cost(
-            self.name,
-            model.name,
-            (input_tokens + premium, output_tokens, cached_tokens),
-            prompt_tokens=input_tokens + cached_tokens,
-        )
+        return get_token_cost(self.name, model.name, tokens, premium=premium)
 
     def token_count(
         self,

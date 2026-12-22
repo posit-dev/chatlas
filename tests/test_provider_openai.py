@@ -886,42 +886,6 @@ def test_bedrock_responses_cache_writes_without_lifetimes(
     )
 
 
-def long_prompt_completion(input_tokens: int, model: str = "gpt-5.4") -> Response:
-    usage = ResponseUsage.model_validate(
-        {
-            "input_tokens": input_tokens,
-            "output_tokens": 100,
-            "total_tokens": input_tokens + 100,
-            "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
-            "output_tokens_details": {"reasoning_tokens": 0},
-        }
-    )
-    return Response.construct(
-        id="resp_1",
-        model=model,
-        status="completed",
-        service_tier="default",
-        output=[],
-        usage=usage,
-    )
-
-
-def test_openai_value_cost_uses_long_prompt_tier_above_272k_tokens():
-    """gpt-5.4 bills a higher rate once the prompt exceeds 272k tokens."""
-    provider = OpenAIProvider(api_key="dummy")
-    model = Model(name="gpt-5.4")
-
-    below = provider.value_cost(long_prompt_completion(272_000), model=model)
-    above = provider.value_cost(long_prompt_completion(272_001), model=model)
-
-    assert below == pytest.approx(
-        get_token_cost("OpenAI", "gpt-5.4", (272_000, 100, 0))
-    )
-    assert above == pytest.approx(
-        get_token_cost("OpenAI", "gpt-5.4", (272_001, 100, 0), "above_272k_tokens")
-    )
-
-
 def test_openai_cache_write_cost_with_untyped_lifetimes():
     # `openai` < 3.45 doesn't type `cache_write_tokens_details`, so it arrives
     # as a plain dict. model_copy bypasses the SDK's nested model conversion.

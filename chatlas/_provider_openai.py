@@ -538,13 +538,8 @@ class OpenAIProvider(
             )
             premium = 0.25 * ttl_30m + 1.5 * ttl_12h
 
-        input_tokens, output_tokens, cached_tokens = tokens
         return get_token_cost(
-            self.name,
-            model.name,
-            (input_tokens + premium, output_tokens, cached_tokens),
-            service_tier,
-            prompt_tokens=input_tokens + cached_tokens,
+            self.name, model.name, tokens, service_tier, premium=premium
         )
 
     def batch_result_turn(self, result, has_data_model: bool = False):

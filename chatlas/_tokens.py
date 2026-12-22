@@ -187,54 +187,13 @@ def get_price_info(name: str, model_name: str, variant: str = "") -> TokenPrice 
     return result
 
 
-# Some models charge more once a request's prompt passes a size threshold
-# (e.g. "above_200k_tokens", "above_272k_tokens_priority") -- the suffix after
-# "above_<N>k_tokens" is the same variant the request would otherwise use.
-LONG_PROMPT_VARIANT_RE = re.compile(r"^above_(\d+)k_tokens(?:_(.+))?$")
-
-
-def long_prompt_variant(
-    name: str, model_name: str, variant: str, prompt_tokens: int
-) -> str:
-    """
-    The pricing variant to use once `prompt_tokens` crosses this model's
-    long-prompt threshold, or `variant` unchanged if there is no such tier or
-    `prompt_tokens` doesn't exceed it.
-    """
-    # Providers sometimes report a variant name (e.g. OpenAI's service_tier
-    # "default") that has no row of its own and falls back to the baseline
-    # ("") price -- match the long-prompt tier the same way get_price_info()
-    # would resolve the baseline.
-    has_own_row = any(
-        item["provider"] == name
-        and item["model"] == model_name
-        and item.get("variant", "") == variant
-        for item in pricing_list
-    )
-    suffix = variant if has_own_row else ""
-
-    best_variant = variant
-    best_threshold = -1
-    for item in pricing_list:
-        if item["provider"] != name or item["model"] != model_name:
-            continue
-        match = LONG_PROMPT_VARIANT_RE.match(item.get("variant", ""))
-        if match is None or (match.group(2) or "") != suffix:
-            continue
-        threshold = int(match.group(1)) * 1000
-        if prompt_tokens > threshold and threshold > best_threshold:
-            best_threshold = threshold
-            best_variant = item.get("variant", "")
-    return best_variant
-
-
 def get_token_cost(
     name: str,
     model_name: str,
-    tokens: tuple[float, int, int],
+    tokens: tuple[int, int, int],
     variant: str = "",
     *,
-    prompt_tokens: int | None = None,
+    premium: float = 0.0,
 ) -> float | None:
     """
     Compute the cost of a turn.
@@ -246,32 +205,48 @@ def get_token_cost(
     model_name
         The model name (e.g., "gpt-5.4", "claude-sonnet-4-6", etc.)
     tokens
-        A tuple of (input_tokens, output_tokens, cached_input_tokens). Input
-        can include a fractional token equivalent for cache-write premiums.
+        A tuple of (input_tokens, output_tokens, cached_input_tokens).
     variant
         The pricing variant (e.g., "flex", "priority"). Defaults to "" (standard pricing).
-    prompt_tokens
-        The request's real prompt size (input tokens plus cached-read and
-        cache-write tokens, excluding any cache-write premium), used to pick a
-        model's long-prompt pricing tier (e.g. Gemini 2.5 Pro above 200k
-        tokens) when one applies. Omit when the caller doesn't know the real
-        prompt size, or the model has no such tier.
+    premium
+        Extra input tokens to bill for (e.g., for cache writes) that weren't part
+        of the prompt.
 
     Returns
     -------
     float | None
         The cost of the turn in USD, or None if the cost could not be calculated.
     """
-    if prompt_tokens is not None:
-        variant = long_prompt_variant(name, model_name, variant, prompt_tokens)
-
     price = get_price_info(name, model_name, variant)
     if price is None:
         return None
-    input_price = tokens[0] * (price.get("input", 0) / 1e6)
+    price = long_prompt_price(price, prompt_tokens=tokens[0] + tokens[2])
+    input_price = (tokens[0] + premium) * (price.get("input", 0) / 1e6)
     output_price = tokens[1] * (price.get("output", 0) / 1e6)
     cached_price = tokens[2] * (price.get("cached_input", 0) / 1e6)
     return input_price + output_price + cached_price
+
+
+# e.g. "above_200k_tokens" or, for a service tier, "above_272k_tokens_priority"
+LONG_PROMPT_VARIANT_RE = re.compile(r"^above_(\d+)k_tokens(?:_(.+))?$")
+
+
+def long_prompt_price(price: TokenPrice, prompt_tokens: int) -> TokenPrice:
+    """
+    The long-prompt counterpart of `price`, or `price` itself if the prompt is
+    within the limit or the model has no such rate.
+    """
+    result, limit = price, 0
+    for item in pricing_list:
+        if (item["provider"], item["model"]) != (price["provider"], price["model"]):
+            continue
+        match = LONG_PROMPT_VARIANT_RE.match(item.get("variant", ""))
+        if match is None or (match[2] or "") != price.get("variant", ""):
+            continue
+        threshold = int(match[1]) * 1000
+        if limit < threshold < prompt_tokens:
+            result, limit = item, threshold
+    return result
 
 
 def token_usage() -> list[TokenUsage] | None:

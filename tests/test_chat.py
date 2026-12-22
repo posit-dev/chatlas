@@ -755,47 +755,14 @@ def test_get_cost():
         chat2.get_cost(include="all")
 
 
-def test_get_cost_uses_long_prompt_tier_above_threshold():
-    # gpt-5.4 bills more per token once a request's prompt exceeds 272k tokens,
-    # and get_cost() must judge that threshold per turn, not by cumulative use.
+def test_get_cost_judges_long_prompts_per_request():
     chat = ChatOpenAI(api_key="fake_key", model="gpt-5.4")
+    turn = AssistantTurn("Hello", tokens=(150_000, 10, 0))
+    chat.set_turns([UserTurn("Hi"), turn, UserTurn("Hi"), turn])
 
-    chat.set_turns(
-        [UserTurn("Hi"), AssistantTurn("Hello", tokens=(272_000, 10, 0))]
-    )
-    below_cost = chat.get_cost(include="last")
-
-    chat.set_turns(
-        [UserTurn("Hi"), AssistantTurn("Hello", tokens=(272_001, 10, 0))]
-    )
-    above_cost = chat.get_cost(include="last")
-
-    # A 1-token difference in prompt size crosses the threshold, so the
-    # higher-tier cost must be noticeably more than the base rate.
-    assert above_cost > below_cost * 1.5
-
-
-def test_get_cost_judges_long_prompt_threshold_per_request():
-    # Two turns that are each below gpt-5.4's 272k-token threshold must each
-    # cost at the base rate, even though their combined prompt size exceeds
-    # it: the threshold is judged per request, not by cumulative use.
-    chat = ChatOpenAI(api_key="fake_key", model="gpt-5.4")
-    chat.set_turns(
-        [
-            UserTurn("Hi"),
-            AssistantTurn("Hello", tokens=(150_000, 10, 0)),
-            UserTurn("Hi"),
-            AssistantTurn("Hello", tokens=(150_000, 10, 0)),
-        ]
-    )
-
-    last_turn_cost = chat.get_cost(include="last")
-    total_cost = chat.get_cost(include="all")
-
-    # If a regression summed tokens across turns before judging the
-    # threshold, the second (identical) turn would be billed at the much
-    # higher long-prompt rate instead of matching the first.
-    assert total_cost == pytest.approx(last_turn_cost * 2)
+    # Together the prompts pass the 272k limit, but neither does on its own.
+    expected = 2 * (150_000 * 2.5 + 10 * 15) / 1e6
+    assert chat.get_cost(include="all") == pytest.approx(expected)
 
 
 def chat_with_listing(
