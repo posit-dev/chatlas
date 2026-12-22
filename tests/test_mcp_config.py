@@ -136,7 +136,7 @@ class TestRegisterFromConfig:
                 namespace="m",
                 include_tools=["multiply"],
             )
-            assert set(chat._tools) == {"m.multiply"}
+            assert set(chat._tools) == {"m_multiply"}
 
     def test_failure_undoes_the_whole_call(self, write_config):
         with ChatOpenAI() as chat:
