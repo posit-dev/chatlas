@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import functools
 import importlib.resources as resources
+import os
 from pathlib import Path
+from typing import Annotated
 
 import orjson
 import requests
 from platformdirs import user_cache_dir
-from pydantic import AwareDatetime, TypeAdapter, ValidationError
+from pydantic import AwareDatetime, Field, TypeAdapter, ValidationError
 
 from ._logging import logger
 from ._typing_extensions import NotRequired, TypedDict
@@ -16,6 +18,8 @@ PRICES_URL = "https://raw.githubusercontent.com/tidyverse/ellmer/refs/heads/main
 
 # The version of ellmer's prices.json format that this version of chatlas reads.
 SCHEMA_VERSION = 1
+
+NonNegativeFloat = Annotated[float, Field(ge=0, allow_inf_nan=False)]
 
 
 class TokenPrice(TypedDict):
@@ -27,11 +31,11 @@ class TokenPrice(TypedDict):
     """The provider name (e.g., "OpenAI", "Anthropic", etc.)"""
     model: str
     """The model name (e.g., "gpt-3.5-turbo", "claude-2", etc.)"""
-    cached_input: NotRequired[float]
+    cached_input: NotRequired[NonNegativeFloat]
     """The cost per user token in USD per million tokens for cached input"""
-    input: NotRequired[float]
+    input: NotRequired[NonNegativeFloat]
     """The cost per user token in USD per million tokens (absent for some output-only models, e.g. video generation)"""
-    output: NotRequired[float]
+    output: NotRequired[NonNegativeFloat]
     """The cost per assistant token in USD per million tokens"""
     variant: NotRequired[str]
     """The pricing variant (e.g., "flex", "priority", "batches")"""
@@ -77,7 +81,9 @@ def models_update_prices() -> bool:
 
     path = prices_cache_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(response.content)
+    tmp_path = path.with_suffix(f"{path.suffix}.tmp")
+    tmp_path.write_bytes(response.content)
+    os.replace(tmp_path, path)
     prices_get.cache_clear()
     return True
 

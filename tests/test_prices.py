@@ -87,6 +87,12 @@ def test_update_ignores_download_older_than_bundled_prices(
         (snapshot(data=[{"model": "x"}]), 200, ValueError, "not in the expected"),
         (snapshot(schema_version=2, data={}), 200, ValueError, "Update chatlas"),
         (snapshot(schema_version=0), 200, ValueError, "older format"),
+        (
+            snapshot(data=[{**NEW_PRICE, "input": -1.0}]),
+            200,
+            ValueError,
+            "not in the expected",
+        ),
     ],
 )
 def test_failed_update_keeps_existing_cache(
@@ -121,3 +127,21 @@ def test_failed_update_keeps_existing_cache(
 def test_unusable_cache_falls_back_to_bundled_prices(cache_path: Path, content: bytes):
     write_cache(cache_path, content)
     assert prices_get() == prices_bundled()
+
+
+def test_update_preserves_cache_if_write_fails(
+    cache_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    existing = snapshot(updated_at="2001-01-01T00:00:00Z")
+    write_cache(cache_path, existing)
+    mock_download(monkeypatch, snapshot(data=[{**NEW_PRICE, "input": 9.0}]))
+
+    def broken_replace(*args: Any, **kwargs: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(_prices.os, "replace", broken_replace)
+
+    with pytest.raises(OSError, match="disk full"):
+        models_update_prices()
+
+    assert cache_path.read_bytes() == existing
