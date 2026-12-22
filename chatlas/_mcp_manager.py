@@ -1,16 +1,36 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 import warnings
 from abc import ABC, abstractmethod
-from contextlib import AsyncExitStack
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Optional, Sequence
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    AsyncIterator,
+    Callable,
+    Iterator,
+    Optional,
+    Sequence,
+)
+
+import httpx2
 
 from ._tools import Tool, ToolBuiltIn
+from ._utils import LoopThread, lone_exception
 
 if TYPE_CHECKING:
     from mcp import Client, ClientSession
+    from mcp.types import DiscoverResult
+
+    from ._tools import MCPClientFactory
+
+
+class LegacyMCPServerError(RuntimeError):
+    """Raised when an MCP server only speaks a handshake-era (<=2025-11-25)
+    protocol revision, which requires a persistent session."""
 
 
 @dataclass
@@ -26,42 +46,98 @@ class SessionInfo(ABC):
     session: ClientSession | None = None
     tools: dict[str, Tool | ToolBuiltIn] = field(default_factory=dict)
 
-    # Background task management
-    ready_event: asyncio.Event = field(default_factory=asyncio.Event)
-    shutdown_event: asyncio.Event = field(default_factory=asyncio.Event)
-    exit_stack: AsyncExitStack = field(default_factory=AsyncExitStack)
-    task: asyncio.Task | None = None
-    error: asyncio.CancelledError | Exception | None = None
+    # Stateless registration state (modern, per-request protocol revisions)
+    protocol_version: str | None = None
+    discover_result: DiscoverResult | None = None
+
+    # The loop a held session lives on, or None if nothing is held open
+    loop_thread: LoopThread | None = None
 
     @abstractmethod
-    async def open_session(self) -> None: ...
+    def make_transport(self) -> Any:
+        """Create a fresh (un-entered) transport for a new client connection."""
+        ...
 
-    async def close_session(self) -> None:
-        await self.exit_stack.aclose()
+    @property
+    @abstractmethod
+    def location(self) -> str:
+        """Where the server is, for error messages (e.g. "at URL '...'")."""
+        ...
 
-    async def _connect(self, transport: Any) -> None:
+    @asynccontextmanager
+    async def held_session(self) -> AsyncIterator[None]:
+        async with self.connect() as client:
+            self.client = client
+            self.session = client.session
+            await self.request_tools()
+            yield
+
+    async def register_stateless(self) -> None:
+        """Negotiate era and list tools with a short-lived client.
+
+        Nothing is held open on return. Tools call the server through
+        ephemeral per-call clients. Raises `LegacyMCPServerError` if the
+        server only speaks a handshake-era protocol revision.
+        """
+        async with self.connect() as client:
+            self.protocol_version = client.session.protocol_version
+            self.discover_result = client.session.discover_result
+            if self.discover_result is not None:
+                await self.request_tools(client, client_factory=self.client_factory())
+        if self.discover_result is None:
+            raise LegacyMCPServerError(
+                f"MCP server '{self.name}' only speaks the legacy MCP protocol "
+                f"(revision {self.protocol_version}), which requires a "
+                "persistent session."
+            )
+
+    def client_factory(self) -> "MCPClientFactory":
+        """A factory of fresh clients pinned to the negotiated modern revision."""
+
+        def factory() -> "Client":
+            mcp = try_import_mcp()
+            if self.protocol_version is None or self.discover_result is None:
+                raise RuntimeError(
+                    "MCP server registration is incomplete; cannot create a client."
+                )
+            client = mcp.Client(
+                self.make_transport(),
+                mode=self.protocol_version,
+                prior_discover=self.discover_result,
+            )
+            # Validating needs the output schema, which a fresh client would
+            # have to list the server's tools again to get, on every call.
+            # The option needs mcp 2.4, which needs Python 3.11.
+            if sys.version_info >= (3, 11):
+                client.validate_tool_results = False
+            return client
+
+        return factory
+
+    @asynccontextmanager
+    async def connect(self) -> AsyncIterator[Client]:
         mcp = try_import_mcp()
         # mode="auto" probes `server/discover` to negotiate a 2026-07-28+
         # (stateless) protocol revision, falling back to the legacy
         # `initialize` handshake for older servers.
-        client = await self.exit_stack.enter_async_context(
-            mcp.Client(transport, mode="auto")
-        )
-        self.client = client
-        self.session = client.session
-        if not self.name:
-            server_info = client.server_info
-            self.name = (server_info.name if server_info else None) or "mcp"
+        async with mcp.Client(self.make_transport(), mode="auto") as client:
+            if not self.name:
+                server_info = client.server_info
+                self.name = (server_info.name if server_info else None) or "mcp"
+            yield client
 
-    async def request_tools(self) -> None:
-        if self.client is None:
+    async def request_tools(
+        self,
+        client: "Client | None" = None,
+        *,
+        client_factory: "MCPClientFactory | None" = None,
+    ) -> None:
+        client = client or self.client
+        if client is None:
             raise ValueError("Session must be opened before requesting tools.")
 
-        if self.include_tools and self.exclude_tools:
-            raise ValueError("Cannot specify both include_tools and exclude_tools.")
-
         # Request the MCP tools available
-        response = await self.client.list_tools()
+        response = await client.list_tools()
         tool_names = set(x.name for x in response.tools)
 
         # Warn if tools are mis-specified
@@ -96,9 +172,12 @@ class SessionInfo(ABC):
             # Only the chatlas-side name is namespaced: the server must still be
             # called with its own tool name, so don't mutate the MCP tool object
             name = f"{self.namespace}_{tool.name}" if self.namespace else tool.name
-            self_tools[name] = Tool.from_mcp(
-                session=self.client,
-                mcp_tool=tool,
+            self_tools[name] = Tool._from_mcp(
+                tool,
+                session=client if client_factory is None else None,
+                client_factory=client_factory,
+                loop=self.loop_thread if client_factory is None else None,
+                location=self.location,
                 name=name,
             )
 
@@ -110,13 +189,40 @@ class SessionInfo(ABC):
 class HTTPSessionInfo(SessionInfo):
     url: str = ""
     transport_kwargs: dict[str, Any] = field(default_factory=dict)
+    headers: dict[str, str] | None = None
+    http_client: Callable[[], httpx2.AsyncClient] | None = None
 
-    async def open_session(self):
+    def make_transport(self):
         try_import_mcp()
         from mcp.client.streamable_http import streamable_http_client
 
-        transport = streamable_http_client(self.url, **self.transport_kwargs)
-        await self._connect(transport)
+        if self.http_client is None and self.headers is None:
+            return streamable_http_client(self.url, **self.transport_kwargs)
+        return self.transport_with_client()
+
+    @asynccontextmanager
+    async def transport_with_client(self) -> AsyncIterator[Any]:
+        # A fresh HTTP client per connection, since one is bound to the event
+        # loop that created it. streamable_http_client() doesn't close a client
+        # it's given, so close it here.
+        from mcp.client.streamable_http import streamable_http_client
+
+        async with self.make_http_client() as http_client:
+            async with streamable_http_client(
+                self.url, http_client=http_client, **self.transport_kwargs
+            ) as streams:
+                yield streams
+
+    def make_http_client(self) -> httpx2.AsyncClient:
+        if self.http_client is not None:
+            return self.http_client()
+        # Matches the client that streamable_http_client() would otherwise create
+        timeout = httpx2.Timeout(30.0, read=300.0)
+        return httpx2.AsyncClient(headers=self.headers, timeout=timeout)
+
+    @property
+    def location(self) -> str:
+        return f"at URL '{self.url}'"
 
 
 @dataclass
@@ -125,7 +231,7 @@ class STDIOSessionInfo(SessionInfo):
     args: list[str] = field(default_factory=list)
     transport_kwargs: dict[str, Any] = field(default_factory=dict)
 
-    async def open_session(self):
+    def make_transport(self):
         mcp = try_import_mcp()
         from mcp.client.stdio import stdio_client
 
@@ -134,8 +240,11 @@ class STDIOSessionInfo(SessionInfo):
             args=self.args,
             **self.transport_kwargs,
         )
+        return stdio_client(server_params)
 
-        await self._connect(stdio_client(server_params))
+    @property
+    def location(self) -> str:
+        return f"with command '{' '.join([self.command, *self.args])}'"
 
 
 class MCPSessionManager:
@@ -146,147 +255,90 @@ class MCPSessionManager:
 
     @property
     def has_open_sessions(self) -> bool:
-        """Whether any MCP server sessions are currently registered."""
+        """Whether any MCP server sessions with held resources exist."""
+        return bool(self.open_session_names)
+
+    @property
+    def open_session_names(self) -> list[str]:
+        """Names of the MCP server sessions with held resources."""
+        return [
+            name
+            for name, session in self._mcp_sessions.items()
+            if session.loop_thread is not None
+        ]
+
+    @property
+    def has_registrations(self) -> bool:
+        """Whether any MCP servers (persistent or stateless) are registered."""
         return bool(self._mcp_sessions)
 
-    async def register_http_stream_tools(
-        self,
-        *,
-        url: str,
-        name: str | None,
-        include_tools: Sequence[str],
-        exclude_tools: Sequence[str],
-        namespace: str | None,
-        transport_kwargs: dict[str, Any],
-    ):
-        session_info = HTTPSessionInfo(
-            name=name or "",
-            url=url,
-            include_tools=include_tools,
-            exclude_tools=exclude_tools,
-            namespace=namespace,
-            transport_kwargs=transport_kwargs or {},
-        )
-
-        # Launch background task that runs until MCP session is *shutdown*
-        # N.B. this is needed since mcp sessions must be opened and closed in the same task
-        asyncio.create_task(self.open_session(session_info))
-
-        # Wait for a ready event from the task (signals that tools are registered)
-        await session_info.ready_event.wait()
-
-        # An error might have been caught in the background task
-        if session_info.error:
-            raise RuntimeError(
-                f"Failed to register tools from MCP server '{name}' at URL '{url}'"
-            ) from session_info.error
-
+    async def register_stateless_tools(
+        self, session_info: "SessionInfo"
+    ) -> "SessionInfo":
+        with registration_errors(session_info):
+            await session_info.register_stateless()
+        self.add_session(session_info)
         return session_info
 
-    async def register_stdio_tools(
-        self,
-        *,
-        command: str,
-        args: list[str],
-        name: str | None,
-        include_tools: Sequence[str],
-        exclude_tools: Sequence[str],
-        namespace: str | None,
-        transport_kwargs: dict[str, Any],
-    ):
-        session_info = STDIOSessionInfo(
-            name=name or "",
-            command=command,
-            args=args,
-            include_tools=include_tools,
-            exclude_tools=exclude_tools,
-            namespace=namespace,
-            transport_kwargs=transport_kwargs or {},
-        )
-
-        # Launch a background task to initialize the MCP server
-        # N.B. this is needed since mcp sessions must be opened and closed in the same task
-        asyncio.create_task(self.open_session(session_info))
-
-        # Wait for a ready event from the task (signals that tools are registered)
-        await session_info.ready_event.wait()
-
-        # An error might have been caught in the background task
-        if session_info.error:
-            raise RuntimeError(
-                f"Failed to register tools from MCP server '{name}' with command '{command} {args}'"
-            ) from session_info.error
-
-        return session_info
-
-    async def open_session(self, session_info: "SessionInfo"):
-        session_info.task = asyncio.current_task()
-
+    def register_held_tools(self, session_info: SessionInfo) -> SessionInfo:
+        loop_thread = LoopThread(f"MCP server {session_info.location}")
+        session_info.loop_thread = loop_thread
         try:
-            # Open the MCP session
-            await session_info.open_session()
-            # Request the tools
-            await session_info.request_tools()
-            # Make sure session can be added to the manager
+            with registration_errors(session_info):
+                loop_thread.hold(session_info.held_session()).result()
             self.add_session(session_info)
-        except (asyncio.CancelledError, Exception) as err:
-            # Keep the error so we can handle in the main task
-            session_info.error = err
-            # Make sure the session is closed
-            try:
-                await session_info.close_session()
-            except Exception:
-                pass
-            return
-        finally:
-            # Whether successful or not, set ready state to prevent deadlock
-            session_info.ready_event.set()
+        except BaseException:
+            loop_thread.close()
+            raise
+        return session_info
 
-        # If successful, wait for shutdown signal. This task may also be
-        # cancelled without a clean shutdown (e.g. the caller errors before
-        # calling cleanup, or the event loop is closing) -- close_session()
-        # must still run in that case, since it's the only thing that can
-        # close the underlying subprocess/transport, and it must run in this
-        # same task (that's the whole reason this is a background task).
-        # Leaving it unclosed leaks the subprocess and can deadlock the event
-        # loop's shutdown_asyncgens() pass trying to finalize it elsewhere.
+    async def register_held_tools_async(self, session_info: SessionInfo) -> SessionInfo:
+        loop_thread = LoopThread(f"MCP server {session_info.location}")
+        session_info.loop_thread = loop_thread
         try:
-            await session_info.shutdown_event.wait()
-        finally:
-            await session_info.close_session()
+            with registration_errors(session_info):
+                await asyncio.wrap_future(loop_thread.hold(session_info.held_session()))
+            self.add_session(session_info)
+        except BaseException:
+            await stop_sessions_async([session_info])
+            raise
+        return session_info
 
-    async def close_sessions(self, names: Optional[Sequence[str]] = None):
+    def close_sessions(self, names: Optional[Sequence[str]] = None):
+        sessions = self.remove_sessions(names)
+        stop_sessions(sessions)
+        return sessions
+
+    async def close_sessions_async(self, names: Optional[Sequence[str]] = None):
+        sessions = self.remove_sessions(names)
+        await stop_sessions_async(sessions)
+        return sessions
+
+    def remove_sessions(
+        self, names: Optional[Sequence[str]] = None
+    ) -> list[SessionInfo]:
+        """Forget sessions without stopping them; see `stop_sessions()`."""
         if names is None:
-            names = list(self._mcp_sessions.keys())
+            names = list(self._mcp_sessions)
 
         if isinstance(names, str):
             names = [names]
 
-        closed_sessions: list[SessionInfo] = []
+        removed: list[SessionInfo] = []
         for x in names:
-            session = await self.close_background_session(x)
-            if session is None:
-                continue
-            closed_sessions.append(session)
+            session = self.remove_session(x)
+            if session is not None:
+                removed.append(session)
 
-        return closed_sessions
-
-    async def close_background_session(self, name: str) -> SessionInfo | None:
-        session = self.remove_session(name)
-        if session is None:
-            return None
-
-        # Signal shutdown and wait for the task to finish
-        session.shutdown_event.set()
-        if session.task is not None:
-            await session.task
-
-        return session
+        return removed
 
     def add_session(self, session_info: SessionInfo) -> None:
         name = session_info.name
         if name in self._mcp_sessions:
-            raise ValueError(f"Already connected to an MCP server named: '{name}'.")
+            raise ValueError(
+                f"Already connected to an MCP server named: '{name}'. "
+                "Provide a different `name=` to register another one."
+            )
         self._mcp_sessions[name] = session_info
 
     def remove_session(self, name: str) -> SessionInfo | None:
@@ -301,6 +353,32 @@ class MCPSessionManager:
         return session
 
 
+@contextmanager
+def registration_errors(session_info: SessionInfo) -> Iterator[None]:
+    try:
+        yield
+    except LegacyMCPServerError:
+        raise
+    # Not CancelledError, which must propagate (e.g. for asyncio.wait_for())
+    except Exception as err:
+        name = f" '{session_info.name}'" if session_info.name else ""
+        raise RuntimeError(
+            f"Failed to register tools from MCP server{name} {session_info.location}"
+        ) from lone_exception(err)
+
+
+def stop_sessions(sessions: Sequence[SessionInfo]) -> None:
+    for session in sessions:
+        if session.loop_thread is not None:
+            session.loop_thread.close()
+
+
+async def stop_sessions_async(sessions: Sequence[SessionInfo]) -> None:
+    # Stopping a held session blocks until its server exits. Shielded since a
+    # cancelled caller has no other way to stop it.
+    await asyncio.shield(asyncio.to_thread(stop_sessions, sessions))
+
+
 def try_import_mcp():
     try:
         import mcp
@@ -309,5 +387,5 @@ def try_import_mcp():
     except ImportError:
         raise ImportError(
             "The `mcp` package is required to connect to MCP servers. "
-            "Install it with `pip install mcp`."
+            "Install it with `pip install 'chatlas[mcp]'`."
         )

@@ -1,11 +1,27 @@
 from __future__ import annotations
 
 import asyncio
+import atexit
+import concurrent.futures
 import functools
 import inspect
 import os
 import re
-from typing import Any, AsyncIterable, Awaitable, Callable, Iterable, TypeVar, cast
+import threading
+import time
+import weakref
+from contextlib import AbstractAsyncContextManager
+from typing import (
+    Any,
+    AsyncIterable,
+    Awaitable,
+    Callable,
+    Coroutine,
+    Generic,
+    Iterable,
+    TypeVar,
+    cast,
+)
 
 import httpx
 import httpx2
@@ -226,3 +242,180 @@ def html_escape(text: str, attr: bool = True) -> str:
     for key, value in table.items():
         text = text.replace(key, value)
     return text
+
+
+def lone_exception(err: Exception) -> Exception:
+    """
+    The exception inside an exception group that holds just one (as anyio's
+    task groups raise, e.g. from the `mcp` package's transports), else `err`.
+    """
+    inner = getattr(err, "exceptions", None)
+    if isinstance(inner, tuple) and len(inner) == 1 and isinstance(inner[0], Exception):
+        return lone_exception(inner[0])
+    return err
+
+
+def run_coro_sync(coro: Coroutine[Any, Any, T]) -> T:
+    """Run a coroutine to completion from synchronous code.
+
+    Inside an already-running event loop (e.g. a Jupyter notebook cell), the
+    coroutine runs on a worker thread's own loop, and the caller blocks until
+    it's done.
+    """
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+
+    from anyio.from_thread import start_blocking_portal
+
+    with start_blocking_portal() as portal:
+        return portal.call(lambda: coro)
+
+
+class BlockingCall(Generic[T]):
+    """
+    A synchronous callable that blocks on an async function (on `loop`, if
+    given). Async callers can await `.call_async()` instead.
+    """
+
+    def __init__(
+        self,
+        async_fn: Callable[..., Coroutine[Any, Any, T]],
+        loop: LoopThread | None = None,
+    ):
+        self.async_fn = async_fn
+        self.loop = loop
+
+    def __call__(self, *args: Any, **kwargs: Any) -> T:
+        if self.loop is not None:
+            return self.loop.run(self.async_fn(*args, **kwargs))
+        return run_coro_sync(self.async_fn(*args, **kwargs))
+
+    async def call_async(self, *args: Any, **kwargs: Any) -> T:
+        if self.loop is not None:
+            return await self.loop.run_async(self.async_fn(*args, **kwargs))
+        return await self.async_fn(*args, **kwargs)
+
+
+class LoopThread:
+    """
+    An event loop running on its own daemon thread.
+
+    Mainly for a held MCP session, which only works on the loop that opened it.
+    """
+
+    def __init__(self, name: str) -> None:
+        # Only installed with the `mcp` extra
+        from anyio.from_thread import start_blocking_portal
+
+        self.name = name
+        self._closed = False
+        self._lock = threading.Lock()
+        self._release: Callable[[], None] | None = None
+        self._portal_cm = start_blocking_portal()
+        self._portal = self._portal_cm.__enter__()
+        self._loop = self._portal.call(asyncio.get_running_loop)
+        self._portal.call(threading.current_thread).name = name
+        open_loop_threads.add(self)
+
+    def run(self, coro: Coroutine[Any, Any, T]) -> T:
+        future = self._submit(coro)
+        try:
+            return future.result()
+        except (Exception, concurrent.futures.CancelledError):
+            if self._closed:
+                raise self._closed_error() from None
+            raise
+        except BaseException:
+            # e.g. Ctrl+C while waiting: don't leave the call running
+            future.cancel()
+            raise
+
+    async def run_async(self, coro: Coroutine[Any, Any, T]) -> T:
+        future = self._submit(coro)
+        try:
+            return await asyncio.wrap_future(future)
+        except Exception:
+            if self._closed:
+                raise self._closed_error() from None
+            raise
+        except asyncio.CancelledError:
+            # Cancelled by close(), not by our caller
+            if self._closed and future.cancelled():
+                raise self._closed_error() from None
+            raise
+
+    def hold(self, cm: AbstractAsyncContextManager[T]) -> concurrent.futures.Future[T]:
+        """
+        Enter `cm` on the loop, and exit it (in the same task) on `.close()`.
+
+        The result is a future for the entered value.
+        """
+        entered: concurrent.futures.Future[T] = concurrent.futures.Future()
+        # So that a cancelled waiter can't cancel it out from under the task
+        entered.set_running_or_notify_cancel()
+
+        async def enter_and_wait() -> None:
+            release = asyncio.Event()
+            try:
+                async with cm as value:
+                    self._release = release.set
+                    entered.set_result(value)
+                    await release.wait()
+            except BaseException as err:
+                if not entered.done():
+                    entered.set_exception(err)
+                raise
+
+        self._held = self._submit(enter_and_wait())
+        return entered
+
+    def close(self, timeout: float = 5.0) -> None:
+        """Exit what's held, cancel everything else, then stop the loop."""
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+        open_loop_threads.discard(self)
+
+        try:
+            if self._release is not None:
+                self._portal.call(self._release)
+                concurrent.futures.wait([self._held], timeout)
+        finally:
+            try:
+                self._portal.call(self._portal.stop, True)
+                self._portal_cm.__exit__(None, None, None)
+            except BaseException:
+                # e.g. Ctrl+C: finish cleaning up first, since there's no second try.
+                # Before Python 3.13, a thread whose join() was interrupted can't be
+                # joined again, so wait on the loop instead.
+                deadline = time.monotonic() + timeout
+                while not self._loop.is_closed() and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                raise
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> LoopThread:
+        return self
+
+    def _submit(self, coro: Coroutine[Any, Any, T]) -> concurrent.futures.Future[T]:
+        with self._lock:
+            if self._closed:
+                coro.close()
+                raise self._closed_error()
+            return self._portal.start_task_soon(lambda: coro)
+
+    def _closed_error(self) -> RuntimeError:
+        return RuntimeError(f"{self.name} is closed")
+
+
+open_loop_threads: weakref.WeakSet[LoopThread] = weakref.WeakSet()
+
+
+@atexit.register
+def close_open_loop_threads() -> None:
+    # The default timeout outlasts the mcp stdio client's 2s wait for a server
+    # to exit on its own, so a slow server still gets terminated
+    for loop_thread in list(open_loop_threads):
+        loop_thread.close()

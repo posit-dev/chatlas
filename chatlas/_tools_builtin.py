@@ -17,6 +17,7 @@ from ._tools import ToolBuiltIn
 if TYPE_CHECKING:
     from anthropic.types import WebSearchTool20250305Param
     from anthropic.types.beta import BetaWebFetchTool20250910Param
+
     try:
         # anthropic >= 1.11 renamed this param type (the old name now
         # refers to a pydantic response model)
@@ -631,21 +632,11 @@ def tool_web_fetch(
     https://github.com/modelcontextprotocol/servers/tree/main/src/fetch
 
     ```python
-    import asyncio
     from chatlas import ChatOpenAI
 
-
-    async def main():
-        chat = ChatOpenAI()
-        await chat.register_mcp_tools_stdio_async(
-            command="uvx",
-            args=["mcp-server-fetch"],
-        )
-        await chat.chat_async("Summarize the content at https://www.python.org")
-        await chat.cleanup_mcp_tools()
-
-
-    asyncio.run(main())
+    with ChatOpenAI() as chat:
+        chat.register_mcp_tools(command="uvx", args=["mcp-server-fetch"])
+        chat.chat("Summarize the content at https://www.python.org")
     ```
 
     This approach works with any provider, making it useful for consistent
