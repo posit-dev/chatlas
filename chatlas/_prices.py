@@ -55,7 +55,8 @@ def models_update_prices() -> bool:
     Downloads the latest model prices, so that costs (e.g., from
     :func:`~chatlas.token_usage`) are available for models released since your
     version of chatlas. The prices are saved to a local cache, so they also apply
-    to future sessions.
+    to future sessions. Usage that :func:`~chatlas.token_usage` has already
+    recorded without a cost isn't updated.
 
     chatlas never downloads prices on its own, only when you call this function.
 
