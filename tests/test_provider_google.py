@@ -1,16 +1,15 @@
-from typing import cast
 import base64
+from typing import cast
 
 import pytest
 import requests
 from chatlas import ChatGoogle, ChatVertex, tool_web_fetch, tool_web_search
+from chatlas._content import ContentVideoInline, ContentVideoUrl
 from chatlas._model import Model
 from chatlas._provider_google import (
     GoogleProvider,
     google_grounding_citations,
 )
-from chatlas._content import ContentVideoInline, ContentVideoUrl
-from chatlas._provider_google import GoogleProvider
 from chatlas._provider_google import (
     normalize_finish_reason as google_normalize_finish_reason,
 )

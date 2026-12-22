@@ -45,6 +45,7 @@ from chatlas._content import (
     ContentJson,
     ContentPDF,
     ContentUploaded,
+    ContentVideoUrl,
 )
 from chatlas._model import Model
 from chatlas._provider_anthropic import (
@@ -55,8 +56,6 @@ from chatlas._provider_anthropic import (
     anthropic_fetch_result,
     serving_model,
 )
-from chatlas._content import ContentUploaded, ContentVideoUrl
-from chatlas._provider_anthropic import _ANTHROPIC_FINISH_REASON_MAP, AnthropicProvider
 from chatlas._provider_anthropic import (
     normalize_finish_reason as anthropic_normalize_finish_reason,
 )

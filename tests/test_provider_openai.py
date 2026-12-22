@@ -12,14 +12,12 @@ from chatlas._content import (
     ContentPDF,
     ContentToolRequest,
     ContentUploaded,
+    ContentVideoUrl,
     WebSource,
 )
 from chatlas._model import Model
 from chatlas._provider_bedrock import BedrockResponsesProvider
 from chatlas._provider_openai import OpenAIProvider, as_input_param
-from chatlas import ChatOpenAI, tool_web_search
-from chatlas._content import ContentUploaded, ContentVideoUrl
-from chatlas._provider_openai import as_input_param
 from chatlas._provider_openai import (
     normalize_finish_reason as openai_normalize_finish_reason,
 )
