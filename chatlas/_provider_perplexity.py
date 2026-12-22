@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import math
 import os
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from ._chat import Chat
 from ._model import Model, as_model
@@ -138,8 +139,60 @@ def ChatPerplexity(
 
 
 class PerplexityProvider(OpenAICompletionsProvider):
+    """
+    `OpenAICompletionsProvider` with Perplexity-specific behavior:
+
+    * The turn's cost prefers Perplexity's reported per-request charge
+      (`usage.cost.total_cost`) over chatlas's static token-rate price
+      snapshot, which has no entries for Perplexity.
+    """
+
     def list_models(self):
         raise NotImplementedError(
             ".list_models() is not yet implemented for Perplexity."
             " To view available models online, see https://docs.perplexity.ai/getting-started/models"
         )
+
+    def value_cost(
+        self,
+        completion: "ChatCompletion",
+        tokens: tuple[int, int, int] | None = None,
+        *,
+        model: Model,
+    ) -> float | None:
+        cost = perplexity_actual_cost(completion)
+        if cost is not None:
+            return cost
+        return super().value_cost(completion, tokens, model=model)
+
+
+def perplexity_actual_cost(
+    completion: "ChatCompletion | dict[str, Any]",
+) -> float | None:
+    """The charge Perplexity reports for `completion`, if any.
+
+    Perplexity reports cost as `usage.cost.total_cost`; a missing, malformed,
+    non-numeric, or non-finite value returns `None` so an unknown cost stays
+    unknown instead of becoming a fabricated charge.
+    """
+    # A streamed response is still the dict that `stream_merge_chunks()`
+    # accumulates when an unusable structured response logs its tokens.
+    if isinstance(completion, dict):
+        usage = completion.get("usage") or {}
+        cost = usage.get("cost")
+    else:
+        cost = getattr(completion.usage, "cost", None)
+
+    if not isinstance(cost, dict):
+        return None
+
+    total_cost = cost.get("total_cost")
+    if isinstance(total_cost, bool) or not isinstance(total_cost, (int, float)):
+        return None
+    try:
+        if not math.isfinite(total_cost):
+            return None
+        return float(total_cost)
+    except OverflowError:
+        # An int too large to represent as a float (e.g. 10**400).
+        return None
