@@ -336,6 +336,37 @@ def test_get_token_cost_with_variants():
     assert batches_cost < baseline_cost < priority_cost
 
 
+@pytest.mark.parametrize(
+    "tokens, rates",
+    [
+        # The limit is "over 100k", so exactly 100k gets the base rates.
+        ((100_000, 10, 0), (0.1, 0.5, 0.01)),
+        ((100_001, 10, 0), (0.5, 2.5, 0.05)),
+        # Cached tokens count toward the limit.
+        ((60_000, 10, 40_000), (0.1, 0.5, 0.01)),
+        ((60_000, 10, 40_001), (0.5, 2.5, 0.05)),
+    ],
+)
+def test_get_token_cost_long_prompt(tokens, rates):
+    cost = get_token_cost("Anthropic", "claude-haiku-5-5", tokens)
+    assert cost == pytest.approx(sum(t * r for t, r in zip(tokens, rates)) / 1e6)
+
+
+@pytest.mark.parametrize(
+    "model, variant, rates",
+    [
+        ("gpt-5.6", "priority", (20, 90)),
+        # OpenAI reports "default" for standard pricing, which has no row.
+        ("gpt-5.6", "default", (10, 45)),
+        # No long-prompt priority rate, so this keeps the regular one.
+        ("gpt-5.4", "priority", (5, 30)),
+    ],
+)
+def test_get_token_cost_long_prompt_with_variant(model, variant, rates):
+    cost = get_token_cost("OpenAI", model, (300_000, 1000, 0), variant)
+    assert cost == pytest.approx((300_000 * rates[0] + 1000 * rates[1]) / 1e6)
+
+
 def test_tokens_log_keeps_cost_when_a_later_turn_has_none():
     tokens_reset()
 
