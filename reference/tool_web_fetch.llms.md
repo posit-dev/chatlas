@@ -58,21 +58,11 @@ For Claude, the model can only fetch URLs that appear in the conversation contex
 OpenAI does not have a built-in URL fetch tool. For OpenAI and other providers without native fetch support, use the MCP Fetch server from the Model Context Protocol project: https://github.com/modelcontextprotocol/servers/tree/main/src/fetch
 
 ``` python
-import asyncio
 from chatlas import ChatOpenAI
 
-
-async def main():
-    chat = ChatOpenAI()
-    await chat.register_mcp_tools_stdio_async(
-        command="uvx",
-        args=["mcp-server-fetch"],
-    )
-    await chat.chat_async("Summarize the content at https://www.python.org")
-    await chat.cleanup_mcp_tools()
-
-
-asyncio.run(main())
+with ChatOpenAI() as chat:
+    chat.register_mcp_tools(command="uvx", args=["mcp-server-fetch"])
+    chat.chat("Summarize the content at https://www.python.org")
 ```
 
 This approach works with any provider, making it useful for consistent behavior across different LLM backends.

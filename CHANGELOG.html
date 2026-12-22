@@ -355,99 +355,123 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <section id="new-features" class="level3">
 <h3 class="anchored" data-anchor-id="new-features">New features</h3>
 <ul>
-<li>chatlas’s OpenTelemetry integration now emits <strong>metrics</strong> as well as traces: request latency, token usage (including cache-read and reasoning tokens), tool execution time, and model/tool call counts, following the <a href="https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-metrics/">GenAI semantic conventions</a>. Metrics use the same SDK setup as traces, so nothing changes if you don’t have one configured. The <code>otel</code> extra now also installs the <code>opentelemetry-instrument</code> command, which sets up both without any code: <code>opentelemetry-instrument --traces_exporter console --metrics_exporter console python app.py</code>. (#470)</li>
-<li>A tool function can now call <code>tool_context()</code> to access the <code>ContentToolRequest</code> that triggered it and the conversation history so far, without needing the <code>Chat</code> object passed in as an argument. <code>with_tool_context()</code> provides a context for testing such a tool in isolation. (#510)</li>
-<li><code>Chat</code> gains <code>.on_request_start()</code> and <code>.on_request_end()</code> callbacks, which fire before and after each model request, including each round of the tool loop. Use <code>.on_request_start()</code> to compact the conversation with <code>.set_turns()</code> as it grows, or <code>.on_request_end()</code> to track latency or cost per request. (#507)</li>
-<li><code>Chat</code> gains <code>.get_rounds()</code> and <code>.get_last_round()</code>, which group the turn history into <code>Round</code>s: a user message plus the tool calls, tool results, and reply it triggered. (#506)</li>
-<li><code>Chat*()</code> functions now accept a <code>chatlas.types.Model</code> in place of a model name, so you can set the model’s parameters when you create the chat, e.g.&nbsp;<code>ChatOpenAI(model=Model("gpt-5.6-terra", params={"temperature": 0}))</code>. (#532)</li>
-<li>New <code>chat.get_model_object()</code> returns the chat’s model name and settings (from <code>set_model_params()</code> and <code>kwargs_chat</code>) together, as a <code>chatlas.types.Model</code>. (#502)</li>
-<li>Files uploaded with <code>chat.files</code> can now be reused later from their id alone: pass the result of <code>chat.files.get()</code> (or an item from <code>chat.files.list()</code>) straight to <code>.chat()</code>, e.g.&nbsp;<code>chat.chat("Summarize this.", chat.files.get("file_011CRabc..."))</code>. More generally, any object with a <code>to_content()</code> method is now accepted as chat input, so other packages can make their own objects usable in a chat. (#417)</li>
-<li><code>.chat_structured()</code> can now call registered tools before returning the data (previously, a tool call made extraction fail). If your provider doesn’t support tools with structured output, pass <code>include_tools=False</code>.</li>
-<li><code>.list_models()</code> now reports each model’s maximum context length as <code>max_context_length</code>, when the provider publishes one, and <code>Chat.get_max_context_length()</code> looks it up for the chat’s current model, so you can compare it against <code>.token_count(include="complete")</code> to see how much of a conversation’s context window has been used. (#515)</li>
-<li>MCP tool results now keep more of what the server sends: <code>structuredContent</code> is passed to the model instead of being dropped, and the result’s <code>_meta</code> is available in <code>ContentToolResult.extra</code>, so servers can send client-only hints (e.g.&nbsp;shinychat display options) that the model never sees.</li>
-<li>Providers that can determine their endpoint now expose it as <code>chat.provider.base_url</code>, handy for confirming that a proxy or gateway was picked up correctly. (#469)</li>
+<li>MCP tools now work in synchronous chats (e.g.&nbsp;<code>.chat()</code>), not just async ones. Register them with the new <code>Chat.register_mcp_tools()</code> (or <code>.register_mcp_tools_async()</code>), and remove them with <code>.unregister_mcp_tools()</code>. If you already have a JSON file of MCP servers (as used by Claude, Cursor, etc.), register them all with <code>.register_mcp_tools(config="mcp.json")</code>. These replace <code>.register_mcp_tools_http_stream_async()</code>, <code>.register_mcp_tools_stdio_async()</code>, and <code>.cleanup_mcp_tools()</code>, which are now deprecated. (#462, #546)</li>
+<li>OpenTelemetry support now makes it easier to monitor and debug an app in production (#470, #447, #524):
+<ul>
+<li><strong>Metrics</strong> are now emitted as well as traces: request latency, time to first token, token usage, tool execution time, and model/tool call counts, following the <a href="https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-metrics/">GenAI semantic conventions</a>.</li>
+<li>Chat spans also record the server address, request parameters (temperature, max tokens, reasoning level, etc.), finish reason, and, with content capture enabled, the tool definitions sent.</li>
+<li>The <code>otel</code> extra now installs the <code>opentelemetry-instrument</code> command, which sets up both without any code: <code>opentelemetry-instrument --traces_exporter console --metrics_exporter console python app.py</code>.</li>
+</ul></li>
+<li><code>.chat_structured()</code> can now call registered tools before returning the data, so the model can look things up as part of an extraction (previously, a tool call made extraction fail). If your provider doesn’t support tools with structured output, pass <code>include_tools=False</code>. (#518)</li>
+<li>A tool function can now call <code>tool_context()</code> to see the request that triggered it and the conversation so far, so you no longer need to pass the <code>Chat</code> object into your tools. Use <code>with_tool_context()</code> to test such a tool on its own. (#510)</li>
+<li><code>Chat</code> gains <code>.on_request_start()</code> and <code>.on_request_end()</code> callbacks, which fire before and after each model request, including each round of the tool loop. Use them to compact a conversation (with <code>.set_turns()</code>) before it gets too long, or to track latency and cost per request. (#507)</li>
+<li><code>Chat.get_max_context_length()</code> returns the size of the current model’s context window, when the provider publishes it. Compare it with <code>.token_count(include="complete")</code> to see how much room a conversation has left. <code>.list_models()</code> reports it too, as <code>max_context_length</code>. (#515)</li>
+<li><code>Chat*()</code> functions now accept a <code>chatlas.types.Model</code> in place of a model name, so you can set the model’s parameters when you create the chat, e.g.&nbsp;<code>ChatOpenAI(model=Model("gpt-5.6-terra", params={"temperature": 0}))</code>. <code>chat.get_model_object()</code> returns the model name and settings of an existing chat. (#532, #502)</li>
+<li>Files uploaded with <code>chat.files</code> can now be reused later from their id, without uploading them again: <code>chat.chat("Summarize this.", chat.files.get("file_011CRabc..."))</code>. More generally, any object with a <code>to_content()</code> method is now accepted as chat input, so other packages can make their own objects usable in a chat. (#417)</li>
+<li><code>Chat</code> gains <code>.get_rounds()</code> and <code>.get_last_round()</code>, which group the conversation by user message: each <code>Round</code> holds a user message plus the tool calls, tool results, and reply it triggered. This makes it easier to build transcripts or review how the model responded to each message. (#506)</li>
+<li>MCP support now covers the latest protocol revision (<code>2026-07-28</code>), and tool results keep more of what the server sends: <code>structuredContent</code> is passed to the model instead of being dropped, and <code>_meta</code> is available in <code>ContentToolResult.extra</code>, so servers can send client-only hints (e.g.&nbsp;shinychat display options) that the model never sees. (#456, #489, #490)</li>
 </ul>
 </section>
 <section id="improvements" class="level3">
 <h3 class="anchored" data-anchor-id="improvements">Improvements</h3>
 <ul>
-<li><code>ChatBedrock().stream(data_model=)</code> now streams the JSON as it’s generated for models that support Bedrock’s native structured output (Claude, GPT, Grok, Kimi, GLM, DeepSeek, Qwen and more). To use a tool call instead, pass <code>model=Model("...", structured_output_mode="tool")</code>. (#463)</li>
-<li>OpenTelemetry chat spans now record more of what you need to debug a request: the server address, request parameters (temperature, max tokens, reasoning level, streaming, etc.), the finish reason, and cache-read/reasoning token counts; with content capture enabled, they also include the tool definitions sent. (#470)</li>
-<li><code>pip install "chatlas[snowflake]"</code> no longer installs torch, so it’s much lighter and now works on Python 3.13+.</li>
-<li><code>ChatBedrockAnthropic(reasoning=)</code> now accepts an effort level such as <code>"high"</code>, as <code>ChatAnthropic()</code> does. Before, there was no way to enable thinking with its default model.</li>
-<li>The MCP client now supports the latest MCP protocol revision (<code>2026-07-28</code>). (#456)</li>
-<li><code>ChatOllama()</code> can be created without a <code>model</code>, so <code>ChatOllama().list_models()</code> works. (#166)</li>
-<li>Streamed responses now record the time to first token on the OpenTelemetry <code>chat</code> span (<code>gen_ai.response.time_to_first_chunk</code>).</li>
-<li>Bedrock-backed providers now give a clear error for <code>content_image_url()</code>, which Bedrock can’t fetch, instead of an opaque API error. Use <code>content_image_file()</code> instead. (#410)</li>
-<li>When a model sends invalid JSON tool arguments to <code>ChatOpenAI()</code>, <code>ChatOpenAICompletions()</code>, or a provider built on them, the error message now shows those arguments.</li>
+<li><code>pip install "chatlas[snowflake]"</code> no longer installs torch, so it’s much lighter and now works on Python 3.13+. (#442)</li>
+<li><code>ChatOpenRouter()</code> now reports the actual cost of each request (previously always <code>None</code>), and its <code>.list_models()</code> returns OpenRouter’s own prices and context lengths. (#514)</li>
+<li><code>ChatBedrockAnthropic(reasoning=)</code> now accepts an effort level such as <code>"high"</code>, as <code>ChatAnthropic()</code> does. Before, there was no way to enable thinking with its default model. (#448)</li>
+<li><code>ChatOllama()</code> can be created without a <code>model</code>, so you can use <code>ChatOllama().list_models()</code> to see what’s installed. (#166)</li>
+<li>When a model sends invalid JSON tool arguments to <code>ChatOpenAI()</code>, <code>ChatOpenAICompletions()</code>, or a provider built on them, the error message now shows those arguments. (#472)</li>
 </ul>
 </section>
 <section id="changes" class="level3">
 <h3 class="anchored" data-anchor-id="changes">Changes</h3>
 <ul>
+<li>New default models (#500, #513, #540):
+<ul>
+<li><code>ChatAnthropic()</code>, <code>ChatBedrockAnthropic()</code>, <code>ChatBedrock()</code>, <code>ChatPosit()</code>: <code>claude-sonnet-5-5</code></li>
+<li><code>ChatOpenAI()</code>, <code>ChatOpenAICompletions()</code>, <code>ChatOpenRouter()</code>: <code>gpt-6.1-terra</code> (<code>gpt-6*</code> models are now also recognized as reasoning models)</li>
+<li><code>ChatGoogle()</code>, <code>ChatVertex()</code>: <code>gemini-3.8-flash</code></li>
+<li><code>ChatSnowflake()</code>: <code>claude-sonnet-5</code></li>
+<li><code>ChatDatabricks()</code>: <code>databricks-claude-sonnet-5</code></li>
+<li><code>ChatDeepSeek()</code>: <code>deepseek-flash</code></li>
+</ul></li>
 <li><code>ChatAnthropic()</code> and other Claude providers now default <code>max_tokens</code> to 32,000 (previously 4,096), so long responses are less likely to be cut off. (#516)</li>
-<li><code>chat.provider.model</code> is deprecated; use <code>chat.model</code> instead. The model now belongs to the chat rather than its provider. If you’ve written your own <code>Provider</code> subclass, pass <code>model=chatlas.types.Model("...")</code> to <code>Chat()</code> instead of to your provider, and accept the <code>model</code> argument its methods now receive (e.g.&nbsp;<code>chat_perform()</code>). (#502)</li>
-<li><code>ChatOpenAI()</code> and <code>ChatOpenAICompletions()</code> now respect the <code>OPENAI_BASE_URL</code> environment variable, as the official OpenAI SDK does, so you can route requests through a proxy or gateway without passing <code>base_url</code> every time. If you already set <code>OPENAI_BASE_URL</code> for other tools, chatlas will now send requests (and your <code>OPENAI_API_KEY</code>) there too. (#505)</li>
-<li>Structured-output requests to most OpenAI-compatible providers no longer use OpenAI’s strict mode, which some backends reject; requests to OpenAI, <code>ChatGroq()</code>, <code>ChatAzureOpenAICompletions()</code>, and <code>ChatPosit()</code> with <code>openai/</code> models are unchanged. As a result, <code>ChatOpenRouter()</code> structured output with OpenAI models now works with data models that have optional fields. If structured output becomes less reliable with your provider, pass <code>strict=True</code> to <code>ChatOpenAICompletions()</code>, <code>ChatOpenRouter()</code>, <code>ChatPortkey()</code>, or <code>ChatHuggingFace()</code>. (#446, #514)</li>
-<li>New default models: <code>claude-sonnet-5-5</code> for <code>ChatAnthropic()</code>, <code>ChatBedrockAnthropic()</code>, <code>ChatBedrock()</code>, <code>ChatPosit()</code>, and <code>ChatSnowflake()</code>; <code>gpt-6.1-terra</code> for <code>ChatOpenAI()</code>, <code>ChatOpenAICompletions()</code>, and <code>ChatOpenRouter()</code> (model-detection for reasoning models now also recognizes <code>gpt-6*</code>); <code>gemini-3.8-flash</code> for <code>ChatGoogle()</code> and <code>ChatVertex()</code>; <code>databricks-claude-sonnet-5</code> for <code>ChatDatabricks()</code>; and <code>deepseek-flash</code> for <code>ChatDeepSeek()</code>. (#500, #513)</li>
+<li>You can now route more providers through a proxy, gateway, or other endpoint by setting an environment variable, without passing <code>base_url</code> every time (#505, #528, #545, #423, #469):
+<ul>
+<li><code>ChatOpenAI()</code> and <code>ChatOpenAICompletions()</code> respect <code>OPENAI_BASE_URL</code>, as the official OpenAI SDK does. <strong>If you already set this variable for other tools, chatlas will now send requests (and your <code>OPENAI_API_KEY</code>) there too.</strong></li>
+<li><code>ChatOllama()</code> respects <code>OLLAMA_BASE_URL</code>, and <code>ChatBedrock()</code> respects the generic <code>AWS_ENDPOINT_URL</code> (Bedrock-specific variables still take precedence).</li>
+<li>An explicit <code>base_url</code> always wins, now including in <code>ChatLMStudio()</code>, where <code>LMSTUDIO_BASE_URL</code> used to silently override it.</li>
+<li>To confirm which endpoint a chat uses, check <code>chat.provider.base_url</code> (<code>None</code> if the provider can’t determine it).</li>
+</ul></li>
+<li><code>chat.provider.model</code> is deprecated; use <code>chat.model</code> instead. If you’ve written your own <code>Provider</code> subclass, pass <code>model=chatlas.types.Model("...")</code> to <code>Chat()</code> instead of to your provider, and accept the <code>model</code> argument its methods now receive (e.g.&nbsp;<code>chat_perform()</code>). (#502)</li>
+<li><code>.register_mcp_tools_http_stream_async()</code> no longer accepts an <code>http_client</code> in <code>transport_kwargs</code>. Use <code>.register_mcp_tools_async(url=..., http_client=lambda: httpx2.AsyncClient(...))</code> instead. (#462)</li>
+<li>Structured output now works with more OpenAI-compatible providers, and with data models that have optional fields when using OpenAI models through <code>ChatOpenRouter()</code>. This is because most of these providers no longer use OpenAI’s strict mode, which some backends reject; OpenAI itself, <code>ChatGroq()</code>, <code>ChatAzureOpenAICompletions()</code>, and <code>ChatPosit()</code> with <code>openai/</code> models are unchanged. If structured output becomes less reliable with your provider, pass <code>strict=True</code> to <code>ChatOpenAICompletions()</code>, <code>ChatOpenRouter()</code>, <code>ChatPortkey()</code>, or <code>ChatHuggingFace()</code>. (#446, #514)</li>
+<li>When a response calls tools, <code>.chat_async()</code> and <code>.stream_async()</code> now return exactly the text the model wrote, as <code>.chat()</code> and <code>.stream()</code> do, instead of adding blank lines (<code>"\n\n"</code>) around tool calls. If you show streamed text in your own UI and want visual breaks there, use <code>content="all"</code> and handle the tool request/result objects. (#527)</li>
+<li>OpenTelemetry’s <code>gen_ai.provider.name</code> now uses the semantic conventions’ well-known values (e.g.&nbsp;<code>gcp.gemini</code>, <code>gcp.vertex_ai</code>, <code>aws.bedrock</code>, <code>azure.ai.openai</code>, <code>mistral_ai</code>) instead of chatlas’s own strings, and the <code>invoke_agent</code> span’s kind is now <code>internal</code> (previously <code>client</code>). Update any dashboards or alerts that filter on the old values. chatlas also now requires <code>opentelemetry-api</code> 1.30 or later. (#470)</li>
 <li><code>pip install "chatlas[eval]"</code> now requires Python 3.11 or later. (#493)</li>
-<li>When a response calls tools, <code>.chat_async()</code> and <code>.stream_async()</code> no longer add blank lines (<code>"\n\n"</code>) to the returned text; it’s now exactly what the model wrote, as with <code>.chat()</code> and <code>.stream()</code>. The console display (<code>echo</code>) still separates each step. If you show streamed text in your own UI and want visual breaks around tool calls, use <code>content="all"</code> and handle the tool request/result objects. (#527)</li>
-<li>For OpenTelemetry users: <code>gen_ai.provider.name</code> now uses the semantic convention’s well-known values (e.g.&nbsp;<code>gcp.gemini</code>, <code>gcp.vertex_ai</code>, <code>aws.bedrock</code>, <code>azure.ai.openai</code>, <code>mistral_ai</code>) instead of chatlas’s own strings, and the <code>invoke_agent</code> span’s kind is now <code>internal</code> (previously <code>client</code>) – update dashboards or alerts that filter on the old values. chatlas also now requires <code>opentelemetry-api</code> 1.30 or later. (#470)</li>
+<li>MCP support now requires <code>mcp&gt;=2.4.0</code> on Python 3.11 or later. (#462)</li>
 </ul>
 </section>
 <section id="bug-fixes" class="level3">
 <h3 class="anchored" data-anchor-id="bug-fixes">Bug fixes</h3>
 <ul>
-<li><code>ChatBedrock()</code> no longer fails with a read timeout when a non-streamed request, such as <code>.chat_structured()</code>, takes longer than 5 seconds to answer. It now waits up to 10 minutes, like <code>ChatAnthropic()</code> and <code>ChatOpenAI()</code>.</li>
-<li><code>ChatBedrock()</code> now automatically selects the right API for OpenAI GPT models. Previously, specifying a model like <code>"openai.gpt-6.1-sol"</code> or an inference profile like <code>"global.openai.gpt-5.6-terra"</code> could result in a 400 or 404 error unless you manually specified <code>api</code>. (#525)</li>
-<li><code>ChatBedrock()</code> now enables prompt caching by default for Claude inference profiles in India (<code>in.</code>) and AWS GovCloud (<code>us-gov.</code>). (#525)</li>
-<li><code>ChatBedrock()</code> structured output (<code>data_model=</code>) now works with Amazon Nova models such as <code>us.amazon.nova-lite-v1:0</code>. Previously it failed with “Data extraction failed: 0 data results received.”</li>
-<li>Changing the model of a copied chat (e.g.&nbsp;<code>copy.deepcopy(chat)</code>) no longer changes the original chat’s model too. (#502)</li>
-<li><code>ChatBedrockAnthropic()</code> and <code>ChatBedrock(api="messages")</code> now work with anthropic SDK 2.0, which had caused <code>400 Invalid API version</code> errors for Claude models older than 4.7. (#493)</li>
-<li><code>ChatBedrockAnthropic()</code> structured output (<code>data_model=</code>) no longer fails with a 400 on Claude Opus 5.5 and Sonnet 5.5.</li>
-<li>A tool that returns <code>Content</code> objects (as MCP adapters do) no longer makes the next request fail with a 400. (#494)</li>
-<li><code>.stream(data_model=)</code> and <code>.stream_async(data_model=)</code> no longer crash or yield nothing when the data is extracted with a tool call, as with <code>ChatAnthropic(structured_output_mode="tool")</code>, older Claude models, and <code>ChatBedrock()</code>. They now warn and yield the complete JSON as a single chunk. (#317)</li>
-<li><code>ChatBedrock()</code> structured output (<code>data_model=</code>) no longer fails with a 400 on its default model, Claude Sonnet 5.5. (#463)</li>
-<li>Structured output (<code>data_model=</code>) with Claude no longer fails with a 400 for schemas that Claude’s native structured output rejects, such as a recursive model (<code>subsections: list["Section"]</code>) or one with many optional fields. chatlas now retries with a tool call. (#535)</li>
-<li><code>batch_chat()</code> and <code>batch_chat_structured()</code> with <code>ChatAnthropic()</code> no longer ignore the system prompt. (#535)</li>
-<li><code>chat.app()</code> no longer fails on startup with shinychat 0.8.0 or later when the chat already has turns, and those earlier turns now appear in the app. To show them, <code>.app()</code> turns off shinychat’s own conversation history; pass <code>history=True</code> to keep it instead. (#512)</li>
-<li><code>ChatBedrock()</code> no longer fails with a 400 when earlier turns contain tool calls but no tools are registered, such as in a restored chat. (#536)</li>
-<li>Resuming a chat that ended with an unanswered tool request no longer fails on providers built on Chat Completions (<code>ChatOpenAICompletions()</code>, <code>ChatOpenRouter()</code>, <code>ChatGroq()</code>, etc.). (#476)</li>
-<li>Token usage and cost are no longer under-reported for <code>ChatGoogle()</code>/<code>ChatVertex()</code> with built-in tools such as URL context and search, or for streamed <code>ChatAnthropic()</code>/<code>ChatBedrockAnthropic()</code> turns that use server tools such as web search. (#485, #466)</li>
-<li><code>parallel_chat_structured()</code> and <code>batch_chat_structured()</code> no longer crash when one prompt’s response is truncated, isn’t JSON, or doesn’t match <code>data_model</code>. That prompt’s result is an exception (parallel) or <code>None</code> (batch), and a warning lists which prompts failed. (#509)</li>
-<li><code>token_usage()</code> now includes the tokens and cost of a structured-output response that couldn’t be used, for example because it was truncated. These responses are billed, but they were left out of the totals. (#538)</li>
-<li>With <code>ChatOpenAI()</code> and other OpenAI-compatible providers, <code>batch_chat()</code> and its variants no longer pair results with the wrong prompts when a request in the batch fails, or wait forever on a batch that expired. The failed prompt’s result is now <code>None</code>. (#538)</li>
-<li><code>ChatGoogle()</code> and <code>ChatVertex()</code> no longer fail to extract structured data when <code>reasoning</code> is set; the model’s reasoning text was being parsed as the JSON answer. (#509)</li>
-<li><code>.get_tokens()</code> now includes cache reads in totals and counts cache writes correctly for Claude and Bedrock. <code>ChatOpenAI()</code>, <code>ChatAzureOpenAI()</code>, and <code>ChatBedrock()</code> now include GPT-5.6+ cache-write premiums in cost estimates. (#517, #520, #521)</li>
+<li>Batch and parallel chats no longer return wrong results or lose good ones:
+<ul>
+<li>With OpenAI-compatible providers, a failed request in <code>batch_chat()</code> (and its variants) no longer shifts results onto the wrong prompts (its result is now <code>None</code>), and an expired batch no longer waits forever. (#538)</li>
+<li><code>parallel_chat_structured()</code> and <code>batch_chat_structured()</code> no longer lose every result when one prompt’s response is truncated, isn’t JSON, or doesn’t match <code>data_model</code>. That prompt’s result is an exception (parallel) or <code>None</code> (batch), and a warning lists which prompts failed. (#509)</li>
+<li>Batch requests no longer ignore the system prompt with <code>ChatAnthropic()</code>, or silently drop built-in tools such as <code>tool_web_search()</code>. (#535, #511)</li>
+<li>Batch functions now fail with a clear error before anything is submitted if the chat has a regular (Python-executing) tool, which a batch can’t run, or uses <code>ChatPosit()</code>, which doesn’t support batches. (#511)</li>
+</ul></li>
+<li>Structured output (<code>data_model=</code>) now works in many cases that used to fail:
+<ul>
+<li>With Claude, schemas that its native structured output rejects, such as a recursive model (<code>subsections: list["Section"]</code>) or one with many optional fields, no longer fail with a 400. (#535)</li>
+<li>On Bedrock, it now works with <code>ChatBedrock()</code>’s default model (Claude Sonnet 5.5), with Amazon Nova models, and with <code>ChatBedrockAnthropic()</code> on Claude Opus 5.5 and Sonnet 5.5. <code>ChatBedrock()</code> now uses Bedrock’s native structured output where the model supports it, so <code>.stream(data_model=)</code> also streams the JSON as it’s generated. To use a tool call instead, pass <code>model=Model("...", structured_output_mode="tool")</code>. (#463, #531)</li>
+<li><code>ChatGoogle()</code> and <code>ChatVertex()</code> no longer fail to extract data when <code>reasoning</code> is set. (#509)</li>
+<li><code>.stream(data_model=)</code> and <code>.stream_async(data_model=)</code> no longer crash or yield nothing when the data is extracted with a tool call, as with older Claude models. They now warn and yield the complete JSON as a single chunk. Relatedly, <code>echo="all"</code> no longer shows structured-output JSON twice. (#317)</li>
+</ul></li>
+<li>Token counts and cost estimates are now more accurate:
+<ul>
+<li>Usage is no longer under-reported for <code>ChatGoogle()</code>/<code>ChatVertex()</code> with built-in tools such as URL context and search, for streamed <code>ChatAnthropic()</code>/<code>ChatBedrockAnthropic()</code> turns that use server tools such as web search, or in <code>token_usage()</code> for structured-output responses that were billed but couldn’t be used (e.g.&nbsp;because they were truncated). (#485, #466, #538)</li>
+<li>Prompt-caching costs are now estimated correctly: <code>.get_tokens()</code> includes cache reads in totals and counts cache writes correctly for Claude and Bedrock, and costs for <code>ChatOpenAI()</code>, <code>ChatAzureOpenAI()</code>, and <code>ChatBedrock()</code> include GPT-5.6+ cache-write premiums. <code>.get_cost(token_price=...)</code> charges Claude cache writes at your input rate without a premium. (#517, #520, #521)</li>
 <li><code>token_usage()</code> costs now match <code>.get_cost()</code> for OpenAI’s <code>flex</code> and <code>priority</code> service tiers. (#517)</li>
-<li><code>.get_cost(token_price=...)</code> now charges Claude cache writes at your input rate without a premium. (#517)</li>
-<li>A cancelled (<code>StreamController.cancel()</code>) or interrupted (e.g.&nbsp;an abandoned stream, Ctrl-C) request or tool call no longer looks like a success in OpenTelemetry traces; it’s now marked as an error with an <code>error.type</code>, as failed requests already were. (#470)</li>
-<li><code>batch_chat()</code> and friends no longer silently drop built-in tools such as <code>tool_web_search()</code> from batch requests, so batched responses actually reflect web search (and other built-in tools) as expected. Registering a regular (Python-executing) tool on the chat now raises a clear error before submission instead, since a batch request can’t run tool code. (#511)</li>
-<li><code>batch_chat()</code> and friends now fail up front with <code>ChatPosit()</code> instead of partway through submission, since the Posit AI gateway doesn’t support batch requests. (#511)</li>
-<li><code>ChatOpenRouter()</code> turns now report OpenRouter’s actual per-request cost instead of always <code>None</code>, and <code>.list_models()</code> now returns OpenRouter’s own per-model rates and context length instead of unpriced, generic model info. (#514)</li>
-<li><code>ChatBedrock()</code> now works with models that some AWS regions serve only through the Responses or Messages API (e.g.&nbsp;Gemma 4 in <code>eu-central-1</code>). (#512)</li>
-<li>Generator tools (“progressive results”) now work with <code>.chat_async()</code> and <code>.stream_async()</code>.</li>
-<li>MCP tools registered with a <code>namespace</code> can now be called. (#458)</li>
+<li><code>.get_tokens()</code> no longer errors when the conversation ends with an unanswered user turn or doesn’t strictly alternate between user and assistant turns. (#445)</li>
+</ul></li>
+<li>Several problems with tools are fixed:
+<ul>
+<li>A tool that returns <code>Content</code> objects (as MCP adapters do) no longer makes the next request fail with a 400. (#494)</li>
+<li>Generator tools (“progressive results”) now work with <code>.chat_async()</code> and <code>.stream_async()</code>. (#455)</li>
+<li>MCP tools registered with a <code>namespace</code> now work. OpenAI and Anthropic rejected their names, so they’re now <code>namespace_tool_name</code> instead of <code>namespace.tool_name</code>. (#458, #549)</li>
 <li><code>.register_tool()</code> now keeps the description and parameters of a <code>Tool</code> you built yourself, as <code>.set_tools()</code> does. (#496)</li>
-<li><code>Chat.get_tokens()</code> no longer errors when the conversation ends with an unanswered user turn or doesn’t strictly alternate between user and assistant turns.</li>
-<li><code>ChatPosit()</code> now sends requests to the right endpoint after <code>chat.model</code> is switched between Claude and non-Claude models. (#430)</li>
-<li>Anthropic-backed providers (<code>ChatAnthropic()</code>, <code>ChatPosit()</code>, <code>ChatBedrock()</code>, etc.) no longer fail with <code>Invalid signature in thinking block</code> when the conversation history contains reasoning from a non-Claude model. (#430)</li>
-<li>Streaming from Chat Completions-based providers no longer drops text from servers that send an empty <code>reasoning</code> field.</li>
-<li><code>ChatOpenAI()</code> now supports multi-turn conversations with OpenAI-compatible servers such as llama.cpp.</li>
-<li>Bedrock-backed providers now work with <code>content_pdf_url()</code> and <code>content_document_url()</code>: chatlas downloads the file, since Bedrock can’t fetch URLs itself. (#410)</li>
-<li><code>ChatBedrock()</code> no longer fails after a guardrail returns an empty response. (#426)</li>
-<li><code>ChatAnthropic()</code> no longer breaks the conversation when an assistant turn is empty. (#416)</li>
+<li>All of an MCP server’s tools are now registered when it lists them over several pages. Previously, only the first page was, without a warning. (#550)</li>
+</ul></li>
+<li><code>ChatBedrock()</code> and <code>ChatBedrockAnthropic()</code> now work with more models, regions, and inputs:
+<ul>
+<li><code>ChatBedrock()</code> no longer fails with a read timeout when a non-streamed request, such as <code>.chat_structured()</code>, takes longer than 5 seconds to answer. It now waits up to 10 minutes, like <code>ChatAnthropic()</code> and <code>ChatOpenAI()</code>. (#530)</li>
+<li><code>ChatBedrock()</code> now automatically selects the right API for OpenAI GPT models (e.g.&nbsp;<code>"openai.gpt-6.1-sol"</code> or <code>"global.openai.gpt-5.6-terra"</code>), and for models that some AWS regions serve only through the Responses or Messages API (e.g.&nbsp;Gemma 4 in <code>eu-central-1</code>). Previously, these could fail with a 400 or 404 unless you specified <code>api</code>. (#525, #512)</li>
+<li><code>content_pdf_url()</code> and <code>content_document_url()</code> now work: chatlas downloads the file, since Bedrock can’t fetch URLs itself. <code>content_image_url()</code> now gives a clear error; use <code>content_image_file()</code> instead. (#410)</li>
+<li>Claude models older than 4.7 no longer fail with <code>400 Invalid API version</code> in <code>ChatBedrockAnthropic()</code> and <code>ChatBedrock(api="messages")</code> when anthropic SDK 2.0 is installed. (#493)</li>
+<li><code>ChatBedrock()</code> now enables prompt caching by default for Claude inference profiles in India (<code>in.</code>) and AWS GovCloud (<code>us-gov.</code>), as it already did in other regions. (#525)</li>
+</ul></li>
+<li>Continuing, restoring, or switching models in an existing conversation is now more reliable:
+<ul>
+<li>Switching <code>chat.model</code> between Claude and non-Claude models now works: <code>ChatPosit()</code> sends requests to the right endpoint, and Claude providers (<code>ChatAnthropic()</code>, <code>ChatPosit()</code>, <code>ChatBedrock()</code>, etc.) no longer fail with <code>Invalid signature in thinking block</code> when the history contains reasoning from a non-Claude model. (#430)</li>
+<li><code>ChatAnthropic()</code> and <code>ChatBedrock()</code> no longer drop redacted thinking (<code>ChatBedrock()</code> only did so when streaming), which could cause errors in multi-turn conversations that use extended thinking with tool calls. (#508, #468)</li>
+<li><code>ChatAnthropic()</code> and <code>ChatBedrock()</code> no longer break the conversation after an empty assistant turn, such as when a Bedrock guardrail returns an empty response. (#416, #426)</li>
+<li>Resuming a chat that ended with an unanswered tool request no longer fails on providers built on Chat Completions (<code>ChatOpenAICompletions()</code>, <code>ChatOpenRouter()</code>, <code>ChatGroq()</code>, etc.). (#476)</li>
+<li><code>ChatBedrock()</code> no longer fails with a 400 when earlier turns contain tool calls but no tools are registered, such as in a restored chat. (#536)</li>
+<li>Changing the model of a copied chat (e.g.&nbsp;<code>copy.deepcopy(chat)</code>) no longer changes the original chat’s model too. (#502)</li>
+</ul></li>
+<li><code>chat.app()</code> no longer fails on startup with shinychat 0.8.0 or later when the chat already has turns, and those earlier turns now appear in the app. To show them, <code>.app()</code> turns off shinychat’s own conversation history; pass <code>history=True</code> to keep it instead. (#512)</li>
+<li><code>ChatSnowflake()</code> no longer errors with <code>ValueError: Unexpected streaming delta type: anthropic</code> when <code>claude-sonnet-5</code> uses extended thinking. The thinking is now shown and kept for later turns. (#431)</li>
+<li><code>ChatOpenAI()</code> now supports multi-turn conversations with OpenAI-compatible servers such as llama.cpp, and Chat Completions-based providers no longer drop streamed text from servers that send an empty <code>reasoning</code> field. (#444, #483)</li>
+<li><code>Chat.export()</code> and <code>interpolate_file()</code> now always use UTF-8, so they no longer fail or garble text on non-UTF-8 systems (e.g.&nbsp;Windows). (#437)</li>
+<li><code>content_image_file(resize="200x200!")</code> no longer errors on images larger than the target size, and <code>content_image_url()</code> no longer ignores <code>detail</code> for <code>data:</code> URLs. (#433, #467)</li>
 <li><code>ChatAnthropic()</code> citations now point to the right source when a tool returns documents as-is. (#381)</li>
-<li><code>Chat.export()</code> and <code>interpolate_file()</code> now always use UTF-8, so they no longer fail or garble text on non-UTF-8 systems. (#437)</li>
-<li>The Inspect integration (e.g.&nbsp;<code>chat.to_solver()</code>) no longer crashes on conversations that include thinking content. (#493)</li>
-<li><code>ChatBedrock()</code> no longer drops redacted reasoning when streaming. (#468)</li>
-<li><code>ChatAnthropic()</code> no longer drops redacted thinking blocks, which could cause errors in multi-turn conversations that use extended thinking with tool calls. (#508)</li>
 <li><code>ChatGoogle()</code> now reports the same <code>finish_reason</code> values as other providers (e.g.&nbsp;<code>"content_filter"</code> and <code>"tool_use"</code>) instead of raw Gemini values. (#473)</li>
-<li><code>content_image_url()</code> no longer ignores <code>detail</code> for <code>data:</code> URLs. (#467)</li>
-<li><code>content_image_file(resize="200x200!")</code> no longer errors on images larger than the target size. (#433)</li>
-<li><code>echo="all"</code> no longer shows structured-output JSON twice. (#317)</li>
-<li><code>ChatCloudflare()</code> no longer errors when a response is just a number.</li>
+<li>Cancelled (<code>StreamController.cancel()</code>) or interrupted (e.g.&nbsp;an abandoned stream, Ctrl-C) requests and tool calls are now marked as errors in OpenTelemetry traces, with an <code>error.type</code>, instead of looking like successes. (#470)</li>
+<li>The Inspect integration (e.g.&nbsp;<code>chat.to_solver()</code>) no longer crashes on conversations that include thinking content. (#493)</li>
 <li><code>params(top_k=)</code> is no longer sent as <code>top_logprobs</code> to OpenAI-based providers. (#412)</li>
+<li><code>ChatOpenAICompletions(seed=)</code> and the providers built on it no longer override a seed set with <code>.set_model_params(seed=)</code> or passed in a request’s <code>kwargs</code>.</li>
+<li><code>ChatCloudflare()</code> no longer errors when a response is just a number. (#454)</li>
 </ul>
 </section>
 </section>

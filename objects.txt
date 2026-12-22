@@ -112,6 +112,10 @@ chatlas.Chat.on_tool_request py:function 1 reference/Chat.html#chatlas.Chat.on_t
 chatlas._chat.Chat.on_tool_request py:function 1 reference/Chat.html#chatlas.Chat.on_tool_request chatlas.Chat.on_tool_request
 chatlas.Chat.on_tool_result py:function 1 reference/Chat.html#chatlas.Chat.on_tool_result -
 chatlas._chat.Chat.on_tool_result py:function 1 reference/Chat.html#chatlas.Chat.on_tool_result chatlas.Chat.on_tool_result
+chatlas.Chat.register_mcp_tools py:function 1 reference/Chat.html#chatlas.Chat.register_mcp_tools -
+chatlas._chat.Chat.register_mcp_tools py:function 1 reference/Chat.html#chatlas.Chat.register_mcp_tools chatlas.Chat.register_mcp_tools
+chatlas.Chat.register_mcp_tools_async py:function 1 reference/Chat.html#chatlas.Chat.register_mcp_tools_async -
+chatlas._chat.Chat.register_mcp_tools_async py:function 1 reference/Chat.html#chatlas.Chat.register_mcp_tools_async chatlas.Chat.register_mcp_tools_async
 chatlas.Chat.register_mcp_tools_http_stream_async py:function 1 reference/Chat.html#chatlas.Chat.register_mcp_tools_http_stream_async -
 chatlas._chat.Chat.register_mcp_tools_http_stream_async py:function 1 reference/Chat.html#chatlas.Chat.register_mcp_tools_http_stream_async chatlas.Chat.register_mcp_tools_http_stream_async
 chatlas.Chat.register_mcp_tools_stdio_async py:function 1 reference/Chat.html#chatlas.Chat.register_mcp_tools_stdio_async -
@@ -138,6 +142,10 @@ chatlas.Chat.token_count py:function 1 reference/Chat.html#chatlas.Chat.token_co
 chatlas._chat.Chat.token_count py:function 1 reference/Chat.html#chatlas.Chat.token_count chatlas.Chat.token_count
 chatlas.Chat.token_count_async py:function 1 reference/Chat.html#chatlas.Chat.token_count_async -
 chatlas._chat.Chat.token_count_async py:function 1 reference/Chat.html#chatlas.Chat.token_count_async chatlas.Chat.token_count_async
+chatlas.Chat.unregister_mcp_tools py:function 1 reference/Chat.html#chatlas.Chat.unregister_mcp_tools -
+chatlas._chat.Chat.unregister_mcp_tools py:function 1 reference/Chat.html#chatlas.Chat.unregister_mcp_tools chatlas.Chat.unregister_mcp_tools
+chatlas.Chat.unregister_mcp_tools_async py:function 1 reference/Chat.html#chatlas.Chat.unregister_mcp_tools_async -
+chatlas._chat.Chat.unregister_mcp_tools_async py:function 1 reference/Chat.html#chatlas.Chat.unregister_mcp_tools_async chatlas.Chat.unregister_mcp_tools_async
 chatlas.Chat py:class 1 reference/Chat.html#chatlas.Chat -
 chatlas._chat.Chat py:class 1 reference/Chat.html#chatlas.Chat chatlas.Chat
 chatlas.FileManager.delete py:function 1 reference/FileManager.html#chatlas.FileManager.delete -

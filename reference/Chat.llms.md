@@ -31,7 +31,7 @@ You should generally not create this object yourself, but instead call [`ChatOpe
 | [chat_async](#chatlas.Chat.chat_async) | Generate a response from the chat asynchronously. |
 | [chat_structured](#chatlas.Chat.chat_structured) | Extract structured data. |
 | [chat_structured_async](#chatlas.Chat.chat_structured_async) | Extract structured data from the given input asynchronously. |
-| [cleanup_mcp_tools](#chatlas.Chat.cleanup_mcp_tools) | Close MCP server connections (and their corresponding tools). |
+| [cleanup_mcp_tools](#chatlas.Chat.cleanup_mcp_tools) | Remove tools registered from MCP servers, and disconnect from the servers. |
 | [close](#chatlas.Chat.close) | Release resources held by this chat’s provider (e.g., HTTP connection |
 | [close_async](#chatlas.Chat.close_async) | Asynchronous variant of `close()`. |
 | [console](#chatlas.Chat.console) | Enter a chat console to interact with the LLM. |
@@ -53,6 +53,8 @@ You should generally not create this object yourself, but instead call [`ChatOpe
 | [on_request_start](#chatlas.Chat.on_request_start) | Register a callback that fires before each model request. |
 | [on_tool_request](#chatlas.Chat.on_tool_request) | Register a callback for a tool request event. |
 | [on_tool_result](#chatlas.Chat.on_tool_result) | Register a callback for a tool result event. |
+| [register_mcp_tools](#chatlas.Chat.register_mcp_tools) | Register tools from an MCP server. |
+| [register_mcp_tools_async](#chatlas.Chat.register_mcp_tools_async) | Register tools from an MCP server (async). |
 | [register_mcp_tools_http_stream_async](#chatlas.Chat.register_mcp_tools_http_stream_async) | Register tools from an MCP server using streamable HTTP transport. |
 | [register_mcp_tools_stdio_async](#chatlas.Chat.register_mcp_tools_stdio_async) | Register tools from a MCP server using stdio (standard input/output) transport. |
 | [register_tool](#chatlas.Chat.register_tool) | Register a tool (function) with the chat. |
@@ -65,6 +67,8 @@ You should generally not create this object yourself, but instead call [`ChatOpe
 | [to_solver](#chatlas.Chat.to_solver) | Create an InspectAI solver from this chat. |
 | [token_count](#chatlas.Chat.token_count) | Get an estimated token count for the given input. |
 | [token_count_async](#chatlas.Chat.token_count_async) | Get an estimated token count for the given input asynchronously. |
+| [unregister_mcp_tools](#chatlas.Chat.unregister_mcp_tools) | Remove tools registered from MCP servers, and disconnect from the servers. |
+| [unregister_mcp_tools_async](#chatlas.Chat.unregister_mcp_tools_async) | Remove tools registered from MCP servers, and disconnect from the servers |
 
 ### add_turn
 
@@ -230,21 +234,17 @@ Extract structured data from the given input asynchronously.
 Chat.cleanup_mcp_tools(names=None)
 ```
 
-Close MCP server connections (and their corresponding tools).
+Remove tools registered from MCP servers, and disconnect from the servers.
 
-This method closes the MCP client sessions and removes the tools registered from the MCP servers. If a specific `name` is provided, it will only clean up the tools and session associated with that name. If no name is provided, it will clean up all registered MCP tools and sessions.
+> **WARNING:**
+>
+> Deprecated: use `.unregister_mcp_tools_async()` (or, from synchronous code, `.unregister_mcp_tools()`) instead.
 
 #### Parameters
 
 | Name | Type | Description | Default |
 |----|----|----|----|
-| names | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[Sequence](https://docs.python.org/3/library/typing.html#typing.Sequence)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\]\] | If provided, only clean up the tools and session associated with these names. If not provided, clean up all registered MCP tools and sessions. | `None` |
-
-#### Returns
-
-| Name | Type | Description |
-|------|------|-------------|
-|      | None |             |
+| names | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[Sequence](https://docs.python.org/3/library/typing.html#typing.Sequence)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\]\] | The `name`(s) of the MCP servers to remove. By default, all of them. | `None` |
 
 ### close
 
@@ -252,11 +252,11 @@ This method closes the MCP client sessions and removes the tools registered from
 Chat.close()
 ```
 
-Release resources held by this chat’s provider (e.g., HTTP connection pools, database sessions).
+Release resources held by this chat’s provider (e.g., HTTP connection pools, database sessions), and close any MCP servers.
 
-This is useful in long-lived applications (e.g., Shiny, FastAPI) that create a `Chat` per session and need to release resources when the session ends. Note that MCP server sessions can only be closed asynchronously – use `close_async()` if MCP tools are registered.
+This is useful in long-lived applications (e.g., Shiny, FastAPI) that create a `Chat` per session and need to release resources when the session ends.
 
-Safe to call multiple times. Providers only close resources they created themselves; clients or connections supplied by the caller are left open. Emits a warning if MCP server sessions are still open, since those can only be closed asynchronously.
+Safe to call multiple times. Providers only close resources they created themselves; clients or connections supplied by the caller are left open.
 
 #### Examples
 
@@ -277,7 +277,7 @@ Chat.close_async()
 
 Asynchronous variant of `close()`.
 
-In addition to releasing the provider’s resources, this also closes any MCP server sessions registered via `register_mcp_tools_stdio_async()` or `register_mcp_tools_http_stream_async()`.
+Like `close()`, this releases the provider’s resources and closes any MCP servers.
 
 ### console
 
@@ -739,6 +739,169 @@ A tool result event occurs when a tool has been invoked and the result is ready 
 |------|-----------------------------------------------------------|-------------|
 |      | A callable that can be used to remove the callback later. |             |
 
+### register_mcp_tools
+
+``` python
+Chat.register_mcp_tools(
+    url=None,
+    command=None,
+    args=None,
+    env=None,
+    cwd=None,
+    headers=None,
+    http_client=None,
+    config=None,
+    servers=None,
+    name=None,
+    include_tools=(),
+    exclude_tools=(),
+    namespace=None,
+)
+```
+
+Register tools from an MCP server.
+
+Connects to a server already running at a `url`, or launches one with a `command`. A launched server runs until you call `.close()` (or exit the chat’s `with` block).
+
+In async code (e.g., a Shiny app), use `.register_mcp_tools_async()`.
+
+#### Pre-requisites
+
+> **NOTE:**
+>
+> Requires the `mcp` package to be installed. Install it with:
+>
+> ``` bash
+> pip install 'chatlas[mcp]'
+> ```
+
+#### Parameters
+
+| Name | Type | Description | Default |
+|----|----|----|----|
+| url | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | URL of a running MCP server (e.g., `http://localhost:8000/mcp`). Provide one of `url`, `command`, or `config`. | `None` |
+| command | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | System command that starts a local (stdio) MCP server (e.g., `python`). Provide one of `url`, `command`, or `config`. | `None` |
+| args | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[list](https://docs.python.org/3/builtins/stdtypes.html#list)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\]\] | Arguments to pass to `command` (e.g., `["my_mcp_server.py"]`). | `None` |
+| env | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[dict](https://docs.python.org/3/builtins/stdtypes.html#dict)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [str](https://docs.python.org/3/builtins/stdtypes.html#str)\]\] | Environment variables for `command` (e.g., `{"API_KEY": key}`). Your own environment variables aren’t passed along automatically. | `None` |
+| cwd | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str) \| [Path](https://docs.python.org/3/library/pathlib.html#pathlib.Path)\] | Directory to run `command` in. Defaults to the current one. | `None` |
+| headers | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[dict](https://docs.python.org/3/builtins/stdtypes.html#dict)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [str](https://docs.python.org/3/builtins/stdtypes.html#str)\]\] | HTTP headers to send to `url` (e.g., `{"Authorization": f"Bearer {token}"}`). | `None` |
+| http_client | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[Callable](https://docs.python.org/3/library/typing.html#typing.Callable)\[\[\], `httpx2`.`AsyncClient`\]\] | A function that returns a new `httpx2.AsyncClient` for connecting to `url`, for anything `headers` can’t do (e.g., OAuth or a proxy). Set a generous read timeout, since tools can be slow to respond. | `None` |
+| config | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str) \| [Path](https://docs.python.org/3/library/pathlib.html#pathlib.Path)\] | Path to a JSON file of MCP servers, in the `mcpServers` format used by Claude, Cursor, etc. Use `${VAR}` in the file to refer to an environment variable. | `None` |
+| servers | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str) \| [Sequence](https://docs.python.org/3/library/typing.html#typing.Sequence)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\]\] | Names of the servers in `config` to use. By default, all of them. Select just one to use `include_tools`, `exclude_tools`, or `namespace`. | `None` |
+| name | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | A unique name for this MCP server, for use with `.unregister_mcp_tools()`. Defaults to the name the server reports. Not for use with `config`, where servers already have names. | `None` |
+| include_tools | [Sequence](https://docs.python.org/3/library/typing.html#typing.Sequence)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | Names of the tools to register. By default, all are registered. | `()` |
+| exclude_tools | [Sequence](https://docs.python.org/3/library/typing.html#typing.Sequence)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | Names of tools not to register. Mutually exclusive with `include_tools`. | `()` |
+| namespace | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | A prefix for tool names (i.e., `namespace_tool_name`), to avoid collisions with other tools. The LLM sees it, so make it meaningful. | `None` |
+
+#### Returns
+
+| Name | Type | Description |
+|------|------|-------------|
+|      | None |             |
+
+#### See Also
+
+- `.register_mcp_tools_async()` : Register tools from an MCP server from async code.
+- `.unregister_mcp_tools()` : Remove registered MCP tools, and close any connections to their servers.
+
+#### Examples
+
+Assuming you have a Python script `my_mcp_server.py` that implements an MCP server like so:
+
+``` python
+from mcp.server.mcpserver import MCPServer
+
+app = MCPServer("my_server")
+
+
+@app.tool(description="Add two numbers.")
+def add(x: int, y: int) -> int:
+    return x + y
+
+
+app.run(transport="stdio")
+```
+
+You can register its tools with the chat as follows:
+
+``` python
+from chatlas import ChatOpenAI
+
+with ChatOpenAI() as chat:
+    chat.register_mcp_tools(command="python", args=["my_mcp_server.py"])
+    chat.chat("What is 2 + 3?")
+```
+
+Or, if the server is already running over HTTP (e.g., with `app.run(transport="streamable-http")`):
+
+``` python
+chat.register_mcp_tools(url="http://localhost:8000/mcp")
+```
+
+Or, if you have a JSON file of MCP servers:
+
+``` python
+chat.register_mcp_tools(config="mcp.json")
+```
+
+### register_mcp_tools_async
+
+``` python
+Chat.register_mcp_tools_async(
+    url=None,
+    command=None,
+    args=None,
+    env=None,
+    cwd=None,
+    headers=None,
+    http_client=None,
+    config=None,
+    servers=None,
+    name=None,
+    include_tools=(),
+    exclude_tools=(),
+    namespace=None,
+)
+```
+
+Register tools from an MCP server (async).
+
+The async counterpart of `.register_mcp_tools()`, for async code (e.g., a Shiny app). It takes the same parameters.
+
+#### See Also
+
+- `.register_mcp_tools()` : The same, for synchronous code, with a description of each parameter.
+- `.unregister_mcp_tools_async()` : Remove registered MCP tools, and close any connections to their servers.
+
+#### Examples
+
+Launch a stdio MCP server (here, the [MCP Fetch server](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch)) and use its tools:
+
+``` python
+import asyncio
+from chatlas import ChatOpenAI
+
+
+async def main():
+    async with ChatOpenAI() as chat:
+        await chat.register_mcp_tools_async(
+            command="uvx",
+            args=["mcp-server-fetch"],
+        )
+        await chat.chat_async(
+            "Summarize the content at https://www.python.org"
+        )
+
+
+asyncio.run(main())
+```
+
+Or connect to an MCP server that’s already running over HTTP:
+
+``` python
+await chat.register_mcp_tools_async(url="http://localhost:8000/mcp")
+```
+
 ### register_mcp_tools_http_stream_async
 
 ``` python
@@ -754,6 +917,10 @@ Chat.register_mcp_tools_http_stream_async(
 
 Register tools from an MCP server using streamable HTTP transport.
 
+> **WARNING:**
+>
+> Deprecated: use `.register_mcp_tools_async()` (or, from synchronous code, `.register_mcp_tools()`) instead.
+
 Connects to an MCP server (that communicates over a streamable HTTP transport) and registers the available tools. This is useful for utilizing tools provided by an MCP server running on a remote server (or locally) over HTTP.
 
 #### Pre-requisites
@@ -763,7 +930,7 @@ Connects to an MCP server (that communicates over a streamable HTTP transport) a
 > Requires the `mcp` package to be installed. Install it with:
 >
 > ``` bash
-> pip install mcp
+> pip install 'chatlas[mcp]'
 > ```
 
 #### Parameters
@@ -774,7 +941,7 @@ Connects to an MCP server (that communicates over a streamable HTTP transport) a
 | name | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | A unique name for the MCP server session. If not provided, the name is derived from the MCP server information. This name is primarily useful for cleanup purposes (i.e., to close a particular MCP session). | `None` |
 | include_tools | [Sequence](https://docs.python.org/3/library/typing.html#typing.Sequence)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | List of tool names to include. By default, all available tools are included. | `()` |
 | exclude_tools | [Sequence](https://docs.python.org/3/library/typing.html#typing.Sequence)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | List of tool names to exclude. This parameter and `include_tools` are mutually exclusive. | `()` |
-| namespace | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | A namespace to prepend to tool names (i.e., `namespace.tool_name`) from this MCP server. This is primarily useful to avoid name collisions with other tools already registered with the chat. This namespace applies when tools are advertised to the LLM, so try to use a meaningful name that describes the server and/or the tools it provides. For example, if you have a server that provides tools for mathematical operations, you might use `math` as the namespace. | `None` |
+| namespace | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | A namespace to prepend to tool names (i.e., `namespace_tool_name`) from this MCP server. This is primarily useful to avoid name collisions with other tools already registered with the chat. This namespace applies when tools are advertised to the LLM, so try to use a meaningful name that describes the server and/or the tools it provides. For example, if you have a server that provides tools for mathematical operations, you might use `math` as the namespace. | `None` |
 | transport_kwargs | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[dict](https://docs.python.org/3/builtins/stdtypes.html#dict)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [Any](https://docs.python.org/3/library/typing.html#typing.Any)\]\] | Additional keyword arguments for the transport layer (i.e., `mcp.client.streamable_http.streamable_http_client`). | `None` |
 
 #### Returns
@@ -785,7 +952,7 @@ Connects to an MCP server (that communicates over a streamable HTTP transport) a
 
 #### See Also
 
-- `.cleanup_mcp_tools_async()` : Cleanup registered MCP tools.
+- `.unregister_mcp_tools_async()` : Remove registered MCP tools.
 - `.register_mcp_tools_stdio_async()` : Register tools from an MCP server using stdio transport.
 
 #### Note
@@ -838,6 +1005,10 @@ Chat.register_mcp_tools_stdio_async(
 
 Register tools from a MCP server using stdio (standard input/output) transport.
 
+> **WARNING:**
+>
+> Deprecated: use `.register_mcp_tools_async()` (or, from synchronous code, `.register_mcp_tools()`) instead.
+
 Useful for launching an MCP server and registering its tools with the chat – all from the same Python process.
 
 In more detail, this method:
@@ -855,7 +1026,7 @@ In more detail, this method:
 > Requires the `mcp` package to be installed. Install it with:
 >
 > ``` bash
-> pip install mcp
+> pip install 'chatlas[mcp]'
 > ```
 
 #### Parameters
@@ -867,8 +1038,8 @@ In more detail, this method:
 | name | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | A unique name for the MCP server session. If not provided, the name is derived from the MCP server information. This name is primarily useful for cleanup purposes (i.e., to close a particular MCP session). | `None` |
 | include_tools | [Sequence](https://docs.python.org/3/library/typing.html#typing.Sequence)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | List of tool names to include. By default, all available tools are included. | `()` |
 | exclude_tools | [Sequence](https://docs.python.org/3/library/typing.html#typing.Sequence)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | List of tool names to exclude. This parameter and `include_tools` are mutually exclusive. | `()` |
-| namespace | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | A namespace to prepend to tool names (i.e., `namespace.tool_name`) from this MCP server. This is primarily useful to avoid name collisions with other tools already registered with the chat. This namespace applies when tools are advertised to the LLM, so try to use a meaningful name that describes the server and/or the tools it provides. For example, if you have a server that provides tools for mathematical operations, you might use `math` as the namespace. | `None` |
-| transport_kwargs | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[dict](https://docs.python.org/3/builtins/stdtypes.html#dict)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [Any](https://docs.python.org/3/library/typing.html#typing.Any)\]\] | Additional keyword arguments for the stdio transport layer (i.e., `mcp.client.stdio.stdio_client`). | `None` |
+| namespace | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\] | A namespace to prepend to tool names (i.e., `namespace_tool_name`) from this MCP server. This is primarily useful to avoid name collisions with other tools already registered with the chat. This namespace applies when tools are advertised to the LLM, so try to use a meaningful name that describes the server and/or the tools it provides. For example, if you have a server that provides tools for mathematical operations, you might use `math` as the namespace. | `None` |
+| transport_kwargs | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[dict](https://docs.python.org/3/builtins/stdtypes.html#dict)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [Any](https://docs.python.org/3/library/typing.html#typing.Any)\]\] | Additional keyword arguments for the stdio server’s parameters (i.e., `mcp.StdioServerParameters`, e.g. `env` or `cwd`). | `None` |
 
 #### Returns
 
@@ -878,7 +1049,7 @@ In more detail, this method:
 
 #### See Also
 
-- `.cleanup_mcp_tools_async()` : Cleanup registered MCP tools.
+- `.unregister_mcp_tools_async()` : Remove registered MCP tools.
 - `.register_mcp_tools_http_stream_async()` : Register tools from an MCP server using streamable HTTP transport.
 
 #### Examples
@@ -1331,3 +1502,46 @@ The token count is an estimate, and what it accounts for depends on the provider
 - `ChatOpenAI()` (Responses API) and `ChatAnthropic()` use the provider’s token-counting endpoint and account for registered tools (and, with `include="complete"`, the system prompt and conversation history).
 - `ChatGoogle()` uses Google’s token-counting endpoint but counts only the message contents: it does not account for registered tools or the system prompt (a limitation of the `google-genai` SDK’s `count_tokens` on the Gemini Developer API). With `include="complete"` the count reflects conversation history but not the system prompt.
 - `ChatOpenAICompletions()` and other OpenAI-compatible providers fall back to a local `tiktoken` estimate that does not account for tools.
+
+### unregister_mcp_tools
+
+``` python
+Chat.unregister_mcp_tools(names=None)
+```
+
+Remove tools registered from MCP servers, and disconnect from the servers.
+
+The chat itself stays usable. When you’re done with it altogether, use `.close()` instead.
+
+#### Parameters
+
+| Name | Type | Description | Default |
+|----|----|----|----|
+| names | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str) \| [Sequence](https://docs.python.org/3/library/typing.html#typing.Sequence)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\]\] | The `name`(s) of the MCP servers to remove. By default, all of them. | `None` |
+
+#### Examples
+
+``` python
+chat.register_mcp_tools(url="http://localhost:8000/mcp", name="my_server")
+chat.unregister_mcp_tools("my_server")
+```
+
+#### See Also
+
+- `.unregister_mcp_tools_async()` : The same, for async code.
+
+### unregister_mcp_tools_async
+
+``` python
+Chat.unregister_mcp_tools_async(names=None)
+```
+
+Remove tools registered from MCP servers, and disconnect from the servers (async).
+
+The async counterpart of `.unregister_mcp_tools()`, for async code (e.g., a Shiny app).
+
+#### Parameters
+
+| Name | Type | Description | Default |
+|----|----|----|----|
+| names | [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str) \| [Sequence](https://docs.python.org/3/library/typing.html#typing.Sequence)\[[str](https://docs.python.org/3/builtins/stdtypes.html#str)\]\] | The `name`(s) of the MCP servers to remove. By default, all of them. | `None` |

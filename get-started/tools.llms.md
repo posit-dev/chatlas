@@ -80,7 +80,7 @@ These tools translate to each provider’s native format automatically. See the 
 
 > **NOTE:**
 >
-> For providers without native fetch support (like OpenAI), you can use the [MCP Fetch server](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch) via `register_mcp_tools_stdio_async()`. See the [MCP tools guide](../misc/mcp-tools.llms.md) for more information.
+> For providers without native fetch support (like OpenAI), you can use the [MCP Fetch server](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch) via `.register_mcp_tools()`. See the [MCP tools guide](../misc/mcp-tools.llms.md) for more information.
 
 When a built-in tool runs, chatlas shows what it did, grouped into one block per episode rather than a line per query, fetch, and result. At the console you get a panel:
 
