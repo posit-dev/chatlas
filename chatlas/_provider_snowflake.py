@@ -94,6 +94,11 @@ def ChatSnowflake(
     integration](https://docs.posit.co/connect/user/oauth-integrations/) for
     `SNOWFLAKE_ACCOUNT`. Create the chat inside the `server` function so that
     each viewer gets their own.
+
+    Password and single sign-on logins hold a Snowflake session open. In
+    long-lived applications that create a chat per session (e.g., Shiny), call
+    [`Chat.close()`](`chatlas.Chat.close`) when the session ends to release it --
+    for example, `session.on_ended(chat.close)`.
     :::
 
     Examples
