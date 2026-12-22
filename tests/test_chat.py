@@ -775,6 +775,29 @@ def test_get_cost_uses_long_prompt_tier_above_threshold():
     assert above_cost > below_cost * 1.5
 
 
+def test_get_cost_judges_long_prompt_threshold_per_request():
+    # Two turns that are each below gpt-5.4's 272k-token threshold must each
+    # cost at the base rate, even though their combined prompt size exceeds
+    # it: the threshold is judged per request, not by cumulative use.
+    chat = ChatOpenAI(api_key="fake_key", model="gpt-5.4")
+    chat.set_turns(
+        [
+            UserTurn("Hi"),
+            AssistantTurn("Hello", tokens=(150_000, 10, 0)),
+            UserTurn("Hi"),
+            AssistantTurn("Hello", tokens=(150_000, 10, 0)),
+        ]
+    )
+
+    last_turn_cost = chat.get_cost(include="last")
+    total_cost = chat.get_cost(include="all")
+
+    # If a regression summed tokens across turns before judging the
+    # threshold, the second (identical) turn would be billed at the much
+    # higher long-prompt rate instead of matching the first.
+    assert total_cost == pytest.approx(last_turn_cost * 2)
+
+
 def chat_with_listing(
     monkeypatch: pytest.MonkeyPatch, model: str, models: list[ModelInfo]
 ) -> tuple[Chat, list[int]]:
