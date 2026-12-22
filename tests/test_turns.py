@@ -512,6 +512,13 @@ def test_check_finish_reason_error_suggests_increasing_max_tokens():
         check_finish_reason("max_tokens", "error")
 
 
+def test_check_finish_reason_max_tokens_mentions_context_window():
+    # OpenAI reports a full context window as a max tokens cutoff, in which case
+    # increasing `max_tokens` doesn't help.
+    with pytest.raises(ValueError, match="context window"):
+        check_finish_reason("max_tokens", "error")
+
+
 @pytest.mark.parametrize(
     "reason", [None, "success", "tool_use", "stop_sequence", "some_new_reason"]
 )

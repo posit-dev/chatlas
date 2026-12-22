@@ -22,7 +22,7 @@ from chatlas._provider_openai_completions import (
 )
 from chatlas._tools import Tool
 from chatlas._turn import AssistantTurn, UserTurn
-from openai.types.chat import ChatCompletion
+from openai.types.chat import ChatCompletion, ChatCompletionChunk
 from pydantic import BaseModel
 
 from .conftest import (
@@ -47,6 +47,7 @@ def test_normalize_finish_reason_maps_known_reasons():
     assert completions_normalize_finish_reason("length") == "max_tokens"
     assert completions_normalize_finish_reason("content_filter") == "content_filter"
     assert completions_normalize_finish_reason("tool_calls") == "tool_use"
+    assert completions_normalize_finish_reason("model_length") == "context_window"
 
 
 def test_normalize_finish_reason_passes_through_unknown():
@@ -55,6 +56,102 @@ def test_normalize_finish_reason_passes_through_unknown():
 
 def test_normalize_finish_reason_handles_none():
     assert completions_normalize_finish_reason(None) is None
+
+
+def _refusal_completion():
+    return ChatCompletion.model_validate(
+        {
+            "id": "chatcmpl-1",
+            "object": "chat.completion",
+            "created": 0,
+            "model": "test-model",
+            "choices": [
+                {
+                    "index": 0,
+                    "finish_reason": "stop",
+                    "message": {
+                        "role": "assistant",
+                        "content": None,
+                        "refusal": "I'm sorry, I can't help with that.",
+                    },
+                }
+            ],
+        }
+    )
+
+
+def test_refusal_is_kept_as_text_and_reported_as_content_filter():
+    turn = OpenAICompletionsProvider._response_as_turn(
+        _refusal_completion(), has_data_model=False
+    )
+    assert turn.text == "I'm sorry, I can't help with that."
+    assert turn.finish_reason == "content_filter"
+
+
+def test_refusal_with_a_data_model_reports_the_content_filter():
+    with pytest.raises(Exception, match="content moderation"):
+        OpenAICompletionsProvider._response_as_turn(
+            _refusal_completion(), has_data_model=True
+        )
+
+
+def test_streamed_refusal_is_yielded_and_ends_the_turn():
+    def chunk(delta, finish_reason=None):
+        return ChatCompletionChunk.model_validate(
+            {
+                "id": "chatcmpl-1",
+                "object": "chat.completion.chunk",
+                "created": 0,
+                "model": "test-model",
+                "choices": [
+                    {"index": 0, "delta": delta, "finish_reason": finish_reason}
+                ],
+            }
+        )
+
+    provider = OpenAICompletionsProvider(api_key="test-key")
+    chunks = [
+        chunk({"role": "assistant", "content": None}),
+        chunk({"refusal": "I'm sorry, "}),
+        chunk({"refusal": "I can't help with that."}),
+        chunk({}, finish_reason="stop"),
+    ]
+
+    completion = None
+    streamed = []
+    for c in chunks:
+        completion = provider.stream_merge_chunks(completion, c)
+        streamed += [x.text for x in provider.stream_content(c, completion)]
+    turn = provider.stream_turn(completion, has_data_model=False)
+
+    assert "".join(streamed) == "I'm sorry, I can't help with that."
+    assert turn.text == "I'm sorry, I can't help with that."
+    assert turn.finish_reason == "content_filter"
+
+
+def test_streamed_refusal_with_empty_content_is_yielded():
+    # Some servers send `content: ""` alongside the refusal instead of
+    # omitting content entirely
+    chunk = ChatCompletionChunk.model_validate(
+        {
+            "id": "chatcmpl-1",
+            "object": "chat.completion.chunk",
+            "created": 0,
+            "model": "test-model",
+            "choices": [
+                {
+                    "index": 0,
+                    "delta": {"content": "", "refusal": "I can't help."},
+                    "finish_reason": None,
+                }
+            ],
+        }
+    )
+
+    provider = OpenAICompletionsProvider(api_key="test-key")
+    contents = provider.stream_content(chunk, provider.stream_merge_chunks(None, chunk))
+
+    assert [x.text for x in contents] == ["I can't help."]
 
 
 @pytest.mark.vcr
@@ -210,8 +307,6 @@ def test_stream_content_extracts_reasoning_content():
 
 def test_stream_content_empty_reasoning_keeps_text():
     """Some backends send `reasoning_content: ""` alongside the text of a chunk."""
-    from openai.types.chat import ChatCompletionChunk
-
     provider = OpenAICompletionsProvider()
 
     def chunk(**delta):
@@ -653,6 +748,26 @@ def test_load_tool_request_args_error_names_the_arguments():
     assert '\'{"city": "Paris"\'' in message
     assert "{args}" not in message
     assert 'input arguments: \'{"city": "Paris"\'. This can happen' in message
+
+
+def test_model_length_finish_reason_warns_about_the_context_window():
+    completion = ChatCompletion.construct(
+        id="x",
+        choices=[
+            {
+                "index": 0,
+                "finish_reason": "model_length",
+                "message": {"role": "assistant", "content": "partial"},
+            }
+        ],
+    )
+    provider = OpenAICompletionsProvider(api_key="key")
+
+    turn = provider.value_turn(completion, has_data_model=False)
+    assert turn.finish_reason == "context_window"
+
+    with pytest.raises(ValueError, match="context window"):
+        provider.value_turn(completion, has_data_model=True)
 
 
 def test_value_tokens_handles_a_still_streaming_dict_completion():

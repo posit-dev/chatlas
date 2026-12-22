@@ -587,7 +587,7 @@ class GoogleProvider(
             from google.genai.types import GenerateContentResponseUsageMetadata
 
             return GenerateContentResponseUsageMetadata.model_validate(
-                completion.get("usage_metadata", {})
+                completion.get("usage_metadata") or {}
             )
         return completion.usage_metadata
 
@@ -788,7 +788,13 @@ class GoogleProvider(
 
         candidates = message.get("candidates")
         if not candidates:
-            return AssistantTurn("")
+            # A blocked prompt has no candidates; the reason is in prompt_feedback
+            feedback = message.get("prompt_feedback")
+            if not feedback or not feedback.get("block_reason"):
+                return AssistantTurn("")
+            if has_data_model:
+                check_finish_reason("content_filter", "error")
+            return AssistantTurn("", finish_reason="content_filter", completion=message)
 
         parts: list["PartDict"] = []
         finish_reason = None

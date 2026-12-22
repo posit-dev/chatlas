@@ -537,9 +537,11 @@ def caller_stacklevel() -> int:
 # Finish reasons that mean the response isn't the one the model set out to give.
 # Keyed by the normalized reason (see `FinishReason`).
 INCOMPLETE_FINISH_REASONS: dict[str, str] = {
+    # OpenAI reports this same reason when the context window fills up mid-response.
     "max_tokens": (
-        "Response was truncated because it hit the `max_tokens` limit. "
-        "Increase `max_tokens` to allow the model to generate the full response."
+        "Response was truncated because it hit the `max_tokens` limit or ran out of "
+        "room in the model's context window. Increase `max_tokens`, or shorten the "
+        "conversation if it's close to the context limit."
     ),
     "context_window": (
         "Response was truncated because it exceeded the model's context window."

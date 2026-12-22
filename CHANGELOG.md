@@ -30,7 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Improvements
 
-* `pip install "chatlas[snowflake]"` no longer installs torch, so it's much lighter and now works on Python 3.13+. (#442)
+* `ChatSnowflake()` now supports the newest Claude models (e.g., `claude-sonnet-5-5`), images, PDFs, prompt caching (see `cache`), and structured output with nested data models. It also reports token usage for streamed responses. (#562)
+* `ChatSnowflake()` can now pick up credentials from `SNOWFLAKE_*` environment variables or Posit Workbench, and gains a `credentials` parameter for supplying your own (possibly expiring) token. (#562)
+* In a Shiny app on Posit Connect, `ChatSnowflake()` can now use each viewer's own Snowflake credentials. Set `SNOWFLAKE_ACCOUNT` and add a Snowflake OAuth integration to the app. (#564)
+* `pip install "chatlas[snowflake]"` is now much lighter, and works on Python 3.13+. (#442, #562)
 * `ChatOpenRouter()` now uses prompt caching for Claude models by default, which makes follow-up turns in long conversations much cheaper. Use `cache="1h"` to cache for longer or `cache="none"` to opt out. (#553)
 * `ChatOpenRouter()` now reports the actual cost of each request (previously always `None`), and its `.list_models()` returns OpenRouter's own prices and context lengths. (#514)
 * `ChatBedrockAnthropic(reasoning=)` now accepts an effort level such as `"high"`, as `ChatAnthropic()` does. Before, there was no way to enable thinking with its default model. (#448)
@@ -39,14 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * When a model sends invalid JSON tool arguments to `ChatOpenAI()`, `ChatOpenAICompletions()`, or a provider built on them, the error message now shows those arguments. (#472)
 * `ChatBedrockAnthropic()` now accepts `cache="1h"` to cache prompts for an hour, as `ChatAnthropic()` does. (#557)
 * `ChatBedrock()` now uses prompt caching by default when a Claude or Nova model is specified by its ARN. Application inference profiles still need an explicit `cache="5m"` or `cache="1h"`. (#557)
+* The warning (or `.chat_structured()` error) for a truncated response now mentions that the conversation may have filled the model's context window. Before, it only suggested increasing `max_tokens`, which doesn't help in that case. (#568)
 
 ### Changes
 
 * New default models (#500, #513, #540):
-  * `ChatAnthropic()`, `ChatBedrockAnthropic()`, `ChatBedrock()`, `ChatPosit()`: `claude-sonnet-5-5`
+  * `ChatAnthropic()`, `ChatBedrockAnthropic()`, `ChatBedrock()`, `ChatPosit()`, `ChatSnowflake()`: `claude-sonnet-5-5`
   * `ChatOpenAI()`, `ChatOpenAICompletions()`, `ChatOpenRouter()`: `gpt-6.1-terra` (`gpt-6*` models are now also recognized as reasoning models)
   * `ChatGoogle()`, `ChatVertex()`: `gemini-3.8-flash`
-  * `ChatSnowflake()`: `claude-sonnet-5`
   * `ChatDatabricks()`: `databricks-claude-sonnet-5`
   * `ChatDeepSeek()`: `deepseek-flash`
 * `ChatAnthropic()` and other Claude providers now default `max_tokens` to 32,000 (previously 4,096), so long responses are less likely to be cut off. (#516)
@@ -55,6 +58,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * `ChatOllama()` respects `OLLAMA_BASE_URL`, and `ChatBedrock()` respects the generic `AWS_ENDPOINT_URL` (Bedrock-specific variables still take precedence).
   * An explicit `base_url` always wins, now including in `ChatLMStudio()`, where `LMSTUDIO_BASE_URL` used to silently override it.
   * To confirm which endpoint a chat uses, check `chat.provider.base_url` (`None` if the provider can't determine it).
+* `ChatSnowflake()` now uses Snowflake's [Cortex REST API](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-rest-api) (#562):
+  * **If you log in with a password or single sign-on, you now also need to `pip install snowflake-snowpark-python`.** Key-pair and token authentication don't need it.
+  * Request `kwargs` (e.g., `chat.chat(..., kwargs=)`) and `turn.completion` now follow Anthropic's format for Claude models and OpenAI's Chat Completions format for all others.
+  * Usage is now recorded in Snowflake's `CORTEX_REST_API_USAGE_HISTORY` view.
 * `chat.provider.model` is deprecated; use `chat.model` instead. If you've written your own `Provider` subclass, pass `model=chatlas.types.Model("...")` to `Chat()` instead of to your provider, and accept the `model` argument its methods now receive (e.g. `chat_perform()`). (#502)
 * `.register_mcp_tools_http_stream_async()` no longer accepts an `http_client` in `transport_kwargs`. Use `.register_mcp_tools_async(url=..., http_client=lambda: httpx2.AsyncClient(...))` instead. (#462)
 * Structured output now works with more OpenAI-compatible providers, and with data models that have optional fields when using OpenAI models through `ChatOpenRouter()`. This is because most of these providers no longer use OpenAI's strict mode, which some backends reject; OpenAI itself, `ChatGroq()`, `ChatAzureOpenAICompletions()`, and `ChatPosit()` with `openai/` models are unchanged. If structured output becomes less reliable with your provider, pass `strict=True` to `ChatOpenAICompletions()`, `ChatOpenRouter()`, `ChatPortkey()`, or `ChatHuggingFace()`. (#446, #514)
@@ -107,10 +114,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `ChatSnowflake()` no longer errors with `ValueError: Unexpected streaming delta type: anthropic` when `claude-sonnet-5` uses extended thinking. The thinking is now shown and kept for later turns. (#431)
 * `ChatDeepSeek()` no longer silently drops images from your messages. (#288)
 * `ChatOpenAI()` now supports multi-turn conversations with OpenAI-compatible servers such as llama.cpp, and Chat Completions-based providers no longer drop streamed text from servers that send an empty `reasoning` field. (#444, #483)
+* `ChatOpenAI()`, `ChatOpenAICompletions()`, and the providers built on them no longer return an empty response when the model refuses a request. You now get the refusal text and a warning, or a clear error for `.chat_structured()`. (#484, #566)
+* `ChatGoogle()` and `ChatVertex()` no longer return an empty response without a warning when Gemini blocks a prompt. You now get a warning, or a clear error for `.chat_structured()`. (#567)
 * `Chat.export()` and `interpolate_file()` now always use UTF-8, so they no longer fail or garble text on non-UTF-8 systems (e.g. Windows). (#437)
 * `content_image_file(resize="200x200!")` no longer errors on images larger than the target size, and `content_image_url()` no longer ignores `detail` for `data:` URLs. (#433, #467)
+* `ChatMistral()` now warns when a response is cut off by the model's context length (or raises a clear error, for `.chat_structured()`), as other providers do. (#477)
 * `ChatAnthropic()` citations now point to the right source when a tool returns documents as-is. (#381)
 * `ChatGoogle()` now reports the same `finish_reason` values as other providers (e.g. `"content_filter"` and `"tool_use"`) instead of raw Gemini values. (#473)
+* `ChatMistral(seed=0)` now sends the seed instead of silently dropping it, and setting a seed no longer discards other `extra_body` options such as `safe_prompt`. (#475)
 * Cancelled (`StreamController.cancel()`) or interrupted (e.g. an abandoned stream, Ctrl-C) requests and tool calls are now marked as errors in OpenTelemetry traces, with an `error.type`, instead of looking like successes. (#470)
 * The Inspect integration (e.g. `chat.to_solver()`) no longer crashes on conversations that include thinking content. (#493)
 * `params(top_k=)` is no longer sent as `top_logprobs` to OpenAI-based providers. (#412)

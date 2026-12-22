@@ -27,6 +27,7 @@ from openai.types.responses import (
     ResponseOutputMessage,
     ResponseOutputText,
     ResponseOutputTextAnnotationAddedEvent,
+    ResponseRefusalDeltaEvent,
     ResponseUsage,
 )
 from openai.types.responses.response_output_text_annotation_added_event import (
@@ -753,6 +754,36 @@ def output_message(text: str) -> dict:
         "status": "completed",
         "content": [{"type": "output_text", "text": text, "annotations": []}],
     }
+
+
+def refused_response() -> Response:
+    message = output_message("")
+    message["content"] = [{"type": "refusal", "refusal": "I can't help."}]
+    return structured_response([message])
+
+
+def test_openai_refusal_is_kept_as_text_and_reported_as_content_filter():
+    turn = OpenAIProvider._response_as_turn(refused_response(), has_data_model=False)
+    assert turn.text == "I can't help."
+    assert turn.finish_reason == "content_filter"
+
+
+def test_openai_refusal_with_a_data_model_reports_the_content_filter():
+    with pytest.raises(ValueError, match="content moderation"):
+        OpenAIProvider._response_as_turn(refused_response(), has_data_model=True)
+
+
+def test_openai_streamed_refusal_is_yielded():
+    chunk = ResponseRefusalDeltaEvent(
+        type="response.refusal.delta",
+        delta="I can't help.",
+        content_index=0,
+        item_id="msg_1",
+        output_index=0,
+        sequence_number=1,
+    )
+    contents = OpenAIProvider(api_key="key").stream_content(chunk, None)
+    assert [x.text for x in contents if isinstance(x, ContentText)] == ["I can't help."]
 
 
 def test_structured_text_beside_function_call_stays_text():
