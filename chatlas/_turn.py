@@ -38,6 +38,7 @@ FinishReason = Literal[
     "content_filter",
     "context_window",
     "stop_sequence",
+    "error",
 ]
 
 
@@ -339,9 +340,9 @@ class AssistantTurn(Turn, Generic[CompletionT]):
     finish_reason
         The (normalized) reason why the turn ended, e.g. `"success"`,
         `"tool_use"`, `"max_tokens"`, `"content_filter"`, `"context_window"`,
-        or `"stop_sequence"`. Providers may also surface a reason chatlas
-        doesn't yet recognize, in which case the raw string is passed through
-        unchanged.
+        `"stop_sequence"`, or `"error"`. Providers may also surface a reason
+        chatlas doesn't yet recognize, in which case the raw string is passed
+        through unchanged.
     completion
         The completion object returned by the provider. This is useful if there's
         information returned by the provider that chatlas doesn't otherwise expose.
@@ -548,6 +549,11 @@ INCOMPLETE_FINISH_REASONS: dict[str, str] = {
     ),
     "content_filter": (
         "Response was filtered by the provider's content moderation policy."
+    ),
+    "error": (
+        "Response was interrupted before it completed (e.g. a provider-side "
+        "failure or an aborted/cancelled generation). It may be worth "
+        "retrying the request."
     ),
 }
 

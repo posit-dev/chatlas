@@ -48,10 +48,21 @@ def test_normalize_finish_reason_maps_known_reasons():
     assert completions_normalize_finish_reason("content_filter") == "content_filter"
     assert completions_normalize_finish_reason("tool_calls") == "tool_use"
     assert completions_normalize_finish_reason("model_length") == "context_window"
+    # Legacy OpenAI value, superseded by "tool_calls"
+    assert completions_normalize_finish_reason("function_call") == "tool_use"
+    # Provider-side interruptions reported in-band
+    assert completions_normalize_finish_reason("error") == "error"
+    assert completions_normalize_finish_reason("aborted") == "error"
+    assert (
+        completions_normalize_finish_reason("insufficient_system_resource") == "error"
+    )
+    assert completions_normalize_finish_reason("abort") == "error"
 
 
 def test_normalize_finish_reason_passes_through_unknown():
-    assert completions_normalize_finish_reason("function_call") == "function_call"
+    assert (
+        completions_normalize_finish_reason("some_other_reason") == "some_other_reason"
+    )
 
 
 def test_normalize_finish_reason_handles_none():
@@ -916,3 +927,27 @@ def test_seed_does_not_override_model_params_or_request_kwargs():
     chat.set_model_params(seed=42)
     assert sent_seed() == 42
     assert sent_seed({"seed": 7}) == 7
+
+
+@pytest.mark.parametrize(
+    "raw_reason",
+    ["error", "aborted", "insufficient_system_resource", "abort"],
+)
+def test_interrupted_finish_reason_becomes_error_turn(raw_reason: str):
+    completion = ChatCompletion.construct(
+        id="x",
+        choices=[
+            {
+                "index": 0,
+                "finish_reason": raw_reason,
+                "message": {"role": "assistant", "content": "partial"},
+            }
+        ],
+    )
+    provider = OpenAICompletionsProvider(api_key="key")
+
+    turn = provider.value_turn(completion, has_data_model=False)
+    assert turn.finish_reason == "error"
+
+    with pytest.raises(ValueError, match="interrupted"):
+        provider.value_turn(completion, has_data_model=True)

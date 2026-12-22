@@ -156,11 +156,25 @@ def ChatOpenAICompletions(
 _OPENAI_COMPLETIONS_FINISH_REASON_MAP: dict[str, FinishReason] = {
     "stop": "success",
     "tool_calls": "tool_use",
+    # Legacy OpenAI value, superseded by "tool_calls" but still emitted by
+    # some OpenAI-compatible servers
+    "function_call": "tool_use",
     "length": "max_tokens",
     "content_filter": "content_filter",
     # Mistral: the request ran into the model's context length
     # https://docs.mistral.ai/api/endpoint/chat
     "model_length": "context_window",
+    # Provider-side interruptions reported in-band. Once a streaming response
+    # has started (HTTP 200), the finish_reason field is the only channel left
+    # to report a failure, so OpenAI-compatible backends put it here:
+    #   "error": Mistral, OpenRouter
+    #   "aborted", "insufficient_system_resource": DeepSeek
+    #     https://api-docs.deepseek.com/api/create-chat-completion
+    #   "abort": vLLM
+    "error": "error",
+    "aborted": "error",
+    "insufficient_system_resource": "error",
+    "abort": "error",
 }
 
 
