@@ -14,7 +14,14 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 from ._chat import Chat
 from ._content import Content
 from ._provider import BatchStatus
-from ._turn import AssistantTurn, Turn, normalize_turns_for_provider, user_turn
+from ._tools import Tool, ToolBuiltIn
+from ._turn import (
+    AssistantTurn,
+    StructuredOutputError,
+    Turn,
+    normalize_turns_for_provider,
+    user_turn,
+)
 from ._typing_extensions import TypedDict
 
 BatchStage = Literal["submitting", "waiting", "retrieving", "done"]
@@ -25,6 +32,7 @@ class BatchStateHash(TypedDict):
     model: str
     prompts: str
     user_turns: str
+    tools: str
 
 
 class BatchState(BaseModel):
@@ -61,6 +69,10 @@ class BatchJob:
         if not chat.provider.has_batch_support():
             raise ValueError("Batch requests are not supported by this provider")
 
+        # Batches are a single round trip, so tools that run Python code
+        # can't be used -- only provider-executed built-in tools can.
+        self.tools = check_batch_tools(chat.get_tools())
+
         self.chat = chat
         self.prompts = prompts
         self.path = Path(path)
@@ -90,7 +102,11 @@ class BatchJob:
 
     def _load_state(self) -> None:
         with open(self.path, "r") as f:
-            state = BatchState.model_validate_json(f.read())
+            raw = json.load(f)
+
+        # Older state files have no tools hash; their batches were sent without tools.
+        raw.get("hash", {}).setdefault("tools", self._hash([]))
+        state = BatchState.model_validate(raw)
 
         self.stage = state.stage
         self.batch = state.batch
@@ -125,9 +141,12 @@ class BatchJob:
         turns = self.chat.get_turns(include_system_prompt=True)
         return {
             "provider": self.provider.name,
-            "model": self.provider.model,
+            "model": self.chat.get_model_object().name,
             "prompts": self._hash([str(p) for p in self.prompts]),
             "user_turns": self._hash([str(turn) for turn in turns]),
+            "tools": self._hash(
+                [{"type": type(t).__name__, **vars(t)} for t in self.tools.values()]
+            ),
         }
 
     @staticmethod
@@ -158,7 +177,12 @@ class BatchJob:
             conversation = normalize_turns_for_provider(existing_turns + [turn])
             conversations.append(conversation)
 
-        self.batch = self.provider.batch_submit(conversations, self.data_model)
+        self.batch = self.provider.batch_submit(
+            conversations,
+            self.data_model,
+            self.tools,
+            model=self.chat.get_model_object(),
+        )
         self.stage = "waiting"
         self._save_state()
         return True
@@ -223,14 +247,42 @@ class BatchJob:
         self._save_state()
         return True
 
-    def result_turns(self) -> list[AssistantTurn | None]:
-        turns = []
+    def result_turns(self) -> list[AssistantTurn | StructuredOutputError | None]:
+        """
+        One entry per prompt: the assistant turn, `None` if the request failed,
+        or the error if a structured response was unusable.
+        """
+        turns: list[AssistantTurn | StructuredOutputError | None] = []
         for result in self.results:
-            turn = self.provider.batch_result_turn(
-                result, has_data_model=self.data_model is not None
-            )
+            try:
+                turn = self.provider.batch_result_turn(
+                    result, has_data_model=self.data_model is not None
+                )
+            except StructuredOutputError as e:
+                turns.append(e)
+                continue
             if turn and turn.tokens is None and turn.completion:
                 turn.tokens = self.provider.value_tokens(turn.completion)
             turns.append(turn)
 
         return turns
+
+
+def check_batch_tools(
+    tools: list[Tool | ToolBuiltIn],
+) -> dict[str, Tool | ToolBuiltIn]:
+    """Reject regular (Python-executed) tools, which batches can't run.
+
+    A batch is a single round trip to the provider, so there's no opportunity
+    to run a `Tool`'s Python function and send its result back. Only built-in
+    tools that the provider executes itself (e.g. `tool_web_search()`) are
+    supported.
+    """
+    non_builtin = [t.name for t in tools if not isinstance(t, ToolBuiltIn)]
+    if non_builtin:
+        raise ValueError(
+            "Batch requests only support built-in tools (e.g. `tool_web_search()`). "
+            f"This chat has non-built-in tool(s) registered: {non_builtin}. "
+            "Remove them first with `chat.set_tools([])`."
+        )
+    return {t.name: t for t in tools}

@@ -7,6 +7,7 @@ from typing import Iterable, Literal, Mapping, Optional, TypedDict, Union
 
 import openai
 import openai.types.responses.apply_patch_tool_param
+import openai.types.responses.clock_tool_param
 import openai.types.responses.computer_tool_param
 import openai.types.responses.computer_use_preview_tool_param
 import openai.types.responses.custom_tool_param
@@ -15,23 +16,33 @@ import openai.types.responses.file_search_tool_param
 import openai.types.responses.function_shell_tool_param
 import openai.types.responses.function_tool_param
 import openai.types.responses.namespace_tool_param
+import openai.types.responses.response_clock_call_output_param_param
+import openai.types.responses.response_clock_call_param_param
 import openai.types.responses.response_code_interpreter_tool_call_param
 import openai.types.responses.response_compaction_item_param_param
 import openai.types.responses.response_computer_tool_call_param
 import openai.types.responses.response_configuration_update_item_param_param
 import openai.types.responses.response_conversation_param_param
 import openai.types.responses.response_create_params
+import openai.types.responses.response_current_time_reminder_param_param
 import openai.types.responses.response_custom_tool_call_output_param
 import openai.types.responses.response_custom_tool_call_param
 import openai.types.responses.response_file_search_tool_call_param
 import openai.types.responses.response_function_tool_call_param
 import openai.types.responses.response_function_web_search_param
 import openai.types.responses.response_input_param
+import openai.types.responses.response_media_user_message_param
 import openai.types.responses.response_output_message_param
 import openai.types.responses.response_prompt_param
+import openai.types.responses.response_reasoning_deadline_param_param
 import openai.types.responses.response_reasoning_item_param
 import openai.types.responses.response_text_config_param
 import openai.types.responses.response_tool_search_output_item_param_param
+import openai.types.responses.response_video_metadata_call_input_param
+import openai.types.responses.response_video_metadata_call_output_input_param
+import openai.types.responses.response_video_read_call_input_param
+import openai.types.responses.response_video_read_call_output_input_param
+import openai.types.responses.response_video_read_tool_param
 import openai.types.responses.tool_choice_allowed_param
 import openai.types.responses.tool_choice_apply_patch_param
 import openai.types.responses.tool_choice_custom_param
@@ -51,6 +62,9 @@ class SubmitInputArgs(TypedDict, total=False):
         openai.types.responses.response_create_params.AccessPrograms | openai.Omit
     )
     background: Union[bool, None, openai.Omit]
+    background_options: (
+        openai.types.responses.response_create_params.BackgroundOptions | openai.Omit
+    )
     context_management: Union[
         Iterable[openai.types.responses.response_create_params.ContextManagement],
         None,
@@ -97,6 +111,10 @@ class SubmitInputArgs(TypedDict, total=False):
                 openai.types.responses.response_input_param.AdditionalTools,
                 openai.types.responses.response_configuration_update_item_param_param.ResponseConfigurationUpdateItemParamParam,
                 openai.types.responses.response_reasoning_item_param.ResponseReasoningItemParam,
+                openai.types.responses.response_reasoning_deadline_param_param.ResponseReasoningDeadlineParamParam,
+                openai.types.responses.response_current_time_reminder_param_param.ResponseCurrentTimeReminderParamParam,
+                openai.types.responses.response_clock_call_param_param.ResponseClockCallParamParam,
+                openai.types.responses.response_clock_call_output_param_param.ResponseClockCallOutputParamParam,
                 openai.types.responses.response_compaction_item_param_param.ResponseCompactionItemParamParam,
                 openai.types.responses.response_input_param.ImageGenerationCall,
                 openai.types.responses.response_code_interpreter_tool_call_param.ResponseCodeInterpreterToolCallParam,
@@ -116,6 +134,12 @@ class SubmitInputArgs(TypedDict, total=False):
                 openai.types.responses.response_input_param.ItemReference,
                 openai.types.responses.response_input_param.Program,
                 openai.types.responses.response_input_param.ProgramOutput,
+                openai.types.responses.response_media_user_message_param.ResponseMediaUserMessageParam,
+                openai.types.responses.response_input_param.ResponsesCustomToolCallOutputItemParam,
+                openai.types.responses.response_video_metadata_call_input_param.ResponseVideoMetadataCallInputParam,
+                openai.types.responses.response_video_read_call_input_param.ResponseVideoReadCallInputParam,
+                openai.types.responses.response_video_metadata_call_output_input_param.ResponseVideoMetadataCallOutputInputParam,
+                openai.types.responses.response_video_read_call_output_input_param.ResponseVideoReadCallOutputInputParam,
             ]
         ],
         openai.Omit,
@@ -128,7 +152,10 @@ class SubmitInputArgs(TypedDict, total=False):
         str,
         Literal[
             "gpt-6-astra",
+            "gpt-6.2-astra",
+            "gpt-6.3-astra",
             "gpt-6.1-sol",
+            "gpt-6.2-sol",
             "gpt-6.1-terra",
             "gpt-6-sol",
             "gpt-6-luna",
@@ -241,6 +268,15 @@ class SubmitInputArgs(TypedDict, total=False):
             "gpt-6-cyber",
             "gpt-rosalind-research",
             "gpt-6-rosalind",
+            "gpt-6.2-astra-law",
+            "gpt-6.3-astra-law",
+            "gpt-6-astra-healthcare",
+            "gpt-6.1-sol-healthcare",
+            "gpt-6.2-astra-healthcare",
+            "gpt-6.2-sol-healthcare",
+            "gpt-6.3-astra-healthcare",
+            "gpt-6.1-terra-healthcare",
+            "gpt-6-luna-healthcare",
         ],
         openai.Omit,
     ]
@@ -265,6 +301,9 @@ class SubmitInputArgs(TypedDict, total=False):
         Literal["auto", "default", "flex", "scale", "priority", "fast", "ultrafast"],
         None,
         openai.Omit,
+    ]
+    storage_routing: Union[
+        openai.types.responses.response_create_params.StorageRouting, None, openai.Omit
     ]
     store: Union[bool, None, openai.Omit]
     stream: Union[Literal[False], None, Literal[True], openai.Omit]
@@ -298,6 +337,7 @@ class SubmitInputArgs(TypedDict, total=False):
                 openai.types.responses.web_search_tool_param.WebSearchToolParam,
                 openai.types.responses.tool_param.Mcp,
                 openai.types.responses.tool_param.CodeInterpreter,
+                openai.types.responses.clock_tool_param.ClockToolParam,
                 openai.types.responses.tool_param.ProgrammaticToolCalling,
                 openai.types.responses.tool_param.ImageGeneration,
                 openai.types.responses.tool_param.LocalShell,
@@ -307,6 +347,7 @@ class SubmitInputArgs(TypedDict, total=False):
                 openai.types.responses.tool_search_tool_param.ToolSearchToolParam,
                 openai.types.responses.web_search_preview_tool_param.WebSearchPreviewToolParam,
                 openai.types.responses.apply_patch_tool_param.ApplyPatchToolParam,
+                openai.types.responses.response_video_read_tool_param.ResponseVideoReadToolParam,
             ]
         ],
         openai.Omit,

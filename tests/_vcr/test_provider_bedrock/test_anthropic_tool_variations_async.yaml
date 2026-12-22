@@ -1,6 +1,6 @@
 interactions:
 - request:
-    body: '{"max_tokens": 4096, "messages": [{"role": "user", "content": [{"text":
+    body: '{"max_tokens": 32000, "messages": [{"role": "user", "content": [{"text":
       "What''s the current date in YYYY-MM-DD format?", "type": "text"}]}], "system":
       [{"type": "text", "text": "Be very terse, not even punctuation."}], "tools":
       [{"name": "get_current_date", "input_schema": {"type": "object", "properties":
@@ -89,7 +89,7 @@ interactions:
       code: 200
       message: OK
 - request:
-    body: '{"max_tokens": 4096, "messages": [{"role": "user", "content": [{"text":
+    body: '{"max_tokens": 32000, "messages": [{"role": "user", "content": [{"text":
       "What''s the current date in YYYY-MM-DD format?", "type": "text"}]}, {"role":
       "assistant", "content": [{"type": "tool_use", "id": "toolu_bdrk_01AFsMRBH52ZL7o9iq9GYfgF",
       "name": "get_current_date", "input": {}}]}, {"role": "user", "content": [{"type":
@@ -185,7 +185,7 @@ interactions:
       code: 200
       message: OK
 - request:
-    body: '{"max_tokens": 4096, "messages": [{"role": "user", "content": [{"text":
+    body: '{"max_tokens": 32000, "messages": [{"role": "user", "content": [{"text":
       "What''s the current date in YYYY-MM-DD format?", "type": "text"}]}], "system":
       [{"type": "text", "text": "Be very terse, not even punctuation."}], "tools":
       [{"name": "get_current_date2", "input_schema": {"type": "object", "properties":
@@ -274,7 +274,7 @@ interactions:
       code: 200
       message: OK
 - request:
-    body: '{"max_tokens": 4096, "messages": [{"role": "user", "content": [{"text":
+    body: '{"max_tokens": 32000, "messages": [{"role": "user", "content": [{"text":
       "What''s the current date in YYYY-MM-DD format?", "type": "text"}]}, {"role":
       "assistant", "content": [{"type": "tool_use", "id": "toolu_bdrk_015mmKz7goZ7ETmsWwsZKHpZ",
       "name": "get_current_date2", "input": {}}]}, {"role": "user", "content": [{"type":

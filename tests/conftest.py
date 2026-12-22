@@ -10,6 +10,7 @@ from chatlas import (
     ContentToolRequest,
     ContentToolResult,
     UserTurn,
+    _prices,
     content_document_file,
     content_image_file,
     content_image_url,
@@ -45,6 +46,7 @@ _DUMMY_CREDENTIALS = {
     "MISTRAL_API_KEY": "dummy-mistral-key",
     "OPENAI_API_KEY": "dummy-openai-key",
     "OPENROUTER_API_KEY": "dummy-openrouter-key",
+    "PERPLEXITY_API_KEY": "dummy-perplexity-key",
 }
 
 
@@ -100,6 +102,17 @@ def pytest_configure(config):
             continue
         if key not in os.environ:
             os.environ[key] = value
+
+    # Base URL env vars would redirect requests away from the recorded cassettes
+    for key in (
+        "OPENAI_BASE_URL",
+        "ANTHROPIC_BASE_URL",
+        "LMSTUDIO_BASE_URL",
+        "OLLAMA_BASE_URL",
+        "AWS_ENDPOINT_URL_BEDROCK_RUNTIME",
+        "AWS_ENDPOINT_URL_BEDROCK_MANTLE",
+    ):
+        os.environ.pop(key, None)
 
 
 # Pytest hook to provide helpful message when VCR cassette is missing.
@@ -537,6 +550,15 @@ retry_api_call = retry(
     stop=stop_after_attempt(3),
     reraise=True,
 )
+
+
+@pytest.fixture(scope="session", autouse=True)
+def ignore_real_prices_cache(tmp_path_factory: pytest.TempPathFactory):
+    """Keep prices from a developer's own `update_model_prices()` out of tests."""
+    path = tmp_path_factory.mktemp("prices") / "prices.json"
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(_prices, "prices_cache_path", lambda: path)
+        yield
 
 
 @pytest.fixture

@@ -39,6 +39,7 @@ from ._content import (
     ContentToolResult,
 )
 from ._content_file import ensure_bytes
+from ._model import Model
 from ._provider import (
     ModelInfo,
     Provider,
@@ -47,19 +48,27 @@ from ._provider import (
 )
 from ._provider_anthropic import AnthropicProvider
 from ._provider_bedrock import (
-    CROSS_REGION_PREFIX,
     bedrock_base_url,
     bedrock_credentials,
+    bedrock_strip_region_prefix,
 )
-from ._tokens import get_price_info
+from ._provider_openai import bedrock_gpt_bills_cache_writes
+from ._structured_output import (
+    Rung,
+    StructuredOutputLadder,
+    fallback_instruction,
+)
+from ._tokens import get_price_info, get_token_cost
 from ._tools import Tool, ToolBuiltIn
 from ._turn import (
     AssistantTurn,
     FinishReason,
+    StructuredOutputError,
     SystemTurn,
     Turn,
     UserTurn,
     check_finish_reason,
+    parse_structured_json,
 )
 from ._typing_extensions import NotRequired, TypedDict
 from ._utils import is_async_callable
@@ -90,12 +99,16 @@ if TYPE_CHECKING:
         ConverseResponseTypeDef,
         InferenceConfigurationTypeDef,
         MessageUnionTypeDef,
+        OutputConfigTypeDef,
         SystemContentBlockTypeDef,
         TokenUsageTypeDef,
         ToolChoiceTypeDef,
         ToolConfigurationTypeDef,
         ToolTypeDef,
     )
+
+# Amazon Nova v1 models strip leading underscores from tool names.
+STRUCTURED_TOOL_NAME = "structured_tool_call__"
 
 
 def decode_eventstream(chunks: Iterator[bytes]) -> Iterator[dict]:
@@ -334,6 +347,16 @@ def as_converse_messages(turns: list[Turn]) -> list[MessageUnionTypeDef]:
         if role == "assistant" and not content:
             content = [{"text": "[empty string]"}]
 
+        has_document = any("document" in c for c in content)
+        has_text = any("text" in c for c in content)
+        if content and (
+            (has_document and not has_text)
+            # (Nova only) Converse also 400s when a cachePoint lands directly
+            # after a document, regardless of text elsewhere in the message.
+            or "document" in content[-1]
+        ):
+            content = [*content, {"text": " "}]
+
         messages.append({"role": role, "content": content})
     return messages
 
@@ -346,6 +369,22 @@ def as_converse_tools(tools: dict[str, Tool | ToolBuiltIn]) -> ToolConfiguration
     return {"tools": [converse_tool_spec(tool) for tool in tools.values()]}
 
 
+def bedrock_model_id_from_arn(model: str) -> str:
+    """The model ID embedded in an ARN, or `model` unchanged if there isn't one.
+
+    Application inference profile ARNs end in an opaque ID, so they're unchanged.
+    """
+    if not model.startswith("arn:"):
+        return model
+    parts = model.split(":", 5)
+    if len(parts) != 6:
+        return model
+    resource_type, _, resource_id = parts[5].partition("/")
+    if resource_type in ("foundation-model", "inference-profile"):
+        return resource_id
+    return model
+
+
 def converse_cache_point_enabled(
     cache: Literal["auto", "5m", "1h", "none"], model: str
 ) -> bool:
@@ -354,7 +393,7 @@ def converse_cache_point_enabled(
         return False
     if cache in ("5m", "1h"):
         return True
-    model_id = CROSS_REGION_PREFIX.sub("", model)
+    model_id = bedrock_strip_region_prefix(bedrock_model_id_from_arn(model))
     return model_id.startswith(("anthropic.", "amazon.nova"))
 
 
@@ -377,6 +416,11 @@ CONVERSE_IMAGE_FORMATS: dict[str, ImageFormatType] = {
     "image/gif": "gif",
     "image/webp": "webp",
 }
+
+# httpx's own default (5s for every phase, including the read) is far too short
+# for a non-streamed response. This matches the Anthropic and OpenAI SDKs'
+# DEFAULT_TIMEOUT, which ChatBedrock()'s other two APIs already use.
+DEFAULT_CONVERSE_TIMEOUT = httpx.Timeout(600.0, connect=5.0)
 
 
 def converse_tool_spec(tool: Tool | ToolBuiltIn) -> ToolTypeDef:
@@ -414,7 +458,6 @@ class BedrockConverseProvider(
     def __init__(
         self,
         *,
-        model: str,
         aws_profile: Optional[str],
         aws_region: str,
         base_url: Optional[str],
@@ -423,13 +466,15 @@ class BedrockConverseProvider(
         name: str = "AWS/Bedrock",
         kwargs: Optional[ConverseClientArgs] = None,
     ):
-        super().__init__(name=name, model=model)
+        super().__init__(name=name)
         self._aws_profile = aws_profile
         self._aws_region = aws_region
         self._max_tokens = max_tokens
         self._cache: Literal["auto", "5m", "1h", "none"] = cache
+        self._structured_output = StructuredOutputLadder()
 
         resolved_base_url = base_url or bedrock_base_url("converse", aws_region)
+        self._base_url = resolved_base_url
         # `LazyCredentials` defers the botocore credential chain to the first
         # signed request. Resolving it here instead (e.g. via
         # `bedrock_credentials(aws_profile)`, which eagerly freezes credentials
@@ -450,6 +495,8 @@ class BedrockConverseProvider(
         sync_client_kwargs, async_client_kwargs = split_httpx_client_kwargs(
             client_kwargs
         )
+        sync_client_kwargs.setdefault("timeout", DEFAULT_CONVERSE_TIMEOUT)
+        async_client_kwargs.setdefault("timeout", DEFAULT_CONVERSE_TIMEOUT)
         self._client = httpx.Client(
             auth=auth, base_url=resolved_base_url, **sync_client_kwargs
         )
@@ -484,6 +531,8 @@ class BedrockConverseProvider(
                 "input": pricing.get("input"),
                 "output": pricing.get("output"),
                 "cached_input": pricing.get("cached_input"),
+                # Bedrock's foundation-model listing doesn't report a context length.
+                "max_context_length": None,
             }
             res.append(info)
 
@@ -493,6 +542,7 @@ class BedrockConverseProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -504,6 +554,7 @@ class BedrockConverseProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -514,21 +565,31 @@ class BedrockConverseProvider(
     def chat_perform(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional[ConverseSubmitArgs] = None,
     ) -> Iterable[dict] | ConverseResponseTypeDef:
-        args = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
-        if stream:
-            return self._converse_stream(args)
-        return self._converse(args)
+        while True:
+            rung = self._structured_output.rung(model, data_model)
+            args = self._chat_perform_args(
+                stream, turns, tools, data_model, kwargs, model=model
+            )
+            try:
+                if stream:
+                    return self._converse_stream(args)
+                return self._converse(args)
+            except ValueError as e:
+                if not self._fall_back(rung, model, data_model, e):
+                    raise
 
     @overload
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[False],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -540,6 +601,7 @@ class BedrockConverseProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: Literal[True],
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
@@ -550,16 +612,38 @@ class BedrockConverseProvider(
     async def chat_perform_async(
         self,
         *,
+        model: Model,
         stream: bool,
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional[ConverseSubmitArgs] = None,
     ) -> AsyncIterable[dict] | ConverseResponseTypeDef:
-        args = self._chat_perform_args(stream, turns, tools, data_model, kwargs)
-        if stream:
-            return self._converse_stream_async(args)
-        return await self._converse_async(args)
+        while True:
+            rung = self._structured_output.rung(model, data_model)
+            args = self._chat_perform_args(
+                stream, turns, tools, data_model, kwargs, model=model
+            )
+            try:
+                if stream:
+                    return await self._converse_stream_async(args)
+                return await self._converse_async(args)
+            except ValueError as e:
+                if not self._fall_back(rung, model, data_model, e):
+                    raise
+
+    def _fall_back(
+        self,
+        rung: Optional[Rung],
+        model: Model,
+        data_model: Optional[type[BaseModel]],
+        error: ValueError,
+    ) -> bool:
+        """Whether `error` (from `raise_for_converse_status()`) moved `rung` down."""
+        message = str(error)
+        return "status 400" in message and self._structured_output.fall_back(
+            rung, model, data_model, message
+        )
 
     def stream_content(
         self,
@@ -621,14 +705,13 @@ class BedrockConverseProvider(
             block = blocks.get(chunk["contentBlockStop"]["contentBlockIndex"])
             if block is not None and "toolUseId" in block:
                 raw_arguments = "".join(block.get("input", []))
-                tool_name = block.get("name", "<unknown>")
                 try:
                     arguments = json.loads(raw_arguments) if raw_arguments else {}
-                except json.JSONDecodeError as exc:
-                    raise ValueError(
-                        f'Invalid JSON streamed for tool "{tool_name}".'
-                    ) from exc
-                block["arguments"] = cast(dict[str, Any], arguments)
+                    block["arguments"] = cast(dict[str, Any], arguments)
+                except json.JSONDecodeError:
+                    # Reported by `stream_turn()`, once the stop reason has
+                    # arrived to say whether the response was cut short.
+                    block["invalid_input"] = True
         elif "messageStop" in chunk:
             merged["stopReason"] = chunk["messageStop"]["stopReason"]
         elif "metadata" in chunk:
@@ -654,6 +737,13 @@ class BedrockConverseProvider(
                     cast("ContentBlockOutputTypeDef", {"text": block["text"]})
                 )
             elif "toolUseId" in block and "name" in block:
+                if block.get("invalid_input"):
+                    if has_data_model:
+                        stop_reason = completion.get("stopReason", "")
+                        check_finish_reason(converse_stop_reason(stop_reason), "error")
+                    raise ValueError(
+                        f'Invalid JSON streamed for tool "{block["name"]}".'
+                    )
                 content_blocks.append(
                     cast(
                         "ContentBlockOutputTypeDef",
@@ -725,10 +815,45 @@ class BedrockConverseProvider(
     ) -> tuple[int, int, int] | None:
         return converse_tokens(completion["usage"])
 
+    def value_cost(
+        self,
+        completion: ConverseResponseTypeDef | None,
+        tokens: tuple[int, int, int] | None = None,
+        *,
+        model: Model,
+    ) -> float | None:
+        if tokens is None and completion is not None:
+            tokens = self.value_tokens(completion)
+        if tokens is None:
+            return None
+
+        model_id = bedrock_strip_region_prefix(model.name)
+        premium = 0.0
+        if completion is not None and model_id.startswith("anthropic."):
+            # Claude bills writes at 125% (5m) or 200% (1h) of the input rate.
+            # https://docs.claude.com/en/docs/build-with-claude/prompt-caching
+            usage = completion["usage"]
+            # Explicit cache points can mix lifetimes in a single request.
+            if details := usage.get("cacheDetails"):
+                premium = sum(
+                    entry["inputTokens"] * (1.0 if entry["ttl"] == "1h" else 0.25)
+                    for entry in details
+                )
+            else:
+                premium = usage.get("cacheWriteInputTokens", 0) * (
+                    1.0 if self._cache == "1h" else 0.25
+                )
+        elif completion is not None and bedrock_gpt_bills_cache_writes(model_id):
+            # Converse supports only implicit 30-minute caching for GPT models.
+            premium = completion["usage"].get("cacheWriteInputTokens", 0) * 0.25
+
+        return get_token_cost(self.name, model.name, tokens, premium=premium)
+
     def token_count(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
@@ -738,6 +863,7 @@ class BedrockConverseProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
@@ -749,6 +875,15 @@ class BedrockConverseProvider(
             "Bedrock's Converse API has no standalone token-counting endpoint. "
             "Call .chat() and read the usage from the returned turn instead "
             "(e.g. chat.get_last_turn().tokens)."
+        )
+
+    def structured_output_tool(
+        self, data_model: type[BaseModel], model: Model
+    ) -> Optional[Tool]:
+        if self._structured_output.rung(model, data_model) == "native":
+            return None
+        return AnthropicProvider.create_data_model_tool(
+            data_model, name=STRUCTURED_TOOL_NAME
         )
 
     def translate_model_params(self, params: StandardModelParams) -> ConverseSubmitArgs:
@@ -776,26 +911,30 @@ class BedrockConverseProvider(
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]] = None,
         kwargs: Optional[ConverseSubmitArgs] = None,
+        *,
+        model: Model,
     ) -> ConverseRequestTypeDef:
         inference_config: InferenceConfigurationTypeDef = {
             "maxTokens": self._max_tokens
         }
         args: ConverseRequestTypeDef = {
-            "modelId": self.model,
+            "modelId": model.name,
             "messages": as_converse_messages(turns),
             "inferenceConfig": inference_config,
         }
 
-        data_model_tool: Optional[Tool] = None
+        rung = self._structured_output.rung(model, data_model)
         tool_specs = [converse_tool_spec(tool) for tool in tools.values()]
         tool_config: Optional[ToolConfigurationTypeDef] = None
-        if data_model is not None:
-            data_model_tool = AnthropicProvider.create_data_model_tool(data_model)
+        data_model_tool = (
+            self.structured_output_tool(data_model, model) if data_model else None
+        )
+        if data_model_tool is not None:
             tool_specs.append(converse_tool_spec(data_model_tool))
 
         if tool_specs:
             tool_config = {"tools": tool_specs}
-            if data_model_tool is not None:
+            if data_model_tool is not None and rung == "forced_tool":
                 tool_config["toolChoice"] = cast(
                     "ToolChoiceTypeDef",
                     {"tool": {"name": data_model_tool.name}},
@@ -811,14 +950,43 @@ class BedrockConverseProvider(
             inference_config.update(extra_inference_config)
         args.update(extra)
 
+        # Converse rejects tool blocks in the history unless the request has a
+        # toolConfig (e.g. a restored chat, or `include_tools=False`). Listing
+        # the history's own tools keeps the model from disowning those calls.
+        if "toolConfig" not in args:
+            if names := history_tool_names(args["messages"]):
+                args["toolConfig"] = {"tools": [unavailable_tool(n) for n in names]}
+
+        if data_model is not None and rung == "native":
+            from anthropic import transform_schema
+
+            # Set after `args.update(extra)` so it overrides a user-supplied
+            # format while keeping their other settings (e.g. `effort`).
+            output_config: OutputConfigTypeDef = {
+                **args.get("outputConfig", {}),
+                "textFormat": {
+                    "type": "json_schema",
+                    "structure": {
+                        "jsonSchema": {
+                            # The schema is a JSON *string* on the wire.
+                            "schema": json.dumps(transform_schema(data_model)),
+                            "name": data_model.__name__,
+                        }
+                    },
+                },
+            }
+            args["outputConfig"] = output_config
+
         extra_system = extra.get("system")
         system = (
             list(cast("list[SystemContentBlockTypeDef]", extra_system))
             if extra_system is not None
             else as_converse_system(turns)
         )
+        if rung == "unforced_tool":
+            system.append({"text": fallback_instruction(STRUCTURED_TOOL_NAME)})
         if (
-            converse_cache_point_enabled(self._cache, self.model)
+            converse_cache_point_enabled(self._cache, model.name)
             and system
             and not any("cachePoint" in block for block in system)
         ):
@@ -828,7 +996,7 @@ class BedrockConverseProvider(
 
         messages = args["messages"]
         if (
-            converse_cache_point_enabled(self._cache, self.model)
+            converse_cache_point_enabled(self._cache, model.name)
             and messages
             and not any("cachePoint" in block for block in messages[-1]["content"])
         ):
@@ -882,23 +1050,28 @@ class BedrockConverseProvider(
         return converse_response_from_json(response.json())
 
     def _converse_stream(self, args: ConverseRequestTypeDef) -> Iterator[dict]:
+        # Sent (and its status checked) before returning, so a rejected request
+        # raises here rather than on first iteration.
         url, body = self._request_target(args, "converse-stream")
-        with self._client.stream("POST", url, json=body) as response:
-            if not response.is_success:
-                response.read()
-                raise_for_converse_status(response)
-            yield from decode_eventstream(response.iter_bytes())
+        request = self._client.build_request("POST", url, json=body)
+        response = self._client.send(request, stream=True)
+        if not response.is_success:
+            response.read()
+            response.close()
+            raise_for_converse_status(response)
+        return converse_stream_events(response)
 
     async def _converse_stream_async(
         self, args: ConverseRequestTypeDef
     ) -> AsyncIterator[dict]:
         url, body = self._request_target(args, "converse-stream")
-        async with self._async_client.stream("POST", url, json=body) as response:
-            if not response.is_success:
-                await response.aread()
-                raise_for_converse_status(response)
-            async for event in decode_eventstream_async(response.aiter_bytes()):
-                yield event
+        request = self._async_client.build_request("POST", url, json=body)
+        response = await self._async_client.send(request, stream=True)
+        if not response.is_success:
+            await response.aread()
+            await response.aclose()
+            raise_for_converse_status(response)
+        return converse_stream_events_async(response)
 
     def _as_turn(
         self,
@@ -915,24 +1088,43 @@ class BedrockConverseProvider(
         message = completion["output"].get("message")
         contents: list[Content] = []
         if message is not None:
+            uses_tool_approach = has_data_model and any(
+                (cast(dict, block).get("toolUse") or {}).get("name")
+                == STRUCTURED_TOOL_NAME
+                for block in message["content"]
+            )
+            # Text sent alongside a tool call is a preamble ("Let me check..."),
+            # not the structured data, which arrives after the tool loop.
+            has_ordinary_tool_use = not uses_tool_approach and any(
+                "toolUse" in cast(dict, block) for block in message["content"]
+            )
             for block in message["content"]:
                 tool_use = cast(dict, block).get("toolUse")
                 if (
-                    has_data_model
+                    uses_tool_approach
                     and tool_use
-                    and tool_use["name"] == "_structured_tool_call"
+                    and tool_use["name"] == STRUCTURED_TOOL_NAME
                 ):
                     tool_input = tool_use["input"]
                     if not isinstance(tool_input, dict):
-                        raise ValueError(
+                        raise StructuredOutputError(
                             "Expected data extraction tool to return a dictionary."
                         )
                     data = tool_input.get("data")
                     if not isinstance(data, dict):
-                        raise ValueError(
+                        raise StructuredOutputError(
                             "Expected data extraction tool to return a 'data' dictionary."
                         )
-                    contents.append(ContentJson(value=data))
+                    contents.append(parse_structured_json(data))
+                elif (
+                    has_data_model
+                    and not uses_tool_approach
+                    and not has_ordinary_tool_use
+                    and (text := cast(dict, block).get("text")) is not None
+                ):
+                    # Some models (e.g. GLM) stream an empty text block first.
+                    if text.strip():
+                        contents.append(parse_structured_json(text))
                 elif (content := content_from_converse_block(block)) is not None:
                     contents.append(content)
         return AssistantTurn(
@@ -941,6 +1133,23 @@ class BedrockConverseProvider(
             tokens=tokens,
             completion=completion,
         )
+
+
+def converse_stream_events(response: httpx.Response) -> Iterator[dict]:
+    try:
+        yield from decode_eventstream(response.iter_bytes())
+    finally:
+        response.close()
+
+
+async def converse_stream_events_async(
+    response: httpx.Response,
+) -> AsyncIterator[dict]:
+    try:
+        async for event in decode_eventstream_async(response.aiter_bytes()):
+            yield event
+    finally:
+        await response.aclose()
 
 
 def split_httpx_client_kwargs(
@@ -1003,7 +1212,7 @@ def converse_stop_reason(reason: str) -> str:
 
 def converse_tokens(usage: TokenUsageTypeDef) -> tuple[int, int, int]:
     return (
-        usage["inputTokens"],
+        usage["inputTokens"] + usage.get("cacheWriteInputTokens", 0),
         usage["outputTokens"],
         usage.get("cacheReadInputTokens", 0),
     )
@@ -1135,6 +1344,7 @@ class ConverseStreamBlock(TypedDict, total=False):
     name: str
     input: list[str]
     arguments: dict[str, Any]
+    invalid_input: bool
     reasoningText: str
     reasoningSignature: str
     redactedContent: bytes
@@ -1170,3 +1380,23 @@ class ConverseSubmitArgs(TypedDict, total=False):
     inferenceConfig: InferenceConfigurationTypeDef
     toolConfig: ToolConfigurationTypeDef
     additionalModelRequestFields: Mapping[str, Any]
+
+
+def history_tool_names(messages: Sequence[MessageUnionTypeDef]) -> list[str]:
+    names = [
+        block["toolUse"]["name"]
+        for message in messages
+        for block in message["content"]
+        if "toolUse" in block
+    ]
+    return list(dict.fromkeys(names))
+
+
+def unavailable_tool(name: str) -> ToolTypeDef:
+    return {
+        "toolSpec": {
+            "name": name,
+            "description": "This tool is no longer available.",
+            "inputSchema": {"json": {"type": "object", "properties": {}}},
+        }
+    }

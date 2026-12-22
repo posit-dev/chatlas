@@ -1,5 +1,6 @@
 import base64
 import warnings
+from typing import cast
 
 import httpx
 import pytest
@@ -7,20 +8,26 @@ from chatlas import AssistantTurn, ChatOpenAI, UserTurn, tool_web_search
 from chatlas._content import (
     ContentDocument,
     ContentImageInline,
+    ContentJson,
     ContentPDF,
+    ContentToolRequest,
     ContentUploaded,
     WebSource,
 )
+from chatlas._model import Model
+from chatlas._provider_bedrock import BedrockResponsesProvider
 from chatlas._provider_openai import OpenAIProvider, as_input_param
 from chatlas._provider_openai import (
     normalize_finish_reason as openai_normalize_finish_reason,
 )
+from chatlas._tokens import get_token_cost
 from chatlas.types import ContentCitation, ContentText, ContentToolRequestSearch
 from openai.types.responses import (
     Response,
-    ResponseOutputTextAnnotationAddedEvent,
     ResponseOutputMessage,
     ResponseOutputText,
+    ResponseOutputTextAnnotationAddedEvent,
+    ResponseUsage,
 )
 from openai.types.responses.response_output_text_annotation_added_event import (
     AnnotationURLCitation,
@@ -85,7 +92,7 @@ def test_normalize_finish_reason_handles_none():
 
 
 def test_stream_content_handles_url_citation_model():
-    provider = OpenAIProvider(api_key="test", model="gpt-4.1")
+    provider = OpenAIProvider(api_key="test")
     annotation = AnnotationURLCitation(
         type="url_citation",
         url="https://example.com",
@@ -479,12 +486,12 @@ def test_openai_service_tier_affects_pricing():
 
     # Verify that cost was calculated using priority pricing
     tokens = turn.tokens
-    priority_cost = get_token_cost("OpenAI", chat.provider.model, tokens, "priority")
+    priority_cost = get_token_cost("OpenAI", chat.model, tokens, "priority")
     assert priority_cost is not None
     assert turn.cost == priority_cost
 
     # Verify priority pricing is more expensive than default
-    default_cost = get_token_cost("OpenAI", chat.provider.model, tokens, "")
+    default_cost = get_token_cost("OpenAI", chat.model, tokens, "")
     assert default_cost is not None
     assert turn.cost > default_cost
 
@@ -631,6 +638,61 @@ def test_openai_custom_base_url_warning():
         check_base_url("https://api.openai.com/v1")
 
 
+def test_openai_base_url_defaults_to_env_var(monkeypatch):
+    from chatlas._provider_openai_generic import resolve_openai_base_url
+
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://gateway.example.com/v1")
+    assert resolve_openai_base_url(None, None) == (
+        "https://gateway.example.com/v1",
+        False,
+    )
+
+    # A base_url from the environment doesn't trigger the Responses API warning
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        chat = ChatOpenAI(api_key="fake", model="gpt-5.4")
+    provider = cast(OpenAIProvider, chat.provider)
+    assert str(provider._client.base_url) == "https://gateway.example.com/v1/"
+
+    # An explicit base_url wins, and is still checked
+    with pytest.warns(UserWarning, match="ChatOpenAICompletions"):
+        chat = ChatOpenAI(
+            api_key="fake", model="gpt-5.4", base_url="https://explicit.example.com/v1"
+        )
+    provider = cast(OpenAIProvider, chat.provider)
+    assert str(provider._client.base_url) == "https://explicit.example.com/v1/"
+
+    monkeypatch.delenv("OPENAI_BASE_URL")
+    assert resolve_openai_base_url(None, None) == ("https://api.openai.com/v1", False)
+
+    monkeypatch.setenv("OPENAI_BASE_URL", "")
+    assert resolve_openai_base_url(None, None) == ("https://api.openai.com/v1", False)
+
+
+def test_openai_base_url_from_env_var_is_not_logged(monkeypatch, caplog):
+    from chatlas._provider_openai_generic import resolve_openai_base_url
+
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://user:secret@gateway.example.com/v1")
+    with caplog.at_level("INFO", logger="chatlas"):
+        resolve_openai_base_url(None, None)
+
+    assert "OPENAI_BASE_URL" in caplog.text
+    assert "secret" not in caplog.text
+
+
+def test_openai_kwargs_base_url_outranks_env_var(monkeypatch):
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://gateway.example.com/v1")
+
+    with pytest.warns(UserWarning, match="ChatOpenAICompletions"):
+        chat = ChatOpenAI(
+            api_key="fake",
+            model="gpt-5.4",
+            kwargs={"base_url": "https://kwargs.example.com/v1"},
+        )
+    provider = cast(OpenAIProvider, chat.provider)
+    assert str(provider._client.base_url) == "https://kwargs.example.com/v1/"
+
+
 def truncated_structured_response() -> "Response":
     """A structured-output response cut short by the token limit (gh-315)."""
     return Response.construct(
@@ -671,3 +733,195 @@ def test_openai_truncated_plain_text_still_returns_a_turn():
 
     assert turn.text == '{"comments": [{"body": "trunc'
     assert turn.finish_reason == "max_tokens"
+
+
+def structured_response(output: list[dict]) -> "Response":
+    return Response.construct(
+        id="resp_1",
+        object="response",
+        model="gpt-4.1-nano",
+        status="completed",
+        output=output,
+    )
+
+
+def output_message(text: str) -> dict:
+    return {
+        "type": "message",
+        "id": "m1",
+        "role": "assistant",
+        "status": "completed",
+        "content": [{"type": "output_text", "text": text, "annotations": []}],
+    }
+
+
+def test_structured_text_beside_function_call_stays_text():
+    response = structured_response(
+        [
+            output_message("Let me check."),
+            {
+                "type": "function_call",
+                "id": "fc_1",
+                "call_id": "call_1",
+                "name": "get_temp",
+                "arguments": '{"city": "Paris"}',
+            },
+        ]
+    )
+    turn = OpenAIProvider._response_as_turn(response, has_data_model=True)
+    assert [type(c) for c in turn.contents] == [ContentText, ContentToolRequest]
+
+
+def test_structured_json_beside_web_search_is_still_json():
+    response = structured_response(
+        [
+            {
+                "type": "web_search_call",
+                "id": "ws_1",
+                "status": "completed",
+                "action": {"type": "search", "query": "weather in Paris"},
+            },
+            output_message('{"city": "Paris", "temp": 21}'),
+        ]
+    )
+    turn = OpenAIProvider._response_as_turn(response, has_data_model=True)
+    assert any(
+        isinstance(c, ContentJson) and c.value == {"city": "Paris", "temp": 21}
+        for c in turn.contents
+    )
+
+
+def usage_completion(**details) -> Response:
+    # 12000 input tokens, of which 4000 are read from the cache.
+    usage = ResponseUsage.model_validate(
+        {
+            "input_tokens": 12000,
+            "output_tokens": 100,
+            "total_tokens": 12100,
+            "input_tokens_details": {
+                "cached_tokens": 4000,
+                "cache_write_tokens": 0,
+                **details,
+            },
+            "output_tokens_details": {"reasoning_tokens": 0},
+        }
+    )
+    return Response.construct(
+        id="resp_1",
+        model="gpt-5.6",
+        status="completed",
+        service_tier="default",
+        output=[],
+        usage=usage,
+    )
+
+
+def test_openai_cache_writes_count_as_input_tokens():
+    provider = OpenAIProvider(api_key="dummy")
+    completion = usage_completion(
+        cache_write_tokens=7000,
+        cache_write_tokens_details={"ttl_30m_tokens": 7000, "ttl_12h_tokens": 0},
+    )
+    assert provider.value_tokens(completion) == (12000 - 4000, 100, 4000)
+
+
+@pytest.mark.parametrize(
+    "ttl_30m, ttl_12h, billed_input",
+    [(7001, 0, 9750.25), (0, 7001, 18501.5), (3000, 4000, 14750)],
+)
+def test_openai_cache_writes_cost_extra(
+    ttl_30m: int, ttl_12h: int, billed_input: float
+):
+    provider = OpenAIProvider(api_key="dummy")
+    completion = usage_completion(
+        cache_write_tokens=ttl_30m + ttl_12h,
+        cache_write_tokens_details={
+            "ttl_30m_tokens": ttl_30m,
+            "ttl_12h_tokens": ttl_12h,
+        },
+    )
+
+    expected = get_token_cost("OpenAI", "gpt-5.6", (billed_input, 100, 4000))
+    assert expected is not None
+    assert provider.value_cost(
+        completion, model=Model(name="gpt-5.6")
+    ) == pytest.approx(expected)
+
+
+def test_openai_cache_writes_without_lifetimes_cost_nothing_extra():
+    # Models that don't bill cache writes report them without the lifetime breakdown.
+    provider = OpenAIProvider(api_key="dummy")
+    completion = usage_completion(cache_write_tokens=7000)
+
+    expected = get_token_cost("OpenAI", "gpt-5.6", (8000, 100, 4000))
+    assert provider.value_cost(
+        completion, model=Model(name="gpt-5.6")
+    ) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "model, billed_input",
+    [
+        ("openai.gpt-5.6-sol", 9750),
+        ("openai.gpt-6.1-sol", 9750),
+        ("openai.gpt-5.5", 8000),
+    ],
+)
+def test_bedrock_responses_cache_writes_without_lifetimes(
+    model: str, billed_input: int
+):
+    provider = BedrockResponsesProvider(
+        aws_profile=None,
+        aws_region="us-east-1",
+        base_url=None,
+        kwargs={"api_key": "dummy"},
+    )
+    completion = usage_completion(cache_write_tokens=7000)
+    completion.model = model
+
+    expected = get_token_cost(provider.name, model, (billed_input, 100, 4000))
+    assert expected is not None
+    assert provider.value_cost(completion, model=Model(name=model)) == pytest.approx(
+        expected
+    )
+
+
+def test_openai_cache_write_cost_with_untyped_lifetimes():
+    # `openai` < 3.45 doesn't type `cache_write_tokens_details`, so it arrives
+    # as a plain dict. model_copy bypasses the SDK's nested model conversion.
+    provider = OpenAIProvider(api_key="dummy")
+    completion = usage_completion(cache_write_tokens=7000)
+    assert completion.usage is not None
+    details = completion.usage.input_tokens_details.model_copy(
+        update={
+            "cache_write_tokens_details": {"ttl_30m_tokens": 7000, "ttl_12h_tokens": 0}
+        }
+    )
+    assert isinstance(details.cache_write_tokens_details, dict)
+    completion.usage.input_tokens_details = details
+
+    expected = get_token_cost("OpenAI", "gpt-5.6", (8000 + int(0.25 * 7000), 100, 4000))
+    assert provider.value_cost(
+        completion, model=Model(name="gpt-5.6")
+    ) == pytest.approx(expected)
+
+
+def test_openai_structured_output_wrong_shape_raises_incomplete_response_error():
+    """Valid JSON that isn't shaped like the requested object (e.g. a bare
+    array instead of a dict) isn't a decode error, but it's the same kind of
+    unusable response as a truncated one."""
+    from chatlas._turn import StructuredOutputError
+
+    response = structured_response([output_message("[]")])
+
+    with pytest.raises(StructuredOutputError, match="expected shape"):
+        OpenAIProvider._response_as_turn(response, has_data_model=True)
+
+
+def test_openai_structured_output_prose_reply_is_quoted_in_error():
+    from chatlas._turn import StructuredOutputError
+
+    response = structured_response([output_message("Sorry, I can't help.")])
+
+    with pytest.raises(StructuredOutputError, match="It replied: .Sorry"):
+        OpenAIProvider._response_as_turn(response, has_data_model=True)

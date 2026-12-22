@@ -1,15 +1,16 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, Optional
+from typing import TYPE_CHECKING, Callable, Literal, Optional
 
 from openai import AsyncAzureOpenAI, AzureOpenAI
 from openai.types.chat import ChatCompletion
 
 from ._chat import Chat
+from ._model import Model
 from ._provider import no_file_management
 from ._provider_openai import OpenAIProvider
 from ._provider_openai_completions import OpenAICompletionsProvider
-from ._provider_openai_generic import create_openai_client
+from ._provider_openai_generic import async_api_key, create_openai_client
 from ._utils import MISSING, MISSING_TYPE, is_testing, split_http_client_kwargs
 
 if TYPE_CHECKING:
@@ -29,7 +30,7 @@ def ChatAzureOpenAI(
     endpoint: str,
     deployment_id: str,
     api_version: str,
-    api_key: Optional[str] = None,
+    api_key: Optional[str | Callable[[], str]] = None,
     system_prompt: Optional[str] = None,
     reasoning: "Optional[ReasoningEffort | Reasoning]" = None,
     service_tier: Optional[
@@ -73,7 +74,8 @@ def ChatAzureOpenAI(
     api_key
         The API key to use for authentication. You generally should not supply
         this directly, but instead set the `AZURE_OPENAI_API_KEY` environment
-        variable.
+        variable. Can also be a function that returns the key, which is called
+        before each request (useful for tokens that expire).
     system_prompt
         A system prompt to set the behavior of the assistant.
     reasoning
@@ -121,6 +123,7 @@ def ChatAzureOpenAI(
             api_key=api_key,
             kwargs=kwargs,
         ),
+        model=Model(name=deployment_id),
         system_prompt=system_prompt,
         kwargs_chat=kwargs_chat,
     )
@@ -135,14 +138,12 @@ class OpenAIAzureProvider(OpenAIProvider):
         endpoint: Optional[str] = None,
         deployment_id: str,
         api_version: Optional[str] = None,
-        api_key: Optional[str] = None,
+        api_key: Optional[str | Callable[[], str]] = None,
         name: str = "Azure/OpenAI",
-        model: Optional[str] = "UnusedValue",
         kwargs: Optional["ChatAzureClientArgs"] = None,
     ):
         super().__init__(
             name=name,
-            model=deployment_id,
             # The OpenAI() constructor will fail if no API key is present.
             # However, a dummy value is fine -- AzureOpenAI() handles the auth.
             api_key=api_key or "not-used",
@@ -152,14 +153,18 @@ class OpenAIAzureProvider(OpenAIProvider):
             "azure_endpoint": endpoint,
             "azure_deployment": deployment_id,
             "api_version": api_version,
-            "api_key": api_key,
             **(kwargs or {}),
         }
 
         sync_kwargs, async_kwargs = split_http_client_kwargs(kwargs_full)
 
-        self._client = create_openai_client(AzureOpenAI, sync_kwargs)
-        self._async_client = create_openai_client(AsyncAzureOpenAI, async_kwargs)
+        self._client = create_openai_client(
+            AzureOpenAI, {"api_key": api_key, **sync_kwargs}
+        )
+        self._async_client = create_openai_client(
+            AsyncAzureOpenAI, {"api_key": async_api_key(api_key), **async_kwargs}
+        )
+        self._base_url = str(self._client.base_url)
 
 
 def ChatAzureOpenAICompletions(
@@ -167,7 +172,7 @@ def ChatAzureOpenAICompletions(
     endpoint: str,
     deployment_id: str,
     api_version: str,
-    api_key: Optional[str] = None,
+    api_key: Optional[str | Callable[[], str]] = None,
     system_prompt: Optional[str] = None,
     seed: int | None | MISSING_TYPE = MISSING,
     kwargs: Optional["ChatAzureClientArgs"] = None,
@@ -191,6 +196,7 @@ def ChatAzureOpenAICompletions(
             seed=seed,
             kwargs=kwargs,
         ),
+        model=Model(name=deployment_id),
         system_prompt=system_prompt,
     )
 
@@ -202,15 +208,13 @@ class OpenAIAzureCompletionsProvider(OpenAICompletionsProvider):
         endpoint: Optional[str] = None,
         deployment_id: str,
         api_version: Optional[str] = None,
-        api_key: Optional[str] = None,
+        api_key: Optional[str | Callable[[], str]] = None,
         seed: int | None = None,
         name: str = "Azure/OpenAI",
-        model: Optional[str] = "UnusedValue",
         kwargs: Optional["ChatAzureClientArgs"] = None,
     ):
         super().__init__(
             name=name,
-            model=deployment_id,
             seed=seed,
             # Azure OpenAI supports OpenAI's strict mode for structured outputs
             strict=True,
@@ -223,11 +227,15 @@ class OpenAIAzureCompletionsProvider(OpenAICompletionsProvider):
             "azure_endpoint": endpoint,
             "azure_deployment": deployment_id,
             "api_version": api_version,
-            "api_key": api_key,
             **(kwargs or {}),
         }
 
         sync_kwargs, async_kwargs = split_http_client_kwargs(kwargs_full)
 
-        self._client = create_openai_client(AzureOpenAI, sync_kwargs)
-        self._async_client = create_openai_client(AsyncAzureOpenAI, async_kwargs)
+        self._client = create_openai_client(
+            AzureOpenAI, {"api_key": api_key, **sync_kwargs}
+        )
+        self._async_client = create_openai_client(
+            AsyncAzureOpenAI, {"api_key": async_api_key(api_key), **async_kwargs}
+        )
+        self._base_url = str(self._client.base_url)

@@ -4,11 +4,13 @@ import json
 import os
 import re
 import tempfile
+import warnings
 from abc import abstractmethod
 from datetime import datetime
 from typing import (
     TYPE_CHECKING,
     Any,
+    Awaitable,
     Callable,
     Generic,
     Iterable,
@@ -25,6 +27,8 @@ from openai.types.batch import Batch
 from pydantic import BaseModel
 
 from ._content import ContentImage, ContentImageRemote
+from ._logging import logger
+from ._model import Model
 from ._provider import (
     BatchStatus,
     ChatCompletionChunkT,
@@ -37,15 +41,40 @@ from ._provider import (
 from ._tokens import get_price_info
 from ._tools import Tool, ToolBuiltIn
 from ._turn import AssistantTurn, Turn
-from ._utils import split_http_client_kwargs
+from ._utils import split_http_client_kwargs, wrap_async
 
 if TYPE_CHECKING:
-    from openai.types.model import Model
+    from openai.types.model import Model as OpenAIModel
 
     from .types.openai import ChatClientArgs
 
 
 OpenAIClientT = TypeVar("OpenAIClientT")
+
+
+def resolve_openai_base_url(
+    base_url: Optional[str], kwargs: Optional["ChatClientArgs"]
+) -> tuple[str, bool]:
+    """
+    Resolve the URL the openai client will use.
+
+    In order of precedence: `kwargs["base_url"]` (which overrides `base_url`
+    when the client is built), `base_url`, the `OPENAI_BASE_URL` env var (which
+    the SDK itself only reads when no URL is passed, and chatlas always passes
+    one), then OpenAI's API.
+
+    Also returns whether the URL came from the caller, as opposed to the
+    environment or the default.
+    """
+    caller_url = (kwargs or {}).get("base_url") or base_url
+    if caller_url:
+        return str(caller_url), True
+    env_url = os.environ.get("OPENAI_BASE_URL")
+    if env_url:
+        # The URL itself isn't logged, since it may contain credentials
+        logger.info("Using `base_url` from the OPENAI_BASE_URL env var.")
+        return env_url, False
+    return "https://api.openai.com/v1", False
 
 
 def create_openai_client(
@@ -56,8 +85,36 @@ def create_openai_client(
     return constructor(**cast(Any, kwargs))
 
 
+def async_api_key(
+    api_key: Optional[str | Callable[[], str]],
+) -> Optional[str | Callable[[], Awaitable[str]]]:
+    # Unlike OpenAI, AsyncOpenAI awaits the result of an `api_key` function.
+    return wrap_async(api_key) if callable(api_key) else api_key
+
+
+# The OpenAI SDK's `Model` type allows extra fields (`model_config = {"extra":
+# "allow"}`), so an OpenAI-compatible endpoint's own context-length field
+# comes through as a plain attribute even though the SDK doesn't declare it.
+# Different endpoints spell it differently: Groq and other generic
+# OpenAI-compatible APIs use `context_window`, Mistral and vLLM use
+# `max_context_length`/`max_model_len`.
+OPENAI_COMPATIBLE_CONTEXT_LENGTH_FIELDS = (
+    "context_window",
+    "max_context_length",
+    "max_model_len",
+)
+
+
+def openai_model_max_context_length(m: "OpenAIModel") -> int | None:
+    for field in OPENAI_COMPATIBLE_CONTEXT_LENGTH_FIELDS:
+        value = getattr(m, field, None)
+        if value is not None:
+            return int(value)
+    return None
+
+
 def openai_models_to_info(
-    models: Iterable["Model"], provider_name: str
+    models: Iterable["OpenAIModel"], provider_name: str
 ) -> list[ModelInfo]:
     """Convert OpenAI SDK `Model` objects into chatlas `ModelInfo` dicts.
 
@@ -74,6 +131,7 @@ def openai_models_to_info(
             "input": pricing.get("input"),
             "output": pricing.get("output"),
             "cached_input": pricing.get("cached_input"),
+            "max_context_length": openai_model_max_context_length(m),
         }
         # DeepSeek compatibility
         if m.created is not None:
@@ -95,13 +153,27 @@ def openai_models_to_info(
 class BatchResult(BaseModel):
     id: str
     custom_id: str
-    response: BatchResultResponse
+    # `None` for a request that failed without an HTTP response (e.g. it expired)
+    response: Optional[BatchResultResponse] = None
+    error: Optional[dict[str, Any]] = None
 
 
 class BatchResultResponse(BaseModel):
     status_code: int
     request_id: str
     body: dict[str, Any]
+
+
+def batch_result_body(result: dict[str, Any]) -> dict[str, Any] | None:
+    """The response body of a successful batch request, else warn and return None."""
+    parsed = BatchResult.model_validate(result)
+    response = parsed.response
+    if response is None or response.status_code != 200:
+        # TODO: offer advice on what to do?
+        detail = parsed.error if response is None else response.body
+        warnings.warn(f"Batch request failed: {detail}")
+        return None
+    return response.body
 
 
 class OpenAIAbstractProvider(
@@ -129,16 +201,14 @@ class OpenAIAbstractProvider(
     def __init__(
         self,
         *,
-        api_key: Optional[str] = None,
-        model: str,
+        api_key: Optional[str | Callable[[], str]] = None,
         base_url: str = "https://api.openai.com/v1",
         name: str = "OpenAI",
         kwargs: Optional["ChatClientArgs"] = None,
     ):
-        super().__init__(name=name, model=model)
+        super().__init__(name=name)
 
         kwargs_full: "ChatClientArgs" = {
-            "api_key": api_key,
             "base_url": base_url,
             **(kwargs or {}),
         }
@@ -146,8 +216,11 @@ class OpenAIAbstractProvider(
         # Avoid passing the wrong sync/async client to the OpenAI constructor.
         sync_kwargs, async_kwargs = split_http_client_kwargs(kwargs_full)
 
-        self._client = create_openai_client(OpenAI, sync_kwargs)
-        self._async_client = create_openai_client(AsyncOpenAI, async_kwargs)
+        self._client = create_openai_client(OpenAI, {"api_key": api_key, **sync_kwargs})
+        self._async_client = create_openai_client(
+            AsyncOpenAI, {"api_key": async_api_key(api_key), **async_kwargs}
+        )
+        self._base_url = str(self._client.base_url)
 
     def close(self) -> None:
         self._client.close()
@@ -163,6 +236,7 @@ class OpenAIAbstractProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
@@ -174,7 +248,7 @@ class OpenAIAbstractProvider(
                 "Please install it with `pip install tiktoken`."
             )
 
-        encoding = tiktoken.encoding_for_model(self._model)
+        encoding = tiktoken.encoding_for_model(model.name)
 
         image_tokens = 0
         stripped: list[Turn] = []
@@ -197,10 +271,11 @@ class OpenAIAbstractProvider(
         self,
         turns: list[Turn],
         *,
+        model: Model,
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> int:
-        return self.token_count(turns, tools=tools, data_model=data_model)
+        return self.token_count(turns, model=model, tools=tools, data_model=data_model)
 
     @staticmethod
     def _image_token_count(image: ContentImage) -> int:
@@ -220,6 +295,9 @@ class OpenAIAbstractProvider(
         self,
         conversations: list[list[Turn]],
         data_model: Optional[type[BaseModel]] = None,
+        tools: Optional[dict[str, Tool | ToolBuiltIn]] = None,
+        *,
+        model: Model,
     ):
         # First put the requests in a file
         # https://platform.openai.com/docs/api-reference/batch/request-input
@@ -231,8 +309,9 @@ class OpenAIAbstractProvider(
                 kwargs = self._chat_perform_args(
                     stream=False,
                     turns=turns,
-                    tools={},
+                    tools=tools or {},
                     data_model=data_model,
+                    model=model,
                 )
 
                 request = {
@@ -273,7 +352,7 @@ class OpenAIAbstractProvider(
             failed = counts.failed
 
         return BatchStatus(
-            working=batch.status not in ["completed", "failed", "cancelled"],
+            working=batch.status not in ["completed", "failed", "cancelled", "expired"],
             n_processing=total - completed - failed,
             n_succeeded=completed,
             n_failed=failed,
@@ -281,18 +360,22 @@ class OpenAIAbstractProvider(
 
     def batch_retrieve(self, batch):
         batch = Batch.model_validate(batch)
-        if batch.output_file_id is None:
+        # Failed requests are written to a separate error file
+        file_ids = [
+            x for x in (batch.output_file_id, batch.error_file_id) if x is not None
+        ]
+        if not file_ids:
             raise ValueError("Batch has no output file")
 
-        # Download and parse JSONL results
-        response = self._client.files.content(batch.output_file_id)
         results: list[dict[str, Any]] = []
-        for line in response.text.splitlines():
-            try:
-                results.append(json.loads(line))
-            except json.JSONDecodeError:
-                # Fall back to regex extraction if JSON is malformed
-                results.append(_openai_json_fallback(line))
+        for file_id in file_ids:
+            response = self._client.files.content(file_id)
+            for line in response.text.splitlines():
+                try:
+                    results.append(json.loads(line))
+                except json.JSONDecodeError:
+                    # Fall back to regex extraction if JSON is malformed
+                    results.append(_openai_json_fallback(line))
 
         # Sort by custom_id to maintain order
         def extract_id(x: str):
@@ -314,6 +397,8 @@ class OpenAIAbstractProvider(
         turns: list[Turn],
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
+        *,
+        model: Model,
     ) -> SubmitInputArgsT: ...
 
     @abstractmethod

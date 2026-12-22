@@ -9,7 +9,7 @@ When implementing a new LLM provider, follow this systematic approach:
 
 ## 1. Research Phase
 - **Check ellmer first**: Look in `../ellmer/R/provider-*.R` for existing implementations
-- **Identify base provider**: Most providers inherit from either `OpenAIProvider` (for OpenAI-compatible APIs) or implement `Provider` directly
+- **Identify base provider**: Most providers inherit from either `OpenAICompletionsProvider` (for OpenAI-compatible APIs) or implement `Provider` directly
 - **Check existing patterns**: Review similar providers in `chatlas/_provider_*.py`
 
 ## 2. Implementation Steps
@@ -20,29 +20,46 @@ When implementing a new LLM provider, follow this systematic approach:
 
 2. **Provider class structure**:
    ```python
-   class [Name]Provider(OpenAIProvider):  # or Provider if custom
-       def __init__(self, ...):
+   class [Name]Provider(OpenAICompletionsProvider):  # or Provider if custom
+       def __init__(self, ...):  # no `model` argument
            super().__init__(...)
            # Provider-specific initialization
 
-       def _chat_perform_args(self, ...):
-           # Customize request parameters if needed
-           kwargs = super()._chat_perform_args(...)
+       def _chat_perform_args(
+           self, stream, turns, tools, data_model=None, kwargs=None, *, model: Model
+       ):
+           kwargs = super()._chat_perform_args(
+               stream, turns, tools, data_model, kwargs, model=model
+           )
            # Apply provider-specific modifications
            return kwargs
    ```
+   A provider is *who* you're talking to (endpoint, client, credentials); the
+   `Model` is *what* you're asking for (name, params, extra request args), and
+   it belongs to the `Chat`. Never store the model name on the provider:
+   anything model-dependent (e.g., "is this a reasoning model?") reads
+   `model.name` from the `model` argument on each call.
 
-3. **Chat function signature**:
+3. **Chat function**: the model goes to `Chat()`, not to the provider. Without
+   `model=`, `Chat()` raises `ValueError`.
    ```python
    def Chat[Name](
        *,
        system_prompt: Optional[str] = None,
-       model: Optional[str] = None,
+       model: Optional[str | Model] = None,
        api_key: Optional[str] = None,
        base_url: str = "https://...",
        seed: int | None | MISSING_TYPE = MISSING,
        kwargs: Optional["ChatClientArgs"] = None,
    ) -> Chat["SubmitInputArgs", ChatCompletion]:
+       # A name, a `Model` (name plus settings), or None for the default.
+       model = as_model(model, default="...")
+       ...
+       return Chat(
+           provider=[Name]Provider(api_key=api_key, base_url=base_url, seed=seed, kwargs=kwargs),
+           model=model,
+           system_prompt=system_prompt,
+       )
    ```
 
 ## 3. Testing Setup
@@ -93,14 +110,26 @@ When implementing a new LLM provider, follow this systematic approach:
 ## 5. Provider-Specific Customizations
 
 **OpenAI-Compatible Providers**:
-- Inherit from `OpenAIProvider`
+- Inherit from `OpenAICompletionsProvider`
 - Override `_chat_perform_args()` for API differences
 - Common customizations: remove `stream_options`, adjust parameter names, modify headers
 
 **Custom API Providers**:
 - Inherit from `Provider` directly
 - Implement all abstract methods: `chat_perform()`, `chat_perform_async()`, `stream_content()`, `stream_merge_chunks()`, etc.
+- `chat_perform()`, `chat_perform_async()`, `value_cost()`, `token_count()`, `token_count_async()`, and `batch_submit()` receive the chat's `Model` as a keyword-only `model` argument; use it rather than any stored state
 - Handle model-specific response formats
+- If `data_model` uses a private tool call, still honor `stream=True`: `stream_turn()` must turn that call into `ContentJson`, as `value_turn()` does. `Chat` then yields the JSON as a single chunk at the end of the stream.
+
+**Optional hooks (telemetry)**: a provider works without these, but its OpenTelemetry spans and metrics are thinner. OpenAI-compatible providers inherit most of them.
+- `base_url`: pass the resolved endpoint to `Provider.__init__()` so spans get `server.address`/`server.port`.
+- `value_reasoning_tokens()`: if the API reports reasoning tokens separately from output tokens.
+- `value_reasoning_level()`: if the API takes a reasoning effort level; return the value exactly as the request sends it.
+- `structured_output_tool()`: if `data_model` is implemented through a private tool call rather than native structured output.
+
+**Model-dependent API flavors** (rare): if different models need different
+APIs behind one `Chat[Name]()`, override `set_model()` to return the provider
+instance to use for the new model name. See `ChatPosit()`.
 
 ## 6. Common Patterns
 - **Environment variables**: Use `[PROVIDER]_API_KEY` format

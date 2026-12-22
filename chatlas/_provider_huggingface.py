@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 from ._chat import Chat
-from ._logging import log_model_default
+from ._model import Model, as_model
 from ._provider_openai_completions import OpenAICompletionsProvider
 
 if TYPE_CHECKING:
@@ -16,8 +16,8 @@ if TYPE_CHECKING:
 def ChatHuggingFace(
     *,
     system_prompt: Optional[str] = None,
-    model: Optional[str] = None,
-    api_key: Optional[str] = None,
+    model: Optional[str | Model] = None,
+    api_key: Optional[str | Callable[[], str]] = None,
     strict: bool = False,
     kwargs: Optional["ChatClientArgs"] = None,
 ) -> Chat["SubmitInputArgs", ChatCompletion]:
@@ -63,7 +63,8 @@ def ChatHuggingFace(
     api_key
         The API key to use for authentication. You generally should not supply
         this directly, but instead set the `HUGGINGFACE_API_KEY` environment
-        variable.
+        variable. Can also be a function that returns the key, which is called
+        before each request (useful for tokens that expire).
     strict
         Whether to use OpenAI's strict mode for structured outputs
         (`response_format`). Only enable this if the inference provider
@@ -129,16 +130,15 @@ def ChatHuggingFace(
     if api_key is None:
         api_key = os.getenv("HUGGINGFACE_API_KEY")
 
-    if model is None:
-        model = log_model_default("Qwen/Qwen3-235B-A22B-Instruct-2507")
+    model = as_model(model, default="Qwen/Qwen3-235B-A22B-Instruct-2507")
 
     return Chat(
         provider=HuggingFaceProvider(
             api_key=api_key,
-            model=model,
             strict=strict,
             kwargs=kwargs,
         ),
+        model=model,
         system_prompt=system_prompt,
     )
 
@@ -147,15 +147,13 @@ class HuggingFaceProvider(OpenAICompletionsProvider):
     def __init__(
         self,
         *,
-        api_key: Optional[str] = None,
-        model: str,
+        api_key: Optional[str | Callable[[], str]] = None,
         strict: bool = False,
         kwargs: Optional["ChatClientArgs"] = None,
     ):
         # https://huggingface.co/docs/inference-providers/en/index?python-clients=requests#http--curl
         super().__init__(
             name="HuggingFace",
-            model=model,
             api_key=api_key,
             base_url="https://router.huggingface.co/v1",
             strict=strict,
