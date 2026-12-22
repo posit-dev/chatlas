@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import (
     TYPE_CHECKING,
     Any,
+    Awaitable,
     Callable,
     Generic,
     Iterable,
@@ -40,7 +41,7 @@ from ._provider import (
 from ._tokens import get_price_info
 from ._tools import Tool, ToolBuiltIn
 from ._turn import AssistantTurn, Turn
-from ._utils import split_http_client_kwargs
+from ._utils import split_http_client_kwargs, wrap_async
 
 if TYPE_CHECKING:
     from openai.types.model import Model as OpenAIModel
@@ -82,6 +83,13 @@ def create_openai_client(
 ) -> OpenAIClientT:
     # OpenAI supports legacy httpx clients at runtime but omits them from its types.
     return constructor(**cast(Any, kwargs))
+
+
+def async_api_key(
+    api_key: Optional[str | Callable[[], str]],
+) -> Optional[str | Callable[[], Awaitable[str]]]:
+    # Unlike OpenAI, AsyncOpenAI awaits the result of an `api_key` function.
+    return wrap_async(api_key) if callable(api_key) else api_key
 
 
 # The OpenAI SDK's `Model` type allows extra fields (`model_config = {"extra":
@@ -193,7 +201,7 @@ class OpenAIAbstractProvider(
     def __init__(
         self,
         *,
-        api_key: Optional[str] = None,
+        api_key: Optional[str | Callable[[], str]] = None,
         base_url: str = "https://api.openai.com/v1",
         name: str = "OpenAI",
         kwargs: Optional["ChatClientArgs"] = None,
@@ -201,7 +209,6 @@ class OpenAIAbstractProvider(
         super().__init__(name=name)
 
         kwargs_full: "ChatClientArgs" = {
-            "api_key": api_key,
             "base_url": base_url,
             **(kwargs or {}),
         }
@@ -209,8 +216,10 @@ class OpenAIAbstractProvider(
         # Avoid passing the wrong sync/async client to the OpenAI constructor.
         sync_kwargs, async_kwargs = split_http_client_kwargs(kwargs_full)
 
-        self._client = create_openai_client(OpenAI, sync_kwargs)
-        self._async_client = create_openai_client(AsyncOpenAI, async_kwargs)
+        self._client = create_openai_client(OpenAI, {"api_key": api_key, **sync_kwargs})
+        self._async_client = create_openai_client(
+            AsyncOpenAI, {"api_key": async_api_key(api_key), **async_kwargs}
+        )
         self._base_url = str(self._client.base_url)
 
     def close(self) -> None:
