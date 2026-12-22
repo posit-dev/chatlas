@@ -434,6 +434,9 @@ class OpenAIProvider(
         if chunk.type == "response.output_text.delta":
             # https://platform.openai.com/docs/api-reference/responses-streaming/response/output_text/delta
             return [ContentText.model_construct(text=chunk.delta)]
+        if chunk.type == "response.refusal.delta":
+            # https://platform.openai.com/docs/api-reference/responses-streaming/response/refusal/delta
+            return [ContentText.model_construct(text=chunk.delta)]
         if chunk.type == "response.output_text.annotation.added":
             # https://platform.openai.com/docs/api-reference/responses-streaming/response/output_text/annotation_added
             ann = chunk.annotation
@@ -558,6 +561,15 @@ class OpenAIProvider(
             incomplete_reason = completion.incomplete_details.reason
 
         finish_reason = normalize_finish_reason(completion.status, incomplete_reason)
+        # A refused request still has a "completed" status
+        if finish_reason == "success" and any(
+            x.type == "refusal"
+            for output in completion.output
+            if output.type == "message"
+            for x in output.content
+        ):
+            finish_reason = "content_filter"
+
         if has_data_model:
             # Must precede the JSON parse below; see check_finish_reason().
             check_finish_reason(finish_reason, "error")
@@ -571,7 +583,9 @@ class OpenAIProvider(
         for output in completion.output:
             if output.type == "message":
                 for x in output.content:
-                    # TODO: handle refusals?
+                    if x.type == "refusal":
+                        contents.append(ContentText(text=x.refusal))
+                        continue
                     if x.type != "output_text":
                         continue
                     if parse_json:
