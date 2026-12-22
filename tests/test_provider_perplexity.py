@@ -101,6 +101,7 @@ def test_perplexity_cost_zero_is_preserved():
         {"total_cost": "not-a-number"},
         {"total_cost": float("nan")},
         {"total_cost": float("inf")},
+        {"total_cost": 10**400},  # too large for float(); isfinite() would overflow
     ],
 )
 def test_perplexity_cost_falls_back_when_reported_value_is_invalid(bad_cost):

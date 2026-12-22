@@ -189,7 +189,10 @@ def perplexity_actual_cost(
     total_cost = cost.get("total_cost")
     if isinstance(total_cost, bool) or not isinstance(total_cost, (int, float)):
         return None
-    if not math.isfinite(total_cost):
+    try:
+        if not math.isfinite(total_cost):
+            return None
+        return float(total_cost)
+    except OverflowError:
+        # An int too large to represent as a float (e.g. 10**400).
         return None
-
-    return float(total_cost)
