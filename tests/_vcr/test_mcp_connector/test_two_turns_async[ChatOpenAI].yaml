@@ -1,0 +1,604 @@
+interactions:
+- request:
+    body: '{"model": "gpt-6.1-terra", "stream": true, "include": ["reasoning.encrypted_content"],
+      "input": [{"type": "message", "role": "user", "content": [{"type": "input_text",
+      "text": "Use your tools to answer in one sentence: what is the posit-dev/chatlas
+      repo?"}]}], "store": false, "tools": [{"type": "mcp", "server_label": "deepwiki",
+      "server_url": "https://mcp.deepwiki.com/mcp", "require_approval": "never", "allowed_tools":
+      ["ask_wiki_question"]}]}'
+    headers:
+      accept:
+      - application/json
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '419'
+      content-type:
+      - application/json
+      host:
+      - api.openai.com
+      x-stainless-async:
+      - async:asyncio
+      x-stainless-read-timeout:
+      - '600'
+    method: POST
+    uri: https://api.openai.com/v1/responses
+  response:
+    body:
+      string: 'event: response.created
+
+        data: {"type":"response.created","response":{"id":"resp_0409aad87fcc1423016b2abd012bc087d1bf18f07fa1ab6ed3","object":"response","created_at":1797963009,"status":"in_progress","access_programs":{"cyber":"standard"},"background":false,"completed_at":null,"error":null,"frequency_penalty":0.0,"image":{"context_compression":"disabled"},"incomplete_details":null,"input_transformations":[],"instructions":null,"max_output_tokens":null,"max_tool_calls":null,"model":"gpt-6.1-terra","moderation":null,"output":[],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":"24h","reasoning":{"context":"all_turns","effort":"medium","mode":"standard","summary":null},"safety_identifier":null,"service_tier":"auto","store":false,"temperature":1.0,"text":{"format":{"type":"text"},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[{"type":"mcp","allowed_tools":["ask_wiki_question"],"headers":null,"require_approval":"never","server_description":null,"server_label":"deepwiki","server_url":"https://mcp.deepwiki.com/mcp"}],"top_logprobs":0,"top_p":0.98,"truncation":"disabled","usage":null,"user":null,"metadata":{}},"sequence_number":0}
+
+
+        event: response.in_progress
+
+        data: {"type":"response.in_progress","response":{"id":"resp_0409aad87fcc1423016b2abd012bc087d1bf18f07fa1ab6ed3","object":"response","created_at":1797963009,"status":"in_progress","access_programs":{"cyber":"standard"},"background":false,"completed_at":null,"error":null,"frequency_penalty":0.0,"image":{"context_compression":"disabled"},"incomplete_details":null,"input_transformations":[],"instructions":null,"max_output_tokens":null,"max_tool_calls":null,"model":"gpt-6.1-terra","moderation":null,"output":[],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":"24h","reasoning":{"context":"all_turns","effort":"medium","mode":"standard","summary":null},"safety_identifier":null,"service_tier":"auto","store":false,"temperature":1.0,"text":{"format":{"type":"text"},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[{"type":"mcp","allowed_tools":["ask_wiki_question"],"headers":null,"require_approval":"never","server_description":null,"server_label":"deepwiki","server_url":"https://mcp.deepwiki.com/mcp"}],"top_logprobs":0,"top_p":0.98,"truncation":"disabled","usage":null,"user":null,"metadata":{}},"sequence_number":1}
+
+
+        event: response.output_item.added
+
+        data: {"type":"response.output_item.added","item":{"id":"mcpl_0409aad87fcc1423016b2abd013c4887d1967d4b6a3b98cbe2","type":"mcp_list_tools","server_label":"deepwiki","tools":[]},"output_index":0,"sequence_number":2}
+
+
+        event: response.mcp_list_tools.in_progress
+
+        data: {"type":"response.mcp_list_tools.in_progress","item_id":"mcpl_0409aad87fcc1423016b2abd013c4887d1967d4b6a3b98cbe2","output_index":0,"sequence_number":3}
+
+
+        event: response.mcp_list_tools.completed
+
+        data: {"type":"response.mcp_list_tools.completed","item_id":"mcpl_0409aad87fcc1423016b2abd013c4887d1967d4b6a3b98cbe2","output_index":0,"sequence_number":4}
+
+
+        event: response.output_item.done
+
+        data: {"type":"response.output_item.done","item":{"id":"mcpl_0409aad87fcc1423016b2abd013c4887d1967d4b6a3b98cbe2","type":"mcp_list_tools","server_label":"deepwiki","tools":[{"annotations":{"read_only":false},"description":"Ask
+        any question about a GitHub repository''s codebase and get an AI-powered answer\ngrounded
+        in its DeepWiki.","input_schema":{"type":"object","additionalProperties":false,"properties":{"repoName":{"anyOf":[{"type":"string"},{"items":{"type":"string"},"type":"array"}],"description":"GitHub
+        repository or list of repositories (max 10) in owner/repo format."},"question":{"description":"The
+        question to ask about the repository.","type":"string"}},"required":["repoName","question"]},"name":"ask_wiki_question"}]},"output_index":0,"sequence_number":5}
+
+
+        event: response.output_item.added
+
+        data: {"type":"response.output_item.added","item":{"id":"mcp_0409aad87fcc1423016b2abd034a2887d1b59d881f727116c0","type":"mcp_call","status":"in_progress","approval_request_id":null,"arguments":"","error":null,"name":"ask_wiki_question","output":null,"server_label":"deepwiki"},"output_index":1,"sequence_number":6}
+
+
+        event: response.mcp_call.in_progress
+
+        data: {"type":"response.mcp_call.in_progress","item_id":"mcp_0409aad87fcc1423016b2abd034a2887d1b59d881f727116c0","output_index":1,"sequence_number":7}
+
+
+        event: response.mcp_call_arguments.delta
+
+        data: {"type":"response.mcp_call_arguments.delta","delta":"{\"repoName\":\"posit-dev/chatlas\",\"question\":\"What
+        is the posit-dev/chatlas repository? Give a concise description of its purpose
+        and main capabilities.\"}","item_id":"mcp_0409aad87fcc1423016b2abd034a2887d1b59d881f727116c0","obfuscation":"jsde6bWC","output_index":1,"sequence_number":8}
+
+
+        event: response.mcp_call_arguments.done
+
+        data: {"type":"response.mcp_call_arguments.done","arguments":"{\"repoName\":\"posit-dev/chatlas\",\"question\":\"What
+        is the posit-dev/chatlas repository? Give a concise description of its purpose
+        and main capabilities.\"}","item_id":"mcp_0409aad87fcc1423016b2abd034a2887d1b59d881f727116c0","output_index":1,"sequence_number":9}
+
+
+        event: response.mcp_call.completed
+
+        data: {"type":"response.mcp_call.completed","item_id":"mcp_0409aad87fcc1423016b2abd034a2887d1b59d881f727116c0","output_index":1,"sequence_number":10}
+
+
+        event: response.output_item.done
+
+        data: {"type":"response.output_item.done","item":{"id":"mcp_0409aad87fcc1423016b2abd034a2887d1b59d881f727116c0","type":"mcp_call","status":"completed","approval_request_id":null,"arguments":"{\"repoName\":\"posit-dev/chatlas\",\"question\":\"What
+        is the posit-dev/chatlas repository? Give a concise description of its purpose
+        and main capabilities.\"}","error":null,"name":"ask_wiki_question","output":"`posit-dev/chatlas`
+        is a Python library for building LLM chat applications through a simple, consistent
+        interface. It supports many hosted and local model providers, multi-turn conversations,
+        streaming and async use, tool calling, multimodal inputs such as images and
+        PDFs, structured outputs, and production monitoring with OpenTelemetry. \n\nView
+        this search on DeepWiki: https://deepwiki.com/search/3d814bca-12a0-4cc7-a8b1-4b6dd2c343e1\n","server_label":"deepwiki"},"output_index":1,"sequence_number":11}
+
+
+        event: response.output_item.added
+
+        data: {"type":"response.output_item.added","item":{"id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","type":"message","status":"in_progress","content":[],"phase":"final_answer","role":"assistant"},"output_index":2,"sequence_number":12}
+
+
+        event: response.content_part.added
+
+        data: {"type":"response.content_part.added","content_index":0,"item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","output_index":2,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":""},"sequence_number":13}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"[","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"444Lw5aGIASa2z8","output_index":2,"sequence_number":14}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"posit","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"5XES8cbJekx","output_index":2,"sequence_number":15}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"-dev","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"zTiuHKvS1i5E","output_index":2,"sequence_number":16}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"/chat","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"SsPbYcCo3oj","output_index":2,"sequence_number":17}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"las","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"pvP2Hy1qzPkce","output_index":2,"sequence_number":18}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"](","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"4TEKf1Nn5xgtqg","output_index":2,"sequence_number":19}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"https","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"nf3d1houNIC","output_index":2,"sequence_number":20}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"://","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"9dWGAi77VIgcs","output_index":2,"sequence_number":21}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"github","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"ShjCRGXg1S","output_index":2,"sequence_number":22}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":".com","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"p0m7wVLDUohH","output_index":2,"sequence_number":23}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"/","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"X1bqktvRzuVi26k","output_index":2,"sequence_number":24}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"posit","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"hEv513g9J50","output_index":2,"sequence_number":25}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"-dev","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"Lsq74OJV6xcm","output_index":2,"sequence_number":26}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"/chat","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"6ts07BR3vtg","output_index":2,"sequence_number":27}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"las","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"GhwBg3KQQi684","output_index":2,"sequence_number":28}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":")","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"SGitSzmmX2yqODO","output_index":2,"sequence_number":29}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" is","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"bl1XkB6yVxzpz","output_index":2,"sequence_number":30}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" a","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"udCqmi99SrXb7G","output_index":2,"sequence_number":31}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" Python","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"QMySAwnRH","output_index":2,"sequence_number":32}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" library","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"19eODVXo","output_index":2,"sequence_number":33}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" for","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"QmjBEuHbDCej","output_index":2,"sequence_number":34}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" building","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"S7nQIJa","output_index":2,"sequence_number":35}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" L","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"gMBxNZJuEpFXwX","output_index":2,"sequence_number":36}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"LM","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"2LKRQhvA9EwZBJ","output_index":2,"sequence_number":37}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" chat","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"VGPj4EPOlJu","output_index":2,"sequence_number":38}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" applications","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"Dur","output_index":2,"sequence_number":39}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" through","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"dgKZjgJ3","output_index":2,"sequence_number":40}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" a","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"rrEzqLwo3epmHk","output_index":2,"sequence_number":41}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" consistent","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"HJ39V","output_index":2,"sequence_number":42}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" interface","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"kiEPJN","output_index":2,"sequence_number":43}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" across","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"rCtm0gFtb","output_index":2,"sequence_number":44}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" model","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"Nw7JFuWIlu","output_index":2,"sequence_number":45}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" providers","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"sHutKZ","output_index":2,"sequence_number":46}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":",","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"EqvyTR0vizLkWsE","output_index":2,"sequence_number":47}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" with","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"ZwgjuRGWMLM","output_index":2,"sequence_number":48}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" support","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"Kq8aznmR","output_index":2,"sequence_number":49}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" for","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"1wkRHzlYVtt5","output_index":2,"sequence_number":50}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" streaming","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"B6risX","output_index":2,"sequence_number":51}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":",","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"30owVnNpQuAAnyV","output_index":2,"sequence_number":52}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" tool","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"og3sc6Ant4Z","output_index":2,"sequence_number":53}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" calling","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"sax1Kc0K","output_index":2,"sequence_number":54}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":",","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"rJxmqNcLhkty5mc","output_index":2,"sequence_number":55}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" multim","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"gdWss9s9y","output_index":2,"sequence_number":56}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"odal","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"GaHTEMHDSfmu","output_index":2,"sequence_number":57}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" inputs","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"pZEkZZYUa","output_index":2,"sequence_number":58}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":",","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"KikfLQKDPdTGpy4","output_index":2,"sequence_number":59}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" and","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"bReH3fJa5hq0","output_index":2,"sequence_number":60}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" structured","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"TpG7d","output_index":2,"sequence_number":61}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" outputs","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"oeqDnzlE","output_index":2,"sequence_number":62}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":".","item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"obfuscation":"dGrpQNU2620ITHZ","output_index":2,"sequence_number":63}
+
+
+        event: response.output_text.done
+
+        data: {"type":"response.output_text.done","content_index":0,"item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","logprobs":[],"output_index":2,"sequence_number":64,"text":"[posit-dev/chatlas](https://github.com/posit-dev/chatlas)
+        is a Python library for building LLM chat applications through a consistent
+        interface across model providers, with support for streaming, tool calling,
+        multimodal inputs, and structured outputs."}
+
+
+        event: response.content_part.done
+
+        data: {"type":"response.content_part.done","content_index":0,"item_id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","output_index":2,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":"[posit-dev/chatlas](https://github.com/posit-dev/chatlas)
+        is a Python library for building LLM chat applications through a consistent
+        interface across model providers, with support for streaming, tool calling,
+        multimodal inputs, and structured outputs."},"sequence_number":65}
+
+
+        event: response.output_item.done
+
+        data: {"type":"response.output_item.done","item":{"id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","type":"message","status":"completed","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"[posit-dev/chatlas](https://github.com/posit-dev/chatlas)
+        is a Python library for building LLM chat applications through a consistent
+        interface across model providers, with support for streaming, tool calling,
+        multimodal inputs, and structured outputs."}],"phase":"final_answer","role":"assistant"},"output_index":2,"sequence_number":66}
+
+
+        event: response.completed
+
+        data: {"type":"response.completed","response":{"id":"resp_0409aad87fcc1423016b2abd012bc087d1bf18f07fa1ab6ed3","object":"response","created_at":1797963009,"status":"completed","access_programs":{"cyber":"standard"},"background":false,"completed_at":1797963021,"error":null,"frequency_penalty":0.0,"image":{"context_compression":"disabled"},"incomplete_details":null,"input_transformations":[],"instructions":null,"max_output_tokens":null,"max_tool_calls":null,"model":"gpt-6.1-terra","moderation":null,"output":[{"id":"mcpl_0409aad87fcc1423016b2abd013c4887d1967d4b6a3b98cbe2","type":"mcp_list_tools","server_label":"deepwiki","tools":[{"annotations":{"read_only":false},"description":"Ask
+        any question about a GitHub repository''s codebase and get an AI-powered answer\ngrounded
+        in its DeepWiki.","input_schema":{"type":"object","additionalProperties":false,"properties":{"repoName":{"anyOf":[{"type":"string"},{"items":{"type":"string"},"type":"array"}],"description":"GitHub
+        repository or list of repositories (max 10) in owner/repo format."},"question":{"description":"The
+        question to ask about the repository.","type":"string"}},"required":["repoName","question"]},"name":"ask_wiki_question"}]},{"id":"mcp_0409aad87fcc1423016b2abd034a2887d1b59d881f727116c0","type":"mcp_call","status":"completed","approval_request_id":null,"arguments":"{\"repoName\":\"posit-dev/chatlas\",\"question\":\"What
+        is the posit-dev/chatlas repository? Give a concise description of its purpose
+        and main capabilities.\"}","error":null,"name":"ask_wiki_question","output":"`posit-dev/chatlas`
+        is a Python library for building LLM chat applications through a simple, consistent
+        interface. It supports many hosted and local model providers, multi-turn conversations,
+        streaming and async use, tool calling, multimodal inputs such as images and
+        PDFs, structured outputs, and production monitoring with OpenTelemetry. \n\nView
+        this search on DeepWiki: https://deepwiki.com/search/3d814bca-12a0-4cc7-a8b1-4b6dd2c343e1\n","server_label":"deepwiki"},{"id":"msg_0409aad87fcc1423016b2abd0cd80487d1876b33463411dc00","type":"message","status":"completed","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"[posit-dev/chatlas](https://github.com/posit-dev/chatlas)
+        is a Python library for building LLM chat applications through a consistent
+        interface across model providers, with support for streaming, tool calling,
+        multimodal inputs, and structured outputs."}],"phase":"final_answer","role":"assistant"}],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":"24h","reasoning":{"context":"all_turns","effort":"medium","mode":"standard","summary":null},"safety_identifier":null,"service_tier":"default","store":false,"temperature":1.0,"text":{"format":{"type":"text"},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[{"type":"mcp","allowed_tools":["ask_wiki_question"],"headers":null,"require_approval":"never","server_description":null,"server_label":"deepwiki","server_url":"https://mcp.deepwiki.com/mcp"}],"top_logprobs":0,"top_p":0.98,"truncation":"disabled","usage":{"input_tokens":368,"input_tokens_details":{"cache_write_tokens":0,"cache_write_tokens_details":{"ttl_12h_tokens":0,"ttl_30m_tokens":0},"cached_tokens":0},"output_tokens":104,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":472},"user":null,"metadata":{}},"sequence_number":67}
+
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-Request-ID, Server-Timing-Total, X-OpenAI-Inference-Capacity-Reason
+      - CF-Ray
+      - CF-Ray
+      alt-svc:
+      - h3=":443"; ma=86400
+      cf-cache-status:
+      - DYNAMIC
+      connection:
+      - keep-alive
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Tue, 22 Dec 2026 18:10:09 GMT
+      openai-processing-ms:
+      - '523'
+      openai-version:
+      - '2020-10-01'
+      server:
+      - cloudflare
+      strict-transport-security:
+      - max-age=31536000; includeSubDomains; preload
+      transfer-encoding:
+      - chunked
+      x-content-type-options:
+      - nosniff
+      x-ratelimit-limit-requests:
+      - '15000'
+      x-ratelimit-limit-tokens:
+      - '40000000'
+      x-ratelimit-remaining-requests:
+      - '14999'
+      x-ratelimit-remaining-tokens:
+      - '39999374'
+      x-ratelimit-reset-requests:
+      - 4ms
+      x-ratelimit-reset-tokens:
+      - 0s
+    http_version: HTTP/1.1
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"model": "gpt-6.1-terra", "stream": true, "include": ["reasoning.encrypted_content"],
+      "input": [{"type": "message", "role": "user", "content": [{"type": "input_text",
+      "text": "Use your tools to answer in one sentence: what is the posit-dev/chatlas
+      repo?"}]}, {"id": "mcpl_0409aad87fcc1423016b2abd013c4887d1967d4b6a3b98cbe2",
+      "server_label": "deepwiki", "tools": [{"input_schema": {"type": "object", "additionalProperties":
+      false, "properties": {"repoName": {"anyOf": [{"type": "string"}, {"items": {"type":
+      "string"}, "type": "array"}], "description": "GitHub repository or list of repositories
+      (max 10) in owner/repo format."}, "question": {"description": "The question
+      to ask about the repository.", "type": "string"}}, "required": ["repoName",
+      "question"]}, "name": "ask_wiki_question", "annotations": {"read_only": false},
+      "description": "Ask any question about a GitHub repository''s codebase and get
+      an AI-powered answer\ngrounded in its DeepWiki."}], "type": "mcp_list_tools",
+      "error": null}, {"id": "mcp_0409aad87fcc1423016b2abd034a2887d1b59d881f727116c0",
+      "arguments": "{\"repoName\":\"posit-dev/chatlas\",\"question\":\"What is the
+      posit-dev/chatlas repository? Give a concise description of its purpose and
+      main capabilities.\"}", "name": "ask_wiki_question", "server_label": "deepwiki",
+      "type": "mcp_call", "approval_request_id": null, "error": null, "output": "`posit-dev/chatlas`
+      is a Python library for building LLM chat applications through a simple, consistent
+      interface. It supports many hosted and local model providers, multi-turn conversations,
+      streaming and async use, tool calling, multimodal inputs such as images and
+      PDFs, structured outputs, and production monitoring with OpenTelemetry. \n\nView
+      this search on DeepWiki: https://deepwiki.com/search/3d814bca-12a0-4cc7-a8b1-4b6dd2c343e1\n",
+      "status": "completed"}, {"role": "assistant", "content": [{"type": "output_text",
+      "text": "[posit-dev/chatlas](https://github.com/posit-dev/chatlas) is a Python
+      library for building LLM chat applications through a consistent interface across
+      model providers, with support for streaming, tool calling, multimodal inputs,
+      and structured outputs.", "annotations": []}], "status": "completed", "type":
+      "message"}, {"type": "message", "role": "user", "content": [{"type": "input_text",
+      "text": "Thanks! Reply with just ''ok''."}]}], "store": false, "tools": [{"type":
+      "mcp", "server_label": "deepwiki", "server_url": "https://mcp.deepwiki.com/mcp",
+      "require_approval": "never", "allowed_tools": ["ask_wiki_question"]}]}'
+    headers:
+      accept:
+      - application/json
+      accept-encoding:
+      - gzip, deflate, zstd
+      connection:
+      - keep-alive
+      content-length:
+      - '2420'
+      content-type:
+      - application/json
+      host:
+      - api.openai.com
+      x-stainless-async:
+      - async:asyncio
+      x-stainless-read-timeout:
+      - '600'
+    method: POST
+    uri: https://api.openai.com/v1/responses
+  response:
+    body:
+      string: 'event: response.created
+
+        data: {"type":"response.created","response":{"id":"resp_0409aad87fcc1423016b2abd0d9fb087d18466b5000d735d08","object":"response","created_at":1797963021,"status":"in_progress","access_programs":{"cyber":"standard"},"background":false,"completed_at":null,"error":null,"frequency_penalty":0.0,"image":{"context_compression":"disabled"},"incomplete_details":null,"input_transformations":[],"instructions":null,"max_output_tokens":null,"max_tool_calls":null,"model":"gpt-6.1-terra","moderation":null,"output":[],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":"24h","reasoning":{"context":"all_turns","effort":"medium","mode":"standard","summary":null},"safety_identifier":null,"service_tier":"auto","store":false,"temperature":1.0,"text":{"format":{"type":"text"},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[{"type":"mcp","allowed_tools":["ask_wiki_question"],"headers":null,"require_approval":"never","server_description":null,"server_label":"deepwiki","server_url":"https://mcp.deepwiki.com/mcp"}],"top_logprobs":0,"top_p":0.98,"truncation":"disabled","usage":null,"user":null,"metadata":{}},"sequence_number":0}
+
+
+        event: response.in_progress
+
+        data: {"type":"response.in_progress","response":{"id":"resp_0409aad87fcc1423016b2abd0d9fb087d18466b5000d735d08","object":"response","created_at":1797963021,"status":"in_progress","access_programs":{"cyber":"standard"},"background":false,"completed_at":null,"error":null,"frequency_penalty":0.0,"image":{"context_compression":"disabled"},"incomplete_details":null,"input_transformations":[],"instructions":null,"max_output_tokens":null,"max_tool_calls":null,"model":"gpt-6.1-terra","moderation":null,"output":[],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":"24h","reasoning":{"context":"all_turns","effort":"medium","mode":"standard","summary":null},"safety_identifier":null,"service_tier":"auto","store":false,"temperature":1.0,"text":{"format":{"type":"text"},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[{"type":"mcp","allowed_tools":["ask_wiki_question"],"headers":null,"require_approval":"never","server_description":null,"server_label":"deepwiki","server_url":"https://mcp.deepwiki.com/mcp"}],"top_logprobs":0,"top_p":0.98,"truncation":"disabled","usage":null,"user":null,"metadata":{}},"sequence_number":1}
+
+
+        event: response.output_item.added
+
+        data: {"type":"response.output_item.added","item":{"id":"rs_0409aad87fcc1423016b2abd0eba1487d197eb6b8d9f3299c5","type":"reasoning","content":[],"encrypted_content":"gAAAAABrKr0OW_WzgI-gDEC2Jb9Si6HU7ou08r9Nn3Ajrkq1zWVgWm1hl-zHGnaiq4IyAUdTEZNI14OMXxhmgeYbZ0ETfR8o9DyALsIRbfoFdbzhfbOQ1qu6hBDPlvnPP9kh1iK_XYX6TB6PiWNF1zHbKNGZIj4HXmsVdduwJoSjbLQjLkFusr-zGo8g2ff1WBEtNOiMrs1K299O8RM_ImpNiA7iSwXZxd8c9e77XzQiD0Eyma09pLT3ul8LYdVM5T5TzRGDisht1_qi5saFjpVmplpwcgh4WCj7guCU-fcsX_nltE2jx_y7C6ikdWZVSS6lS5PpcKEOyKe7xvRhqMC4-JHEbakeD0PkKbfbBQPmds4KHuqO13xJ8qY0oh0kzaOCqlMdPvTOwhiFR-p0DOS9s8wnylPsBQDwHZVqop37P1C_pMtMn-OqGZsIXI341bjJ-Hx5YH8Q6esYy4vJ-dmkbbtZOKZESBxtbKZLP50op7Fmwx3-SFlE5zzSaKMjCkjs6LRN-T_a2y6XV9H3wGgpQT4ZbUajLvBQ2bsrK7ifTzC8ZVEb4Q-ivSnPnEcuqQJMFsWiS-pWOEWFqIb2qZiFTxP82YDK99E6iXBBbhvCl-SotY-M1Yp01ju1BsgUzrPTM23Oi5F3vQwMfzR1dKjXjwYlTC95tTPwDDqnXEZd9WNi23M0HE1_snqXGwv-r4kYDj5Xnk_ibOPgcMuUJxWkr8ETY1NzvIe0rBewl8TAhfv0P2imKGkXt2gXOzYepqggJtVheZK1c_AvMLkbfd25JGL42wP6_hTLraSiXFCrhFU0lzYmMLa-Er6nK4dOF-8od27X9A1IwOV8WAyPkkgrNanUNPeXluaAO0q2WmR-TNbCFAdS9BgOJBgzEoGrY9baWP-d9Sz8lJLYD38AvwMy85jXRe1Wz4pF9wBhIbobfWVf-EbxjU3L-iSUmCLa6hndwXAYUhGsSVgtuU2hQ8eIEDege0lzWbCBDFIReIuboNVqYpHAb3PbQMTdfBlsMjkqLR08VE5NY9oZM61jiH7VoxuXJ2rSIbO8z14_j5FnD8yMhQZ3-owlNYI-aYiua36XBP2v_lWTDYF-l53h1TUVyHpUossywUUJYSUVO7BSteVpmwlOplxnpGDCq-qxkUakWHQXGQxQ7NHyjaLtiP0QMNHN4TjTbQ02BXhR3Dwozo5YeSBF0iQ6FXN9RnLIbSLb1RKCkCh42yH1B00kY9F0sULj1OVr6qfaCispUY30qIaRuBnlTnfy1XEm78aZj4EAaZ9UaiPbEuzNwGUp2mzRFocNKe04_XGzr5WwIXFb0w8Qtth5MvN-z8D_P7ukNFxrutSkF71Gf_N43PGer9l8WgqZfVNwDg8niDJ-i0lqvJx64f10AGE=","summary":[]},"output_index":0,"sequence_number":2}
+
+
+        event: response.output_item.done
+
+        data: {"type":"response.output_item.done","item":{"id":"rs_0409aad87fcc1423016b2abd0eba1487d197eb6b8d9f3299c5","type":"reasoning","content":[],"encrypted_content":"gAAAAABrKr0Ovq_hOQ-Y1PiFNRtfhwiUkijhN3frEObbFQjiLm2qQB4z7aMIE_FpamHXY6xkhh2QEoiCjXLA7g27fhcuL1ZbZwEPFFl0t23SM4yCLUilU2fFkVcXxwQPuPSVUaLyApkCZ5RIRJ_dXLjXT1u9wnW6zc7gLOVD2Otewdw8NDDn1jXPaxZKeRC4mY-ocm_1zAqD5lrwH7ZX9FlyRwSa__VRSqN4XGVCLrUY_1eCUISeO4jq6a0jKV2wvvajEOGYpODzrA3pWQrtuwy-hkGlWGH4cfo-dg9BQ82AqXQ06i834g0dhPi2bJk5Ck2io57zzfRoDmpB4VuPUlTBMXIpWTVTCvjn224ZUUrhbeGlIHXK8Yc-baTZTW3k-KBrdrpou8tIJM8fznXuPQwbSeGjUDea9ED31hYf8Kt4XtV0HF-kzhta0QGyzVTyRlUiitMPIaZDUPH897nHBHkbzuKPXldfoapup5WViCRLsP_uSQFa9VWLgeHzs-tv6BL0S6R_giAvPw-rTtEhPKall5Mh25qO00qAWPK1dCCKfjnupO7_LViUhvplvcx8637Uygak8Lsfo11HiXhBI6rMfgF-NXQRatMPWm6bLSYNnRLDezzHMLEfIm3g90_2TSOglnPYxm3RCXLObZ9FXUzijBqhoypA9ze94EVZVo0ncFK9DxK_17nvDHv5a2OnKIp_veOpVZ-4ieto7MISFV3fGfitXjTRmbfmZMHyxVzL2QsYBTTjofrhqqwpGVEFczGy6HEiCq8-aQZYnuRWnUBmEOlm02xloztgQND0mFaWu3h65RHtuXnXmTbm5rD95dSZkBprBQJi4V7bt-fQ87prmpfJeEDuA18iYyC7kBAIRYpRrtXVIJ4r3kF8AXEyRljhJ8z3cFER1JUazxrpOEHIzIfiv3PxH_iRY-HAsZi03YlhNdJgOKHNeCMWWfz-Emp5jAEc62PFPpP9rnOSU7lukf3Qc84rrwGKl3tNTE7fNkJP-lY0MxDRJFqjNFTk1XKCVKHthHZVvY_fCkJ6wqihFYIvei2_s4roHufF6TetinmePZ-ayk2VW6sZa45krrw3FVdLeHWbyppN3mwhEixteufCBxKEnJfqdT20TFA4Ul6q_1jfKFHocjxiEkgAvafzttcG-3rw31bz2S469-2AcoZAjLCxgJDdg3UxsXpGey30QAg6kVnvA6ADAqt5LgtMWMVCUKwZ4rjhLb3HzsiK_jpnwDO-wxAgt5sLwddQTkAIs4dJED3mpiUErCA1UIgJUWmzhaKtNAkDaBP9eN0-5kAR7Ubr-wVvpV0A7q2z6IoO9n4jATPpVUvN2Fad23RO3FkNukwzGxdBRVtoA-hy-hYme4IheDobi4JIq0FXRm0Wv9nq7mQ5mXgYEXoFn6WODMiF4uq6EtlK82NJe2S59OwiKLb6qU7OsU-YH8vOzLMcOn3Z-3pfKmNdGYKTePSRy7mIkYO6jkT25Zm8A_ZkTi6YPqRgRako0EWj_3WTt0zUswRcNMAo-EcXsq9UdILvUoXmIbvVm7jxzvhduKCRcZ5AwV3cp6OTWwF19-uRjb2IlS1XMTCY_LRdaybE4uk7u9i7LFcINHV7wTBVM9SnXtA7KWnmVNcQRcinGjTYDbHTXqky1ddDg26Q94dFT-KU0Mlsfw2RMFUoLEDpohM7KVvMI8_nN1ZbDfWWcpFgZq_5F4N1mBBk7lMB03W6XeYpwdTwcPgUq_gWZwVm2Z-uAzsXEH3CcEtYJxdRrGH1kt-ufpU0VU-nXtcO7Chi66YN3t-XfUcwde-qCL6_bN0YJ4ZLHMiVm6bPO9uK-vLKrospI-2FJk1nKr-vnp98SNd5TJKiVD8RsRtE-rT0io4nqBgW0pcC098X1jcL4PsVWKSPbiY3W-Y4ylS2VILTeONDh-2GH-fFMqeqH3Py1bJ-wGzlp7kIj4fIED29H6Dvhx58KPRZMO8h9fnVNR1L4s2RMhryyt850uE0yF3r21Mm4syFwvUNeAlSIu7CEOp8IfwLWdzIRYyknS4lO_aaoYHUgCxmT1Ch1vxPvVLrXsRnRKmiWVTKqQ3ZqDMx9F39c-47kR2iRiq1_ObyU2kp37kUdVYWhVlyuCuds2Jqq2C9rtgKo4-eGJeUWjY7rDUx72iYvuGDUrSOGZZ-NHJxPqlErpjdjNEniTYyH4nrIvsoLF1vYCvpiVEP_9r8EsExzc_4YJWdQaUm2crHFS499Y5sSfFWrfPhHL6KnXq9O35qySMhIJYu0ml6RgwlnQVtGNnvGXjyDYoBbK5HMZjV4ZpJzdIbVTR3fMjn6wXI69iMnRiv9GJ5QVGyXeco31jX3TzBYygWUwRYyzGK3Do4bqOeALwXpys06hMH6wFVnEhdjqrOsOWNUnuw1itwSJOKVY8Skc39eeUUuH-VR53sHotZ2IViWQIpttgTellF9qpJrfKSZnX8IXGRZ7mnmiA6sIKmRgLAMODL4BEJnf7qwx24RPSaz444_1EOiGgAwmhSumwSsapSJSqeu4eCDjpCIiS9Yx2Vt-TdtamW1T_Zg5pC7QntIvtBszYpjonrHgR4TeGgz0woqIy2KWvTCy7EpHN7w6rb35Kw-szGkxJhfaNSzYvPcjTqDUUj8m5mI-4rBPmZj9sTd6OOu0ACc-6CSyurP3ik28-ywT--7qT5MBWG3YuVbJvoi1_D_XhIZfICTGYMTuGZSbkN7104_3mL87U52y4MKi9eeLpHsbauiGlFb73Ivxne6ghJH-uCwPNlkZ1CL_Jc9CvpCR__-yKzK1VMHT4PSGdycfxtteq0bweEdi-7UDgMS3mCclUb9LIf1xpyTdVF4apO4YiF2Ovh4IFq6D02yh8=","summary":[]},"output_index":0,"sequence_number":3}
+
+
+        event: response.output_item.added
+
+        data: {"type":"response.output_item.added","item":{"id":"msg_0409aad87fcc1423016b2abd0ed70087d1abaf3c1a1d4a3402","type":"message","status":"in_progress","content":[],"phase":"final_answer","role":"assistant"},"output_index":1,"sequence_number":4}
+
+
+        event: response.content_part.added
+
+        data: {"type":"response.content_part.added","content_index":0,"item_id":"msg_0409aad87fcc1423016b2abd0ed70087d1abaf3c1a1d4a3402","output_index":1,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":""},"sequence_number":5}
+
+
+        event: response.output_text.delta
+
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"ok","item_id":"msg_0409aad87fcc1423016b2abd0ed70087d1abaf3c1a1d4a3402","logprobs":[],"obfuscation":"Z4BAAMYoyY3ZOk","output_index":1,"sequence_number":6}
+
+
+        event: response.output_text.done
+
+        data: {"type":"response.output_text.done","content_index":0,"item_id":"msg_0409aad87fcc1423016b2abd0ed70087d1abaf3c1a1d4a3402","logprobs":[],"output_index":1,"sequence_number":7,"text":"ok"}
+
+
+        event: response.content_part.done
+
+        data: {"type":"response.content_part.done","content_index":0,"item_id":"msg_0409aad87fcc1423016b2abd0ed70087d1abaf3c1a1d4a3402","output_index":1,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":"ok"},"sequence_number":8}
+
+
+        event: response.output_item.done
+
+        data: {"type":"response.output_item.done","item":{"id":"msg_0409aad87fcc1423016b2abd0ed70087d1abaf3c1a1d4a3402","type":"message","status":"completed","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"ok"}],"phase":"final_answer","role":"assistant"},"output_index":1,"sequence_number":9}
+
+
+        event: response.completed
+
+        data: {"type":"response.completed","response":{"id":"resp_0409aad87fcc1423016b2abd0d9fb087d18466b5000d735d08","object":"response","created_at":1797963021,"status":"completed","access_programs":{"cyber":"standard"},"background":false,"completed_at":1797963022,"error":null,"frequency_penalty":0.0,"image":{"context_compression":"disabled"},"incomplete_details":null,"input_transformations":[],"instructions":null,"max_output_tokens":null,"max_tool_calls":null,"model":"gpt-6.1-terra","moderation":null,"output":[{"id":"rs_0409aad87fcc1423016b2abd0eba1487d197eb6b8d9f3299c5","type":"reasoning","content":[],"encrypted_content":"gAAAAABrKr0Oq9_CEQRw1o-q6ylZXGlbguj_RA7CAo-f2mV9n6UAlQv2_mzIBuA9yG4eBReBsok6ZFhjb5mhSKlQD7JTmGz6JjLkgdvv_T4vA0rYJbX-99OHPisnvZNzM0ILtPSE2_mXKXMKX_M_av8tUV0BiL9yEz_5WXA-WrI6bnJ6j4hhO0JxpTJGmIbSqNRioj7zEglYa8BGZsk6tycFz50q7Hyiuc_FoU9jjgoFGKDcbGmZdYnG7ppems_SmAwoDYeLJcLw37XxKVhzs32KAzUSDx3qHru9BRrPWpsFmPPaVvQU7KmePeIi3wBvzL-yZsyWxV--lRJOX-jedujIN95w0ALYIRm4mwtIBvJ292fVDv4MplVBpH-RQwGNUOXW37MqJsgibjn5f16dWTdzzNCJJIGYwzzm2fargnMboOThu2K9zW9F-JICMLB-AcCFYlQF400Lh_0ozttGpcCn3JJVP3DnaxDlhyyjBeQNayJCEQpJxtZ6JfOEP0NOt_490er8dATBLyb199CT5MOgTHJDDNIEoLHFVqhm5do_4fXmeiejpfmeTMOXAewkRHttj_er1tWWKJ8bnZX1bxvC3mz3Bos9OVEie30vdVAA9WMu4siLtql6MI_J6cH5foQjzJEL5OI64C9E0Lmu2IXwTHd6Vu0hpwNVFqQ47Dn94GCw3tpxGAGiemUkzl6zNgQN5GN8smDtLphUXjlPOdv9Bn_5W_1f8o0fukVK_KwpLFJ3NkZykGVTG7Uy9OlQECIYC7J1VIwhzHD7BEHN0f_2sAHyAJ564nuq5JAchO6e9ddsPlA2thcXNXXNdWITXMyPn21fI-1oj-kmHY2aNGMl73eJUWqPcen_itSQWBgq2mRC0aa180YE_ItjXALta7d8P7-lodxIPintuRta9zx2bw_B9luFBPA3rVBPxGfjvhD7lVqWzL6laejdVHY3EEbAmaGBAQ3-K3wQO6tgBAvqxcDUujVAxN69CRD1Ps8JynwcpdwKY5kKf2vd8Dx12OFQEn44UNvE1fr9pL6_gVlPp2IvsYnnhVgR0akEcTAF39YLZV3L8Ka-16udvK_43r6BdxyySd2nybOvDt3vsdRj_ZEyu-hb7fUaiOh6iW85DPKOA2L8L0KxsJ_gDcO9KrqZ2ACzd-IBZ-WvklwqZy-tSAnuvSzGwQLXOEJvIGpMtUofl8yI-S5_mO8hMQplyo225OlOKC1M9zjYBgjgA-jKKtbG_22Qh5nuv5KVdA7VwsqbNNdS9W4aCvqjn8uId2lqMFas1nw4TOJV2nKSIgu9Jft80VLCwADsjHrJjfjJmSeG1ylFU-sF561z-564PQIh8UVldmixsyxqqMBpzCA4_mSH6D8atZgoo7lUDSi-n6fh-Mwb9SjcP6KlN2B_XJ8kX9pqMbMeyZrQqvlKJHYHe4ZUEh3pep4M22dot7J0O6vJV9aS4HXqY7O7mtt1STLdcL4OMDmQL7Dc-iKiNrnghlOxk8AKQdbuZ_P0iPwNBg5ET-IsSVKfK0JXSi_S_9YXnQWceXAIogDwiAtbxbMLDA5CUMUG2_aX_XFLzlwNlH3QMQkXnYM8dNtSdmxXlPsSLB2CaifmBs3bXIb3BzzJJL-GQiuDKLFTUedvuxz7aLrlCFStsI6930QOaLjA1zaORWd-_CiwpCwjiE-GfWW1ZnwCLeJB6yO0-625pf_YMdx0FzuwzhiY8eRlnJt3ZhCDqVRixMfnOlhIzkD4lPoaWwcwXOK4Pelwr72x0FuW6ENgMDI3YhSZU9woh5i3viwTWnts_QVLZCEB2CiswQYFr0PhI2PfOTq9zy6rYkwzAgEGo_Uy7O53Srr4VcsYCOwFQh_je3umLf8HKgeD4dEXy--XLFtFxm9yrMI3Rj4oB-iimoFJZXQXvvMMFLDocB-yBD84a3VNWOoXDaylk1__JbH6tKNW12KjQm0Ese7UN9TsHe7Rw5S4OI3RHlwGuaP8-ZQXIK_3zrZwK0f3eK0r1EMciMHUy6g15OWjZwIjmIaKgKHrK2u0sSgB98-EIEJWhRdwnOHwfQ7n27exj5njzG-ucsM1IpyRYdH0th2CgXpQL5G7vnx5BMD3lwEJu9wNyPvKL9qLRuTrvBH6r1Yi-pNq3LcPvhj36kFC8cZsdLpZN2_eL7fm7jq4iK8OvjacKLTEVbbBHVboUut9AN-mkFHpFz1Ss_Na71352Tl2wDDIoDoasCB8CS9_GNrGkN7zfWDl9pYN3T375OZPmP32d4xHOPndhqF7VSuyYpVKwyP7UfNwuVZRMEUIhPyxLd0DK-ijnkF1-c7f21v8Sn_YnGSicIDuOL5iQZRgZqah1HKeiNRCWuqv8saHlGlmSqObINcC5wJBXaw8KGRfsXiLzwDBfu06e8ZdIp84CecPnPPtUUSmqgSWuLKQKD_kBAxgFBrrhn1hxu2COpd0ZHyHUj48k9U_CRRT-EKwHw9VV6CZtqU3_XMzVaTnEW4b5AmCnwF3nH46nJBRx_2uGA9KmjKu9Z4r3pr5vfbLcHSD7fccJUVio73q9gMTRLAG9mlkVDhWggzfMNQMYtmQmAkzbfvj0Ul0_XcsBQfq6M4NdrnkeMCM6zuRrlCEkhN8KCndIOgKNOgnP6UfwhufPuVRUHGGYgCTa3_XtbnugA09Oj5ShHIxWOk8s2ltJFiWA_jvn5YU5uW04w_UcXvw8MDS0m3Nv84RKyNv2286c1yFfn0XvbWGzBa29MwVaTLxVFPzvBis8LZqL3ghnkcDUVTaSJ4fcCzpzfQp8JnaJg-nZ6hQjIG_L4Dj2anfLSb58aMNZChVU_tn6MWxT5ZVSU9n4RlEksIRLN2lCUS8d68oUqAQcRBs5DI=","summary":[]},{"id":"msg_0409aad87fcc1423016b2abd0ed70087d1abaf3c1a1d4a3402","type":"message","status":"completed","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"ok"}],"phase":"final_answer","role":"assistant"}],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":"24h","reasoning":{"context":"all_turns","effort":"medium","mode":"standard","summary":null},"safety_identifier":null,"service_tier":"default","store":false,"temperature":1.0,"text":{"format":{"type":"text"},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[{"type":"mcp","allowed_tools":["ask_wiki_question"],"headers":null,"require_approval":"never","server_description":null,"server_label":"deepwiki","server_url":"https://mcp.deepwiki.com/mcp"}],"top_logprobs":0,"top_p":0.98,"truncation":"disabled","usage":{"input_tokens":266,"input_tokens_details":{"cache_write_tokens":0,"cache_write_tokens_details":{"ttl_12h_tokens":0,"ttl_30m_tokens":0},"cached_tokens":0},"output_tokens":15,"output_tokens_details":{"reasoning_tokens":8},"total_tokens":281},"user":null,"metadata":{}},"sequence_number":10}
+
+
+        '
+    headers:
+      access-control-expose-headers:
+      - X-Request-ID, Server-Timing-Total, X-OpenAI-Inference-Capacity-Reason
+      - CF-Ray
+      - CF-Ray
+      alt-svc:
+      - h3=":443"; ma=86400
+      cf-cache-status:
+      - DYNAMIC
+      connection:
+      - keep-alive
+      content-type:
+      - text/event-stream; charset=utf-8
+      date:
+      - Tue, 22 Dec 2026 18:10:21 GMT
+      openai-processing-ms:
+      - '224'
+      openai-version:
+      - '2020-10-01'
+      server:
+      - cloudflare
+      strict-transport-security:
+      - max-age=31536000; includeSubDomains; preload
+      transfer-encoding:
+      - chunked
+      x-content-type-options:
+      - nosniff
+      x-ratelimit-limit-requests:
+      - '15000'
+      x-ratelimit-limit-tokens:
+      - '40000000'
+      x-ratelimit-remaining-requests:
+      - '14999'
+      x-ratelimit-remaining-tokens:
+      - '39999306'
+      x-ratelimit-reset-requests:
+      - 4ms
+      x-ratelimit-reset-tokens:
+      - 1ms
+    http_version: HTTP/1.1
+    status:
+      code: 200
+      message: OK
+version: 1

@@ -5,6 +5,8 @@ from typing import Callable, Literal, Sequence
 from ._content import (
     PROVIDER_ANNOTATION_TYPES,
     Content,
+    ContentMCPToolRequest,
+    ContentMCPToolResult,
     ContentThinkingDelta,
 )
 from ._stream_controller import StreamController
@@ -75,9 +77,13 @@ class TurnAccumulator:
             emit(text)
             items.append(text)
 
-        # These are display content in their own right (the web-activity panel),
-        # not text, so they go to the display as the content object itself.
-        if isinstance(content, PROVIDER_ANNOTATION_TYPES):
+        # These are display content in their own right (the web-activity panel and
+        # tool calls), not text, so they go to the display as the content object
+        # itself.
+        if isinstance(
+            content,
+            (*PROVIDER_ANNOTATION_TYPES, ContentMCPToolRequest, ContentMCPToolResult),
+        ):
             emit(content)
             if content_mode == "all":
                 items.append(content)

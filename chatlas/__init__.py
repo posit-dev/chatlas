@@ -45,7 +45,7 @@ from ._stream_controller import StreamController
 from ._tokens import token_usage
 from ._tool_context import tool_context, with_tool_context
 from ._tools import Tool, ToolBuiltIn, ToolRejectError
-from ._tools_builtin import tool_web_fetch, tool_web_search
+from ._tools_builtin import tool_mcp_connector, tool_web_fetch, tool_web_search
 from ._turn import AssistantTurn, SystemTurn, Turn, UserTurn
 
 try:
@@ -109,6 +109,7 @@ __all__ = (
     "ToolRejectError",
     "tool_context",
     "with_tool_context",
+    "tool_mcp_connector",
     "tool_web_fetch",
     "tool_web_search",
     "Turn",

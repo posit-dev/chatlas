@@ -34,12 +34,15 @@ from pydantic import BaseModel
 
 from ._callbacks import CallbackManager
 from ._content import (
+    MCP_CONTENT_TYPES,
     PROVIDER_ANNOTATION_TYPES,
     Content,
     ContentCitation,
     ContentImageInline,
     ContentInput,
     ContentJson,
+    ContentMCPToolRequest,
+    ContentMCPToolResult,
     ContentText,
     ContentThinking,
     ContentThinkingDelta,
@@ -50,6 +53,7 @@ from ._content import (
     ContentToolResponseSearch,
     ContentToolResult,
     ToolInfo,
+    is_local_tool_request,
 )
 from ._display import (
     DEFAULT_IMAGE_MAX_LINES,
@@ -1023,7 +1027,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             turns = self.get_turns(include_system_prompt=True) + [new_turn]
         else:
             turns = [new_turn]
-        return normalize_turns_for_provider(turns)
+        return normalize_turns_for_provider(turns, self.provider)
 
     def app(
         self,
@@ -3451,7 +3455,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
                 all_results: list[ContentToolResult] = []
                 for x in turn.contents:
-                    if isinstance(x, ContentToolRequest):
+                    if is_local_tool_request(x):
                         tool = self._tools.get(x.name)
                         if tool is not None:
                             x.tool = ToolInfo.from_tool(tool)
@@ -3553,7 +3557,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
 
                 all_results: list[ContentToolResult] = []
                 for x in turn.contents:
-                    if isinstance(x, ContentToolRequest):
+                    if is_local_tool_request(x):
                         tool = self._tools.get(x.name)
                         if tool is not None:
                             x.tool = ToolInfo.from_tool(tool)
@@ -3626,7 +3630,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
             raise ValueError("Cannot use async tools in a synchronous chat")
 
         request_turns = [*self._turns, user_turn]
-        provider_turns = normalize_turns_for_provider(request_turns)
+        provider_turns = normalize_turns_for_provider(request_turns, self.provider)
         with ChatOtel(
             self.provider,
             self._model,
@@ -3648,6 +3652,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         ContentThinkingDelta,
                         ContentImageInline,
                         *PROVIDER_ANNOTATION_TYPES,
+                        *MCP_CONTENT_TYPES,
                     ),
                 ):
                     return
@@ -3765,6 +3770,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 )
                 emit_thinking_contents(turn, emit)
                 emit_web_contents(turn, emit)
+                emit_mcp_contents(turn, emit)
 
                 text = nonstream_yield_text(turn, data_model)
                 if text:
@@ -3825,7 +3831,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
     ) -> AsyncGenerator[str | Content, None]:
         request_tools = self._tools if include_tools else {}
         request_turns = [*self._turns, user_turn]
-        provider_turns = normalize_turns_for_provider(request_turns)
+        provider_turns = normalize_turns_for_provider(request_turns, self.provider)
         with ChatOtel(
             self.provider,
             self._model,
@@ -3847,6 +3853,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                         ContentThinkingDelta,
                         ContentImageInline,
                         *PROVIDER_ANNOTATION_TYPES,
+                        *MCP_CONTENT_TYPES,
                     ),
                 ):
                     return
@@ -3966,6 +3973,7 @@ class Chat(Generic[SubmitInputArgsT, CompletionT]):
                 )
                 emit_thinking_contents(turn, emit)
                 emit_web_contents(turn, emit)
+                emit_mcp_contents(turn, emit)
 
                 text = nonstream_yield_text(turn, data_model)
                 if text:
@@ -4438,6 +4446,16 @@ def emit_web_contents(
             emit(content)
 
 
+def emit_mcp_contents(
+    x: Turn,
+    emit: Callable[[Content | str], None],
+):
+    """Emit a non-streamed turn's provider-run MCP tool calls, ahead of its text."""
+    for content in x.contents:
+        if isinstance(content, (ContentMCPToolRequest, ContentMCPToolResult)):
+            emit(content)
+
+
 def emit_image_contents(
     x: Turn,
     emit: Callable[[Content | str], None],
@@ -4478,6 +4496,9 @@ def emit_other_contents(
         elif isinstance(content, PROVIDER_ANNOTATION_TYPES):
             # Displayed as a web-activity panel while streaming, or by
             # `emit_web_contents` when not; emitting it here would show it twice.
+            continue
+        elif isinstance(content, MCP_CONTENT_TYPES):
+            # Same as above, but as a tool call (and by `emit_mcp_contents`)
             continue
         elif isinstance(content, ContentImageInline) and isinstance(x, AssistantTurn):
             # Assistant images were emitted after the text. User images only reach

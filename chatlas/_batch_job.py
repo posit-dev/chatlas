@@ -144,9 +144,7 @@ class BatchJob:
             "model": self.chat.get_model_object().name,
             "prompts": self._hash([str(p) for p in self.prompts]),
             "user_turns": self._hash([str(turn) for turn in turns]),
-            "tools": self._hash(
-                [{"type": type(t).__name__, **vars(t)} for t in self.tools.values()]
-            ),
+            "tools": self._hash([batch_tool_config(t) for t in self.tools.values()]),
         }
 
     @staticmethod
@@ -174,7 +172,9 @@ class BatchJob:
 
         conversations = []
         for turn in self.user_turns:
-            conversation = normalize_turns_for_provider(existing_turns + [turn])
+            conversation = normalize_turns_for_provider(
+                existing_turns + [turn], self.provider
+            )
             conversations.append(conversation)
 
         self.batch = self.provider.batch_submit(
@@ -266,6 +266,13 @@ class BatchJob:
             turns.append(turn)
 
         return turns
+
+
+def batch_tool_config(tool: Tool | ToolBuiltIn) -> dict[str, Any]:
+    config = {"type": type(tool).__name__, **vars(tool)}
+    # A function, so it can't be hashed (and doesn't affect the results)
+    config.pop("credentials", None)
+    return config
 
 
 def check_batch_tools(

@@ -19,6 +19,7 @@ from ._model import Model, as_model
 from ._provider import ModelInfo, no_file_management
 from ._provider_anthropic import AnthropicProvider
 from ._provider_openai_completions import OpenAICompletionsProvider
+from ._tools_builtin import ToolWebFetch, ToolWebSearch
 
 DEVICE_AUTHORIZE_URL = "https://login.posit.cloud/oauth/device/authorize"
 TOKEN_URL = "https://login.posit.cloud/oauth/token"
@@ -263,6 +264,8 @@ def list_models_posit(
 # Posit's Anthropic gateway proxy doesn't support the beta Files API.
 @no_file_management
 class PositAnthropicProvider(AnthropicProvider):
+    supported_builtin_tools = (ToolWebSearch, ToolWebFetch)
+
     def __init__(
         self,
         *,

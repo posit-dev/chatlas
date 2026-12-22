@@ -22,7 +22,12 @@ from typing import (
 from pydantic import BaseModel
 
 from ._chat import Chat
-from ._content import ContentToolRequest, ContentToolResult, ToolInfo
+from ._content import (
+    ContentToolRequest,
+    ContentToolResult,
+    ToolInfo,
+    is_local_tool_request,
+)
 from ._progress import ProgressTracker
 from ._stream_controller import StreamController
 from ._turn import StructuredOutputError, user_turn, warn_extraction_failures
@@ -568,7 +573,7 @@ async def _parallel_chat_impl(
                 last_turn = conv.chat.get_last_turn(role="assistant")
                 assert last_turn is not None
                 tool_requests = [
-                    c for c in last_turn.contents if isinstance(c, ContentToolRequest)
+                    c for c in last_turn.contents if is_local_tool_request(c)
                 ]
                 if tool_requests:
                     conv.pending_tool_requests = tool_requests

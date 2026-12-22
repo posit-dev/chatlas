@@ -47,7 +47,8 @@ def tool_turns(func: Any, name: str) -> list[Turn]:
     )
     results = list(chat._invoke_tool(request))
     return normalize_turns_for_provider(
-        [UserTurn("go"), AssistantTurn([request]), UserTurn(results)]
+        [UserTurn("go"), AssistantTurn([request]), UserTurn(results)],
+        ChatOpenAI().provider,
     )
 
 
@@ -266,7 +267,8 @@ def test_distinct_requests_are_not_merged(result_ids):
                     ContentToolResult(value="b1", request=req_b),
                 ]
             ),
-        ]
+        ],
+        ChatOpenAI().provider,
     )
 
     assert sorted(result_ids(turns)) == ["call_a", "call_b"]

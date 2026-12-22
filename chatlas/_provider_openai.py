@@ -14,6 +14,7 @@ from openai.types.responses.response_function_web_search import (
     ActionOpenPage,
     ResponseFunctionWebSearch,
 )
+from openai.types.responses.response_output_item import McpCall
 from openai.types.responses.response_output_text import (
     AnnotationURLCitation as ResponseAnnotationURLCitation,
 )
@@ -26,6 +27,7 @@ from pydantic import BaseModel
 from ._chat import Chat
 from ._connect import connect_viewer_headers
 from ._content import (
+    MCP_CONTENT_TYPES,
     PROVIDER_ANNOTATION_TYPES,
     Content,
     ContentCitation,
@@ -33,6 +35,9 @@ from ._content import (
     ContentImageInline,
     ContentImageRemote,
     ContentJson,
+    ContentMCPListTools,
+    ContentMCPToolRequest,
+    ContentMCPToolResult,
     ContentPDF,
     ContentText,
     ContentThinking,
@@ -45,6 +50,8 @@ from ._content import (
     ProviderAnnotation,
     WebSource,
     check_image_content_type_supported,
+    is_local_tool_request,
+    mcp_result_value,
 )
 from ._content_file import ensure_bytes
 from ._files import FileMetadata, maybe_write, open_binary
@@ -57,7 +64,7 @@ from ._provider_openai_generic import (
     resolve_openai_base_url,
 )
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
-from ._tools_builtin import ToolWebSearch
+from ._tools_builtin import ToolMCPConnector, ToolWebSearch
 from ._turn import (
     AssistantTurn,
     FinishReason,
@@ -272,7 +279,7 @@ class OpenAIProvider(
         "SubmitInputArgs",
     ]
 ):
-    supported_builtin_tools = (ToolWebSearch,)
+    supported_builtin_tools = (ToolWebSearch, ToolMCPConnector)
 
     def chat_perform(
         self,
@@ -327,7 +334,7 @@ class OpenAIProvider(
             if isinstance(tool, ToolBuiltIn):
                 self.check_builtin_tool_support(tool)
 
-            if isinstance(tool, ToolWebSearch):
+            if isinstance(tool, (ToolWebSearch, ToolMCPConnector)):
                 tool_params.append(tool.get_definition("openai"))
             elif isinstance(tool, ToolBuiltIn):
                 tool_params.append(cast("ToolParam", tool.definition))
@@ -458,6 +465,8 @@ class OpenAIProvider(
             item = chunk.item
             if isinstance(item, ResponseFunctionWebSearch):
                 return [openai_web_search_request(item)]
+            if isinstance(item, McpCall):
+                return list(openai_mcp_contents(item))
             return []
         if chunk.type == "response.reasoning_summary_text.delta":
             # https://platform.openai.com/docs/api-reference/responses-streaming/response/reasoning_summary_text/delta
@@ -641,11 +650,30 @@ class OpenAIProvider(
             elif output.type == "web_search_call":
                 contents.append(openai_web_search_request(output))
 
+            elif output.type == "mcp_call":
+                contents.extend(openai_mcp_contents(output))
+
+            elif output.type == "mcp_list_tools":
+                contents.append(
+                    ContentMCPListTools(
+                        server_name=output.server_label,
+                        tools=[x.name for x in output.tools],
+                        extra=output.model_dump(),
+                    )
+                )
+
+            elif output.type == "mcp_approval_request":
+                raise ValueError(
+                    f"The '{output.server_label}' MCP server asked for approval to "
+                    f"run '{output.name}', but chatlas doesn't support approvals. "
+                    "Use `tool_mcp_connector()`, which doesn't ask for them."
+                )
+
             else:
                 raise ValueError(f"Unknown output type: {output.type}")
 
         if finish_reason == "success" and any(
-            isinstance(x, ContentToolRequest) for x in contents
+            is_local_tool_request(x) for x in contents
         ):
             finish_reason = "tool_use"
 
@@ -662,6 +690,8 @@ class OpenAIProvider(
                 if isinstance(x, PROVIDER_ANNOTATION_TYPES) and not openai_replayable(
                     x
                 ):
+                    continue
+                if isinstance(x, MCP_CONTENT_TYPES) and not openai_mcp_replayable(x):
                     continue
                 res.append(self._as_input_param(x, turn.role))
         return res
@@ -834,6 +864,56 @@ def openai_replayable(content: ProviderAnnotation) -> bool:
     )
 
 
+def openai_mcp_contents(
+    item: McpCall,
+) -> tuple[ContentMCPToolRequest, ContentMCPToolResult]:
+    """Split an `mcp_call` item, which holds both the call and its result.
+
+    https://platform.openai.com/docs/guides/tools-connectors-mcp
+    """
+    request = ContentMCPToolRequest(
+        id=item.id,
+        name=item.name,
+        arguments=load_tool_request_args(item.arguments, item.name),
+        server_name=item.server_label,
+        extra=item.model_dump(),
+    )
+    result = ContentMCPToolResult(
+        value=item.output,
+        error=openai_mcp_error(item.error),
+        # `extra` includes the output, so don't store it twice
+        request=request.model_copy(update={"extra": {}}),
+    )
+    return request, result
+
+
+def openai_mcp_error(error: object) -> Optional[Exception]:
+    if error is None:
+        return None
+    # A string in older versions of `openai`, and a model (or dict) in newer ones
+    if isinstance(error, BaseModel):
+        error = error.model_dump()
+    if isinstance(error, dict):
+        error = error.get("message") or mcp_result_value(error.get("content"))
+    return Exception(
+        error if isinstance(error, str) else orjson.dumps(error).decode("utf-8")
+    )
+
+
+def openai_mcp_replayable(
+    content: ContentMCPToolRequest | ContentMCPToolResult | ContentMCPListTools,
+) -> bool:
+    """Whether `content.extra` holds a Responses API item we can resend.
+
+    Results never do, since the request's `mcp_call` item includes the result.
+    """
+    extra = content.extra
+    return isinstance(extra, dict) and extra.get("type") in (
+        "mcp_call",
+        "mcp_list_tools",
+    )
+
+
 def as_input_param(content: Content, role: Role) -> "ResponseInputItemParam":
     if isinstance(content, ContentText):
         if role == "assistant":
@@ -888,6 +968,9 @@ def as_input_param(content: Content, role: Role) -> "ResponseInputItemParam":
             "ResponseReasoningItemParam",
             {k: v for k, v in extra.items() if k != "status"},
         )
+    elif isinstance(content, (ContentMCPToolRequest, ContentMCPListTools)):
+        # The raw item, replayed verbatim (see openai_mcp_replayable)
+        return cast("ResponseInputItemParam", content.extra)
     elif isinstance(content, ContentToolResult):
         return {
             "type": "function_call_output",

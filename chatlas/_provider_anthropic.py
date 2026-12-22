@@ -11,6 +11,7 @@ from typing import (
     Literal,
     Optional,
     Sequence,
+    TypeGuard,
     Union,
     cast,
     overload,
@@ -30,6 +31,9 @@ from ._content import (
     ContentImageInline,
     ContentImageRemote,
     ContentJson,
+    ContentMCPListTools,
+    ContentMCPToolRequest,
+    ContentMCPToolResult,
     ContentPDF,
     ContentText,
     ContentThinking,
@@ -44,6 +48,7 @@ from ._content import (
     ProviderAnnotation,
     WebSource,
     check_image_content_type_supported,
+    mcp_result_value,
 )
 from ._content_file import ensure_bytes, materialize_url_content
 from ._files import FileMetadata, maybe_write, open_binary
@@ -63,7 +68,7 @@ from ._structured_output import (
 )
 from ._tokens import get_price_info
 from ._tools import Tool, ToolBuiltIn, basemodel_to_param_schema
-from ._tools_builtin import ToolWebFetch, ToolWebSearch
+from ._tools_builtin import ToolMCPConnector, ToolWebFetch, ToolWebSearch
 from ._turn import (
     AssistantTurn,
     FinishReason,
@@ -71,6 +76,7 @@ from ._turn import (
     SystemTurn,
     Turn,
     UserTurn,
+    caller_stacklevel,
     check_finish_reason,
     parse_structured_json,
 )
@@ -367,7 +373,7 @@ def add_nonstreaming_timeout(
 class AnthropicProvider(
     Provider[Message, RawMessageStreamEvent, Message, "SubmitInputArgs"]
 ):
-    supported_builtin_tools = (ToolWebSearch, ToolWebFetch)
+    supported_builtin_tools = (ToolWebSearch, ToolWebFetch, ToolMCPConnector)
 
     def __init__(
         self,
@@ -619,9 +625,29 @@ class AnthropicProvider(
             }
             kwargs_full["system"] = [*system, instruction]
 
+        connectors = [x for x in tools.values() if isinstance(x, ToolMCPConnector)]
+        if connectors:
+            extra_body = dict(
+                cast("dict[str, Any]", kwargs_full.get("extra_body") or {})
+            )
+            extra_body["mcp_servers"] = [
+                *extra_body.get("mcp_servers", []),
+                *(x.anthropic_server() for x in connectors),
+            ]
+            kwargs_full["extra_body"] = extra_body
+
+        betas: list[str] = []
         if has_uploaded(turns):
+            betas.append("files-api-2025-04-14")
+        # The header is also required to send earlier MCP calls
+        if connectors or any(anthropic_mcp_call_ids(turn) for turn in turns):
+            betas.append("mcp-client-2025-11-20")
+        if betas:
             headers = dict(kwargs_full.get("extra_headers") or {})
-            headers.setdefault("anthropic-beta", "files-api-2025-04-14")
+            # A header on the request replaces the client's, so include both
+            existing = pop_betas(dict(self._client.default_headers))
+            existing.extend(pop_betas(headers))
+            headers["anthropic-beta"] = join_betas(*existing, *betas)
             kwargs_full["extra_headers"] = headers
 
         viewer_headers = connect_viewer_headers(str(self._client.base_url))
@@ -702,7 +728,8 @@ class AnthropicProvider(
             if block.type == "server_tool_use":
                 request = anthropic_server_tool_request(block)
                 return [request] if request is not None else []
-            return []
+            mcp_content = anthropic_mcp_content(block, completion.content)
+            return [mcp_content] if mcp_content is not None else []
         return []
 
     def stream_merge_chunks(self, completion, chunk):
@@ -744,7 +771,7 @@ class AnthropicProvider(
                     this_content.citations.append(chunk.delta.citation)
         elif chunk.type == "content_block_stop":
             this_content = completion.content[chunk.index]
-            if this_content.type == "tool_use" and isinstance(this_content.input, str):
+            if is_tool_use_block(this_content) and isinstance(this_content.input, str):
                 # Input that doesn't parse stays a string for `_as_turn()`, which
                 # first checks the finish reason (e.g. a `max_tokens` cutoff).
                 try:
@@ -869,10 +896,20 @@ class AnthropicProvider(
         tools: dict[str, Tool | ToolBuiltIn],
         data_model: Optional[type[BaseModel]],
     ) -> dict[str, Any]:
+        counted = {
+            k: v for k, v in tools.items() if not isinstance(v, ToolMCPConnector)
+        }
+        if len(counted) < len(tools):
+            warnings.warn(
+                "Anthropic can't count the tokens used by MCP connector tools, so "
+                "the count doesn't include them.",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
+            )
         kwargs = self._chat_perform_args(
             stream=False,
             turns=turns,
-            tools=tools,
+            tools=counted,
             data_model=data_model,
             model=model,
         )
@@ -998,11 +1035,11 @@ class AnthropicProvider(
             if not isinstance(turn, (UserTurn, AssistantTurn)):
                 raise ValueError(f"Unknown role {turn.role}")
 
+            mcp_call_ids = anthropic_mcp_call_ids(turn)
             content: list[ContentBlockParam] = [
                 self._as_content_block(self._as_replayable_content(c))
                 for c in turn.contents
-                if not isinstance(c, PROVIDER_ANNOTATION_TYPES)
-                or anthropic_replayable(c)
+                if anthropic_sendable(c, mcp_call_ids)
             ]
 
             # An assistant turn with no content can't simply be dropped:
@@ -1112,6 +1149,9 @@ class AnthropicProvider(
                     "url": content.url,
                 },
             }
+        elif isinstance(content, (ContentMCPToolRequest, ContentMCPToolResult)):
+            # Copied since `cache_control` may be added to the block
+            return cast("ContentBlockParam", dict(content.extra))
         elif isinstance(content, ContentToolRequest):
             return {
                 "type": "tool_use",
@@ -1178,6 +1218,9 @@ class AnthropicProvider(
             # N.B. seems the return type here (BetaWebFetchTool20250910Param) is
             # not a member of ToolUnionParam since it's still in beta?
             return tool.get_definition("anthropic")  # type: ignore
+        if isinstance(tool, ToolMCPConnector):
+            # Also in beta, so not a member of ToolUnionParam
+            return cast("ToolUnionParam", tool.get_definition("anthropic"))
         if isinstance(tool, ToolBuiltIn):
             return tool.definition  # type: ignore
 
@@ -1301,6 +1344,10 @@ class AnthropicProvider(
             elif content.type == "fallback":
                 # https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
                 pass
+            else:
+                mcp_content = anthropic_mcp_content(content, completion.content)
+                if mcp_content is not None:
+                    contents.append(mcp_content)
 
         return AssistantTurn(
             contents,
@@ -1351,6 +1398,12 @@ class AnthropicProvider(
                 params["tool_choice"] = tool_choice
             if output_config and not isinstance(output_config, NotGiven):
                 params["output_config"] = output_config
+            extra_body = cast("dict[str, Any]", kwargs.get("extra_body") or {})
+            if "mcp_servers" in extra_body:
+                # In beta, so not in MessageCreateParamsNonStreaming
+                cast("dict[str, Any]", params)["mcp_servers"] = extra_body[
+                    "mcp_servers"
+                ]
 
             requests.append({"custom_id": f"request-{i}", "params": params})
 
@@ -1361,7 +1414,11 @@ class AnthropicProvider(
             if headers:
                 for k, v in headers.items():
                     if isinstance(v, str):
-                        extra_headers[k] = v
+                        extra_headers[k] = (
+                            join_betas(extra_headers.get(k, ""), v)
+                            if k == "anthropic-beta"
+                            else v
+                        )
 
         if extra_headers:
             batch = self._client.messages.batches.create(
@@ -1402,7 +1459,8 @@ class AnthropicProvider(
 
         results: list[dict[str, Any]] = []
         for res in self._client.messages.batches.results(batch.id):
-            results.append(res.model_dump())
+            # Pydantic warns about beta blocks (e.g. `mcp_tool_use`), but keeps them
+            results.append(res.model_dump(warnings=False))
 
         # Sort by custom_id to maintain order
         def extract_id(x: str):
@@ -1418,7 +1476,8 @@ class AnthropicProvider(
             MessageBatchIndividualResponse,
         )
 
-        result = MessageBatchIndividualResponse.model_validate(result)
+        # Not `model_validate()`, which rejects beta blocks (e.g. `mcp_tool_use`)
+        result = MessageBatchIndividualResponse.construct(**result)
         if result.result.type != "succeeded":
             # TODO: offer advice on what to do?
             warnings.warn(f"Batch request didn't succeed: {result.result}")
@@ -1438,6 +1497,17 @@ class AnthropicProvider(
 
 def has_uploaded(turns: list[Turn]) -> bool:
     return any(isinstance(c, ContentUploaded) for t in turns for c in t.contents)
+
+
+def pop_betas(headers: "dict[str, Any]") -> list[str]:
+    """Remove any `anthropic-beta` header (whatever its case), returning its value."""
+    keys = [k for k in headers if k.lower() == "anthropic-beta"]
+    return [x for x in [headers.pop(k) for k in keys] if isinstance(x, str)]
+
+
+def join_betas(*betas: str) -> str:
+    values = [x.strip() for beta in betas for x in beta.split(",")]
+    return ",".join(dict.fromkeys(x for x in values if x))
 
 
 def anthropic_uploaded(
@@ -1981,6 +2051,100 @@ def anthropic_replayable(content: ProviderAnnotation) -> bool:
         isinstance(extra, dict)
         and extra.get("type") in ANTHROPIC_SERVER_TOOL_BLOCK_TYPES
     )
+
+
+def is_tool_use_block(block: "ContentBlock") -> "TypeGuard[ToolUseBlock]":
+    """Whether a block has tool `input` for chatlas to parse.
+
+    The stable API's types don't include `mcp_tool_use`, but it has the same
+    `input` as `tool_use`.
+    """
+    return cast(str, block.type) in ("tool_use", "mcp_tool_use")
+
+
+def anthropic_mcp_content(
+    block: BaseModel, blocks: Sequence[BaseModel]
+) -> ContentMCPToolRequest | ContentMCPToolResult | None:
+    """MCP content from one of a response's `blocks`, or None if it isn't MCP.
+
+    https://platform.claude.com/docs/en/agents-and-tools/mcp-connector
+    """
+    param = anthropic_mcp_block(block)
+    if param is None:
+        return None
+
+    if param["type"] == "mcp_tool_use":
+        return ContentMCPToolRequest(
+            id=param["id"],
+            name=param["name"],
+            arguments=param["input"],
+            server_name=param["server_name"],
+            extra=param,
+        )
+
+    request = None
+    for x in blocks:
+        call = anthropic_mcp_block(x)
+        if call is not None and call.get("id") == param["tool_use_id"]:
+            request = ContentMCPToolRequest(
+                id=call["id"],
+                name=call["name"],
+                arguments=call["input"],
+                server_name=call["server_name"],
+            )
+    if request is None:
+        raise ValueError(f"No MCP tool call has the id '{param['tool_use_id']}'.")
+
+    value = mcp_result_value(param["content"])
+    if param["is_error"]:
+        return ContentMCPToolResult(
+            value=None, error=Exception(str(value)), request=request, extra=param
+        )
+    return ContentMCPToolResult(value=value, request=request, extra=param)
+
+
+ANTHROPIC_MCP_BLOCK_FIELDS = {
+    "mcp_tool_use": ("type", "id", "name", "server_name", "input"),
+    "mcp_tool_result": ("type", "tool_use_id", "is_error", "content"),
+}
+
+
+def anthropic_mcp_block(block: BaseModel) -> Optional[dict[str, Any]]:
+    """An MCP block in the form the API accepts as input (None if it isn't one).
+
+    The SDK's stable types don't include these blocks, so it parses them as a
+    `TextBlock`, with null fields (e.g. `text`) that the API rejects.
+    """
+    fields = ANTHROPIC_MCP_BLOCK_FIELDS.get(getattr(block, "type", ""))
+    if fields is None:
+        return None
+    data = block.model_dump()
+    return {k: data[k] for k in fields}
+
+
+def anthropic_mcp_call_ids(turn: Turn) -> set[str]:
+    """Ids of the MCP calls that Anthropic made in `turn`, and has results for.
+
+    The API rejects a call without a result, as when a stream is cancelled.
+    """
+    calls: set[str] = set()
+    results: set[str] = set()
+    for x in turn.contents:
+        if isinstance(x, ContentMCPToolRequest):
+            if x.extra.get("type") == "mcp_tool_use":
+                calls.add(x.id)
+        elif isinstance(x, ContentMCPToolResult):
+            if isinstance(x.extra, dict) and x.extra.get("type") == "mcp_tool_result":
+                results.add(x.id)
+    return calls & results
+
+
+def anthropic_sendable(content: Content, mcp_call_ids: set[str]) -> bool:
+    if isinstance(content, PROVIDER_ANNOTATION_TYPES):
+        return anthropic_replayable(content)
+    if isinstance(content, (ContentMCPToolRequest, ContentMCPToolResult)):
+        return content.id in mcp_call_ids
+    return not isinstance(content, ContentMCPListTools)
 
 
 def bedrock_anthropic_version(res: "SubmitInputArgs") -> "SubmitInputArgs":
