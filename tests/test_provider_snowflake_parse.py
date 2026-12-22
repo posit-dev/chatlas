@@ -1,12 +1,13 @@
 """Parsing tests for Snowflake responses that don't need live credentials."""
 
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from chatlas import AssistantTurn, UserTurn
 from chatlas._content import ContentText, ContentThinking, ContentToolRequest
-from chatlas._turn import Turn
+from chatlas._model import Model
+from chatlas._turn import SystemTurn, Turn
 
 pytest.importorskip("snowflake.core")
 
@@ -15,10 +16,12 @@ import snowflake.core.cortex.inference_service._generated.models as models  # no
 from chatlas._provider_snowflake import SnowflakeProvider, parse_event_data  # noqa: E402
 
 
-def make_provider() -> SnowflakeProvider:
+def make_provider(cache: Literal["5m", "none"] = "5m") -> SnowflakeProvider:
     # The methods under test don't touch the connection, so skip __init__
     # (which needs one).
-    return object.__new__(SnowflakeProvider)
+    provider = object.__new__(SnowflakeProvider)
+    provider._cache = cache
+    return provider
 
 
 def test_structured_text_beside_tool_use_stays_text():
@@ -88,7 +91,8 @@ def test_thinking_block_serialized_into_outgoing_request():
         ),
     ]
 
-    messages = make_provider()._as_request_messages(turns)
+    model = Model(name="claude-sonnet-5")
+    messages = make_provider(cache="none")._as_request_messages(turns, model)
 
     content_list = messages[1].content_list
     assert content_list is not None
@@ -99,17 +103,73 @@ def test_thinking_block_serialized_into_outgoing_request():
 
 
 def test_thinking_block_dropped_when_unreplayable():
-    provider = make_provider()
+    provider = make_provider(cache="none")
+    model = Model(name="claude-sonnet-5")
 
     # Snowflake signs even "no visible reasoning" blocks for short prompts,
     # but rejects them when replayed.
     turns: list[Turn] = [
         AssistantTurn([ContentThinking(thinking="", extra={"signature": "sig"})])
     ]
-    assert not provider._as_request_messages(turns)[0].content_list
+    assert not provider._as_request_messages(turns, model)[0].content_list
 
     turns = [AssistantTurn([ContentThinking(thinking="reasoning text")])]
-    assert not provider._as_request_messages(turns)[0].content_list
+    assert not provider._as_request_messages(turns, model)[0].content_list
+
+
+def test_cache_control_marks_system_and_last_turn_for_claude_model():
+    turns: list[Turn] = [
+        SystemTurn("be terse"),
+        UserTurn("turn 1"),
+        AssistantTurn([ContentText(text="reply 1")]),
+        UserTurn("turn 2"),
+    ]
+    provider = make_provider(cache="5m")
+    messages = provider._as_request_messages(turns, Model(name="claude-sonnet-5"))
+
+    system_content = messages[0].content_list
+    assert system_content is not None
+    assert system_content[-1]["cache_control"] == {"type": "ephemeral"}
+
+    # Turns in between the system prompt and the latest turn are untouched.
+    assert not messages[2].content_list
+
+    last_content = messages[-1].content_list
+    assert last_content is not None
+    assert last_content[-1]["cache_control"] == {"type": "ephemeral"}
+
+
+def test_cache_control_disabled_with_cache_none():
+    turns: list[Turn] = [SystemTurn("be terse"), UserTurn("hi")]
+    provider = make_provider(cache="none")
+    messages = provider._as_request_messages(turns, Model(name="claude-sonnet-5"))
+
+    assert not messages[0].content_list
+    assert not messages[1].content_list
+
+
+def test_cache_control_skipped_for_non_claude_model():
+    turns: list[Turn] = [SystemTurn("be terse"), UserTurn("hi")]
+    provider = make_provider(cache="5m")
+    messages = provider._as_request_messages(turns, Model(name="llama3.1-70b"))
+
+    assert not messages[0].content_list
+    assert not messages[1].content_list
+
+
+def test_cache_control_skips_trailing_thinking_block():
+    turns: list[Turn] = [
+        UserTurn("hi"),
+        AssistantTurn(
+            [ContentThinking(thinking="reasoning", extra={"signature": "sig"})]
+        ),
+    ]
+    provider = make_provider(cache="5m")
+    messages = provider._as_request_messages(turns, Model(name="claude-sonnet-5"))
+
+    content_list = messages[-1].content_list
+    assert content_list is not None
+    assert "cache_control" not in content_list[-1]
 
 
 def test_stream_merge_concatenates_thinking_and_signature_fragments():

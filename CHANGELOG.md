@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * `ChatBedrockAnthropic(reasoning=)` now accepts an effort level such as `"high"`, as `ChatAnthropic()` does. Before, there was no way to enable thinking with its default model. (#448)
 * `ChatOllama()` can be created without a `model`, so you can use `ChatOllama().list_models()` to see what's installed. (#166)
 * When a model sends invalid JSON tool arguments to `ChatOpenAI()`, `ChatOpenAICompletions()`, or a provider built on them, the error message now shows those arguments. (#472)
+* `ChatSnowflake()` now uses prompt caching for Claude models by default, which makes follow-up turns in long conversations much cheaper. Use `cache="none"` to opt out.
 
 ### Changes
 

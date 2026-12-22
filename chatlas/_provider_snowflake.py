@@ -66,6 +66,7 @@ def ChatSnowflake(
     *,
     system_prompt: Optional[str] = None,
     model: Optional[str | Model] = None,
+    cache: Literal["5m", "none"] = "5m",
     connection_name: Optional[str] = None,
     account: Optional[str] = None,
     user: Optional[str] = None,
@@ -122,6 +123,10 @@ def ChatSnowflake(
         The model to use for the chat. The default, None, will pick a reasonable
         default, and warn you about it. We strongly recommend explicitly
         choosing a model for all but the most casual use.
+    cache
+        How long to cache inputs for Claude models. Defaults to "5m" (five
+        minutes), the only duration Snowflake supports. Set to "none" to
+        disable caching. Other models are unaffected.
     connection_name
         The name of the connection (i.e., section) within the connections.toml file.
         This is useful if you want to keep your credentials in a connections.toml file
@@ -165,6 +170,7 @@ def ChatSnowflake(
             private_key_file=private_key_file,
             private_key_file_pwd=private_key_file_pwd,
             session=session,
+            cache=cache,
             kwargs=kwargs,
         ),
         model=model,
@@ -186,6 +192,7 @@ class SnowflakeProvider(
         private_key_file_pwd: Optional[str],
         session: Optional["Session"],
         name: str = "Snowflake",
+        cache: Literal["5m", "none"] = "5m",
         kwargs: Optional[dict[str, "str | int"]],
     ):
         try:
@@ -198,6 +205,7 @@ class SnowflakeProvider(
                 "Please install them via `pip install 'chatlas[snowflake]'`."
             )
         super().__init__(name=name)
+        self._cache: Literal["5m", "none"] = cache
 
         # Snowflake uses the User Agent header to identify "partner applications",
         # and this application parameter seems to be the best way to set it.
@@ -376,7 +384,7 @@ class SnowflakeProvider(
 
         req = CompleteRequest(
             model=model.name,
-            messages=self._as_request_messages(turns),
+            messages=self._as_request_messages(turns, model),
             stream=stream,
         )
 
@@ -581,11 +589,13 @@ class SnowflakeProvider(
             "Snowflake does not currently support token counting."
         )
 
-    def _as_request_messages(self, turns: list[Turn]):
+    def _as_request_messages(self, turns: list[Turn], model: Model):
         from snowflake.core.cortex.inference_service import CompleteRequestMessagesInner
 
+        cache_control = self._cache_control(model)
+
         res: list[CompleteRequestMessagesInner] = []
-        for turn in turns:
+        for i, turn in enumerate(turns):
             req = CompleteRequestMessagesInner(
                 role=turn.role,
                 content=turn.text,
@@ -641,8 +651,34 @@ class SnowflakeProvider(
                     text = orjson.dumps(x.value).decode("utf-8")
                     req.content = req.content or text
 
+            # Mark the system prompt and the last content block of the latest
+            # turn, matching Anthropic's prefix-caching recommendation:
+            # https://docs.claude.com/en/docs/build-with-claude/prompt-caching#how-automatic-prefix-checking-works
+            if cache_control and (turn.role == "system" or i == len(turns) - 1):
+                self._mark_cache_control(req, cache_control)
+
             res.append(req)
         return res
+
+    def _cache_control(self, model: Model) -> Optional[dict]:
+        if self._cache == "none" or not model.name.startswith("claude"):
+            return None
+        return {"type": "ephemeral"}
+
+    @staticmethod
+    def _mark_cache_control(req, cache_control: dict) -> None:
+        if req.content_list:
+            last = req.content_list[-1]
+            # Thinking blocks don't support cache_control.
+            if last.get("type") != "anthropic":
+                last["cache_control"] = cache_control
+        elif req.content:
+            # Snowflake rejects a message with both `content` and a text
+            # block in `content_list`.
+            req.content_list = [
+                {"type": "text", "text": req.content, "cache_control": cache_control}
+            ]
+            req.content = None
 
     def _as_turn(self, completion: "Completion", has_data_model: bool) -> AssistantTurn:
         import snowflake.core.cortex.inference_service._generated.models as models
