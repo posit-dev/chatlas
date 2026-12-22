@@ -55,7 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * When a response calls tools, `.chat_async()` and `.stream_async()` now return exactly the text the model wrote, as `.chat()` and `.stream()` do, instead of adding blank lines (`"\n\n"`) around tool calls. If you show streamed text in your own UI and want visual breaks there, use `content="all"` and handle the tool request/result objects. (#527)
 * OpenTelemetry's `gen_ai.provider.name` now uses the semantic conventions' well-known values (e.g. `gcp.gemini`, `gcp.vertex_ai`, `aws.bedrock`, `azure.ai.openai`, `mistral_ai`) instead of chatlas's own strings, and the `invoke_agent` span's kind is now `internal` (previously `client`). Update any dashboards or alerts that filter on the old values. chatlas also now requires `opentelemetry-api` 1.30 or later. (#470)
 * `pip install "chatlas[eval]"` now requires Python 3.11 or later. (#493)
-* MCP support now requires `mcp>=2.4.0`. (#462)
+* MCP support now requires `mcp>=2.4.0` on Python 3.11 or later. (#462)
 
 ### Bug fixes
 

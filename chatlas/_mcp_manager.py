@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 import warnings
 from abc import ABC, abstractmethod
 from contextlib import asynccontextmanager, contextmanager
@@ -99,14 +100,17 @@ class SessionInfo(ABC):
                 raise RuntimeError(
                     "MCP server registration is incomplete; cannot create a client."
                 )
-            return mcp.Client(
+            client = mcp.Client(
                 self.make_transport(),
                 mode=self.protocol_version,
                 prior_discover=self.discover_result,
-                # Validating needs the output schema, which a fresh client would
-                # have to list the server's tools again to get, on every call
-                validate_tool_results=False,
             )
+            # Validating needs the output schema, which a fresh client would
+            # have to list the server's tools again to get, on every call.
+            # The option needs mcp 2.4, which needs Python 3.11.
+            if sys.version_info >= (3, 11):
+                client.validate_tool_results = False
+            return client
 
         return factory
 

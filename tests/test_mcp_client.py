@@ -881,6 +881,7 @@ class TestRegisterMCPToolsSync:
             res = tool.func(x=1, y=2)
             assert res.value == {"result": 3}
 
+    @pytest.mark.skipif(sys.version_info < (3, 11), reason="needs mcp 2.4")
     def test_tool_calls_do_not_relist_tools(self, monkeypatch):
         with ChatOpenAI() as chat, sync_http_mcp_server("http_add.py") as url:
             chat.register_mcp_tools(url=url)
