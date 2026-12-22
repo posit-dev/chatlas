@@ -30,10 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Improvements
 
 * `pip install "chatlas[snowflake]"` no longer installs torch, so it's much lighter and now works on Python 3.13+. (#442)
+* `ChatOpenRouter()` now uses prompt caching for Claude models by default, which makes follow-up turns in long conversations much cheaper. Use `cache="1h"` to cache for longer or `cache="none"` to opt out. (#553)
 * `ChatOpenRouter()` now reports the actual cost of each request (previously always `None`), and its `.list_models()` returns OpenRouter's own prices and context lengths. (#514)
 * `ChatBedrockAnthropic(reasoning=)` now accepts an effort level such as `"high"`, as `ChatAnthropic()` does. Before, there was no way to enable thinking with its default model. (#448)
 * `ChatOllama()` can be created without a `model`, so you can use `ChatOllama().list_models()` to see what's installed. (#166)
 * When a model sends invalid JSON tool arguments to `ChatOpenAI()`, `ChatOpenAICompletions()`, or a provider built on them, the error message now shows those arguments. (#472)
+* `ChatBedrockAnthropic()` now accepts `cache="1h"` to cache prompts for an hour, as `ChatAnthropic()` does. (#557)
+* `ChatBedrock()` now uses prompt caching by default when a Claude or Nova model is specified by its ARN. Application inference profiles still need an explicit `cache="5m"` or `cache="1h"`. (#557)
 
 ### Changes
 
@@ -73,6 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Token counts and cost estimates are now more accurate:
   * Usage is no longer under-reported for `ChatGoogle()`/`ChatVertex()` with built-in tools such as URL context and search, for streamed `ChatAnthropic()`/`ChatBedrockAnthropic()` turns that use server tools such as web search, or in `token_usage()` for structured-output responses that were billed but couldn't be used (e.g. because they were truncated). (#485, #466, #538)
   * Prompt-caching costs are now estimated correctly: `.get_tokens()` includes cache reads in totals and counts cache writes correctly for Claude and Bedrock, and costs for `ChatOpenAI()`, `ChatAzureOpenAI()`, and `ChatBedrock()` include GPT-5.6+ cache-write premiums. `.get_cost(token_price=...)` charges Claude cache writes at your input rate without a premium. (#517, #520, #521)
+  * `.get_cost()` now works for `ChatPerplexity()`, using the actual charge Perplexity reports for each request. Before, it always raised a `KeyError`. (#552)
   * `token_usage()` costs now match `.get_cost()` for OpenAI's `flex` and `priority` service tiers. (#517)
   * `.get_tokens()` no longer errors when the conversation ends with an unanswered user turn or doesn't strictly alternate between user and assistant turns. (#445)
 * Several problems with tools are fixed:

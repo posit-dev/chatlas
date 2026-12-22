@@ -46,6 +46,7 @@ _DUMMY_CREDENTIALS = {
     "MISTRAL_API_KEY": "dummy-mistral-key",
     "OPENAI_API_KEY": "dummy-openai-key",
     "OPENROUTER_API_KEY": "dummy-openrouter-key",
+    "PERPLEXITY_API_KEY": "dummy-perplexity-key",
 }
 
 
