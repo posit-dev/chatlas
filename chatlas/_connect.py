@@ -24,6 +24,13 @@ CONNECT_VIEWER_TOKEN_HEADER = "Posit-Connect-User-Session-Token"
 EXPIRY_MARGIN = 60
 DEFAULT_LIFETIME = 300  # In case Connect doesn't report one
 
+# Connect's error codes for a viewer who never logged in, or whose login expired
+LOGIN_REQUIRED_CODES = (220, 235)
+LOGIN_REQUIRED_MESSAGE = (
+    "You need to log in to this content's OAuth integration on Posit "
+    "Connect. Then, reload this page."
+)
+
 
 def connect_viewer_headers(url: str) -> dict[str, str]:
     """
@@ -113,11 +120,21 @@ class ConnectApi:
     @staticmethod
     def _json(response: httpx2.Response) -> Any:
         if response.status_code != 200:
+            if error_code(response) in LOGIN_REQUIRED_CODES:
+                raise ConnectCredentialsError(LOGIN_REQUIRED_MESSAGE)
             raise ConnectCredentialsError(
                 "Couldn't get the viewer's credentials from Posit Connect: "
                 f"HTTP {response.status_code} {response.text[:200]}"
             )
         return response.json()
+
+
+def error_code(response: httpx2.Response) -> Optional[int]:
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    return body.get("code") if isinstance(body, dict) else None
 
 
 class ViewerTokenProvider:
@@ -153,12 +170,10 @@ class ViewerTokenProvider:
 
     def _exchange(self) -> tuple[str, float]:
         body = self._api.post("oauth/integrations/credentials", self._data)
-        # Connect reports a viewer who isn't logged in as a success with no token.
+        # Connect can also report a viewer who isn't logged in as a success with no
+        # token.
         if not body.get("access_token"):
-            raise ConnectCredentialsError(
-                "You need to log in to this content's OAuth integration on Posit "
-                "Connect. Then, reload this page."
-            )
+            raise ConnectCredentialsError(LOGIN_REQUIRED_MESSAGE)
         return body["access_token"], float(body.get("expires_in") or DEFAULT_LIFETIME)
 
 

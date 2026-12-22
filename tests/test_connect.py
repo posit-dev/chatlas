@@ -25,9 +25,7 @@ def connect_env(monkeypatch):
 
 @pytest.fixture
 def viewer_token(monkeypatch):
-    monkeypatch.setattr(
-        "chatlas._connect._connect_viewer_token", lambda: "token"
-    )
+    monkeypatch.setattr("chatlas._connect._connect_viewer_token", lambda: "token")
 
 
 def test_viewer_token_forwarded_only_to_connect_gateway(connect_env, viewer_token):
@@ -35,9 +33,15 @@ def test_viewer_token_forwarded_only_to_connect_gateway(connect_env, viewer_toke
     assert headers == {CONNECT_VIEWER_TOKEN_HEADER: "token"}
 
     assert connect_viewer_headers("https://api.anthropic.com/v1") == {}
-    assert connect_viewer_headers("https://evil.example.com/__gateway__/anthropic/guid/v1") == {}
+    assert (
+        connect_viewer_headers("https://evil.example.com/__gateway__/anthropic/guid/v1")
+        == {}
+    )
     # A host that only shares a string prefix with the server is not the server.
-    assert connect_viewer_headers("https://connect.example.com.evil.com/__gateway__/x") == {}
+    assert (
+        connect_viewer_headers("https://connect.example.com.evil.com/__gateway__/x")
+        == {}
+    )
 
 
 def test_viewer_token_never_sent_off_connect(monkeypatch, viewer_token):
@@ -143,6 +147,7 @@ class FakeConnect:
         }
         self.token: "str | None" = "token-1"
         self.exchanges: list[dict[str, str]] = []
+        self.exchange_error: "tuple[int, int] | None" = None
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
         assert request.headers["Authorization"] == "Key connect-key"
@@ -161,6 +166,9 @@ class FakeConnect:
             )
         if path == "oauth/integrations/credentials":
             self.exchanges.append(dict(parse_qsl(request.content.decode())))
+            if self.exchange_error is not None:
+                status, code = self.exchange_error
+                return httpx2.Response(status, json={"code": code, "error": "oops"})
             return httpx2.Response(
                 200, json={"access_token": self.token, "expires_in": 600}
             )
@@ -244,6 +252,20 @@ def test_snowflake_account_names_match_despite_underscores(connect, monkeypatch)
 def test_viewer_not_logged_in(connect):
     connect.token = None
     with pytest.raises(ConnectCredentialsError, match="log in"):
+        snowflake_credentials()
+
+
+@pytest.mark.parametrize(
+    "error,message",
+    [
+        ((404, 220), "log in"),  # Never logged in
+        ((400, 235), "log in"),  # Login expired
+        ((404, 4), "HTTP 404"),
+    ],
+)
+def test_viewer_credentials_errors(connect, error, message):
+    connect.exchange_error = error
+    with pytest.raises(ConnectCredentialsError, match=message):
         snowflake_credentials()
 
 
