@@ -7,6 +7,7 @@ from dataclasses import replace
 from typing import (
     TYPE_CHECKING,
     Any,
+    Callable,
     Literal,
     Optional,
     Sequence,
@@ -151,7 +152,7 @@ def ChatAnthropic(
     reasoning: Optional["int | ReasoningEffort | ThinkingConfigEnabledParam"] = None,
     cache: Literal["5m", "1h", "none"] = "5m",
     structured_output_mode: StructuredOutputMode = "auto",
-    api_key: Optional[str] = None,
+    api_key: Optional[str | Callable[[], str]] = None,
     kwargs: Optional["ChatClientArgs"] = None,
 ) -> Chat["SubmitInputArgs", Message]:
     """
@@ -225,7 +226,8 @@ def ChatAnthropic(
     api_key
         The API key to use for authentication. You generally should not supply
         this directly, but instead set the `ANTHROPIC_API_KEY` environment
-        variable.
+        variable. Can also be a function that returns the key, which is called
+        before each request (useful for tokens that expire).
     kwargs
         Additional arguments to pass to the `anthropic.Anthropic()` client
         constructor. Note that the client defaults `base_url` to the
@@ -371,7 +373,7 @@ class AnthropicProvider(
         self,
         *,
         max_tokens: int = 32000,
-        api_key: Optional[str] = None,
+        api_key: Optional[str | Callable[[], str]] = None,
         name: str = "Anthropic",
         cache: Literal["5m", "1h", "none"] = "5m",
         kwargs: Optional["ChatClientArgs"] = None,
@@ -379,6 +381,7 @@ class AnthropicProvider(
         super().__init__(name=name)
         try:
             from anthropic import Anthropic, AsyncAnthropic
+            from anthropic.lib.credentials import AccessToken
         except ImportError:
             raise ImportError(
                 "`ChatAnthropic()` requires the `anthropic` package. "
@@ -392,10 +395,17 @@ class AnthropicProvider(
             starts_native=supports_structured_outputs
         )
 
-        kwargs_full: "ChatClientArgs" = {
-            "api_key": api_key,
-            **(kwargs or {}),
-        }
+        kwargs_full: "ChatClientArgs"
+        if callable(api_key):
+
+            def credentials(*, force_refresh: bool = False) -> AccessToken:
+                # An `expires_at` of 0 makes the SDK ask again for each request.
+                return AccessToken(token=api_key(), expires_at=0)
+
+            kwargs_full = {"credentials": credentials}
+        else:
+            kwargs_full = {"api_key": api_key}
+        kwargs_full.update(kwargs or {})
 
         sync_kwargs, async_kwargs = split_http_client_kwargs(kwargs_full)
 
