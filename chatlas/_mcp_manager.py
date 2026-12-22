@@ -40,6 +40,9 @@ class SessionInfo(ABC):
     include_tools: Sequence[str] = field(default_factory=list)
     exclude_tools: Sequence[str] = field(default_factory=list)
     namespace: str | None = None
+    # Shown instead of the URL or command, which may have secrets filled in from
+    # the environment
+    config_location: str | None = None
 
     # Primary derived attributes
     client: Client | None = None
@@ -222,7 +225,7 @@ class HTTPSessionInfo(SessionInfo):
 
     @property
     def location(self) -> str:
-        return f"at URL '{self.url}'"
+        return self.config_location or f"at URL '{self.url}'"
 
 
 @dataclass
@@ -244,7 +247,10 @@ class STDIOSessionInfo(SessionInfo):
 
     @property
     def location(self) -> str:
-        return f"with command '{' '.join([self.command, *self.args])}'"
+        return (
+            self.config_location
+            or f"with command '{' '.join([self.command, *self.args])}'"
+        )
 
 
 class MCPSessionManager:
@@ -337,7 +343,8 @@ class MCPSessionManager:
         if name in self._mcp_sessions:
             raise ValueError(
                 f"Already connected to an MCP server named: '{name}'. "
-                "Provide a different `name=` to register another one."
+                "Provide a different `name=` (or rename it in your config file), or "
+                f"first remove the other one with `.unregister_mcp_tools('{name}')`."
             )
         self._mcp_sessions[name] = session_info
 
