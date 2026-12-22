@@ -10,8 +10,9 @@ from chatlas._turn import Turn
 
 pytest.importorskip("snowflake.core")
 
+import orjson  # noqa: E402
 import snowflake.core.cortex.inference_service._generated.models as models  # noqa: E402
-from chatlas._provider_snowflake import SnowflakeProvider  # noqa: E402
+from chatlas._provider_snowflake import SnowflakeProvider, parse_event_data  # noqa: E402
 
 
 def make_provider() -> SnowflakeProvider:
@@ -179,6 +180,150 @@ def test_stream_merge_ignores_trailing_empty_text():
     content_list = merge_chunks(chunks)
 
     assert [c.get("type") for c in content_list] == ["text", "tool_use"]
+
+
+def test_parse_event_data_stream_attaches_nonempty_usage():
+    data = orjson.dumps(
+        {
+            "choices": [{"delta": {"type": "text", "content_list": [], "text": ""}}],
+            "usage": {
+                "prompt_tokens": 15,
+                "completion_tokens": 5,
+                "total_tokens": 7891,
+                "cache_write_input_tokens": 7871,
+            },
+        }
+    ).decode("utf-8")
+
+    chunk = parse_event_data(data, stream=True)
+
+    usage = getattr(chunk, "usage", None)
+    assert usage is not None
+    assert usage.prompt_tokens == 15
+    assert usage.cache_write_input_tokens == 7871
+
+
+def test_parse_event_data_stream_ignores_empty_usage():
+    data = orjson.dumps(
+        {
+            "choices": [{"delta": {"type": "text", "content_list": [], "text": ""}}],
+            "usage": {},
+        }
+    ).decode("utf-8")
+
+    chunk = parse_event_data(data, stream=True)
+
+    assert getattr(chunk, "usage", None) is None
+
+
+def test_stream_merge_carries_usage_from_later_chunk_onto_completion():
+    chunk1 = text_chunk("OK")
+    chunk2 = text_chunk("")
+    object.__setattr__(
+        chunk2,
+        "usage",
+        models.Usage(
+            prompt_tokens=15, completion_tokens=5, cache_write_input_tokens=7871
+        ),
+    )
+
+    provider = make_provider()
+    completion = provider.stream_merge_chunks(None, chunk1)
+    completion = provider.stream_merge_chunks(completion, chunk2)
+
+    usage = getattr(completion, "usage", None)
+    assert usage is not None
+    assert usage.prompt_tokens == 15
+    assert usage.cache_write_input_tokens == 7871
+
+
+def test_stream_turn_preserves_usage_for_token_counting():
+    data1 = orjson.dumps(
+        {
+            "choices": [
+                {
+                    "delta": {
+                        "type": "text",
+                        "text": "OK",
+                        "content_list": [{"type": "text", "text": "OK"}],
+                    }
+                }
+            ],
+            "usage": {},
+        }
+    ).decode("utf-8")
+    data2 = orjson.dumps(
+        {
+            "choices": [
+                {
+                    "delta": {
+                        "type": "text",
+                        "text": "",
+                        "content_list": [{"type": "text", "text": ""}],
+                    }
+                }
+            ],
+            "usage": {
+                "prompt_tokens": 15,
+                "completion_tokens": 5,
+                "cache_write_input_tokens": 7871,
+            },
+        }
+    ).decode("utf-8")
+
+    provider = make_provider()
+    completion = provider.stream_merge_chunks(
+        None, parse_event_data(data1, stream=True)
+    )
+    completion = provider.stream_merge_chunks(
+        completion, parse_event_data(data2, stream=True)
+    )
+    turn = provider.stream_turn(completion, has_data_model=False)
+
+    assert turn.completion is not None
+    tokens = provider.value_tokens(turn.completion)
+    assert tokens == (15 + 7871, 5, 0)
+
+
+def test_value_tokens_reports_cache_write():
+    completion = models.NonStreamingCompleteResponse.from_dict(
+        {
+            "choices": [{"message": {"content_list": []}}],
+            "usage": {
+                "prompt_tokens": 15,
+                "completion_tokens": 5,
+                "cache_write_input_tokens": 7871,
+            },
+        }
+    )
+    tokens = make_provider().value_tokens(completion)
+    assert tokens == (15 + 7871, 5, 0)
+
+
+def test_value_tokens_reports_cache_read():
+    completion = models.NonStreamingCompleteResponse.from_dict(
+        {
+            "choices": [{"message": {"content_list": []}}],
+            "usage": {
+                "prompt_tokens": 15,
+                "completion_tokens": 5,
+                "cache_read_input_tokens": 7871,
+            },
+        }
+    )
+    tokens = make_provider().value_tokens(completion)
+    assert tokens == (15, 5, 7871)
+
+
+def test_value_tokens_no_cache():
+    completion = models.NonStreamingCompleteResponse.from_dict(
+        {
+            "choices": [{"message": {"content_list": []}}],
+            "usage": {"prompt_tokens": 15, "completion_tokens": 5},
+        }
+    )
+    tokens = make_provider().value_tokens(completion)
+    assert tokens == (15, 5, 0)
 
 
 def make_chunk(delta: dict[str, Any]) -> Any:

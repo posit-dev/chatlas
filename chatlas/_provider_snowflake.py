@@ -437,6 +437,12 @@ class SnowflakeProvider(
         if completion is None:
             return chunk
 
+        # Usage only arrives non-empty on the final chunk; earlier chunks
+        # carry none at all (see parse_event_data()).
+        new_usage = getattr(chunk, "usage", None)
+        if new_usage is not None:
+            object.__setattr__(completion, "usage", new_usage)
+
         if completion.choices is None or chunk.choices is None:
             raise ValueError(
                 "Unexpected None for completion.choices. Please report this issue."
@@ -521,6 +527,11 @@ class SnowflakeProvider(
         completion_dict = completion.model_dump()
         delta = completion_dict["choices"][0].pop("delta")
         completion_dict["choices"][0]["message"] = delta
+        # model_dump() above drops `usage` (not a declared field on the
+        # streaming model; see parse_event_data()), so carry it over directly.
+        usage = getattr(completion, "usage", None)
+        if usage is not None:
+            completion_dict["usage"] = usage
         completion = models.NonStreamingCompleteResponse.model_construct(
             **completion_dict
         )
@@ -530,15 +541,20 @@ class SnowflakeProvider(
         return self._as_turn(completion, has_data_model)
 
     def value_tokens(self, completion):
-        # Snowflake does not currently appear to support caching, so we set cached tokens to 0
         usage = completion.usage
         if usage is None:
             return None
 
+        # For Claude and OpenAI models, prompt_tokens excludes cache reads and
+        # writes. (Non-streamed open-weight models include reads, but the
+        # response doesn't say which model produced it.)
+        cache_write = usage.cache_write_input_tokens or 0
+        cache_read = usage.cache_read_input_tokens or 0
+
         return (
-            usage.prompt_tokens or 0,
+            (usage.prompt_tokens or 0) + cache_write,
             usage.completion_tokens or 0,
-            0,
+            cache_read,
         )
 
     def token_count(
@@ -783,10 +799,19 @@ def parse_event_data(
     import snowflake.core.cortex.inference_service._generated.models as models
 
     try:
+        obj = orjson.loads(data)
         if stream:
-            return models.StreamingCompleteResponseDataEvent.from_json(data)
+            chunk = models.StreamingCompleteResponseDataEvent.from_dict(obj)
+            # The generated model doesn't declare a `usage` field (unlike
+            # NonStreamingCompleteResponse), so from_dict() silently drops it.
+            # Attach it ourselves, bypassing attribute validation, so
+            # stream_merge_chunks() can carry it through to the final turn.
+            usage = obj.get("usage")
+            if usage:
+                object.__setattr__(chunk, "usage", models.Usage.from_dict(usage))
+            return chunk
         else:
-            return models.NonStreamingCompleteResponse.from_json(data)
+            return models.NonStreamingCompleteResponse.from_dict(obj)
     except Exception:
         raise ValueError(
             f"Failed to parse Snowflake event data: {data}. "
