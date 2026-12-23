@@ -28,7 +28,7 @@ def chat_claude(**kwargs):
 def chat_openai(**kwargs):
     return ChatSnowflake(
         connection_name="posit",
-        model="openai-gpt-5",
+        model="openai-gpt-5.4",
         **kwargs,
     )
 
@@ -165,7 +165,7 @@ def test_max_tokens():
 def test_switch_models():
     chat = chat_claude()
     chat.chat("Remember the number 42", echo="none")
-    chat.model = "openai-gpt-5"
+    chat.model = "openai-gpt-5.4"
     assert "42" in str(chat.chat("What was the number?", echo="none"))
 
 
