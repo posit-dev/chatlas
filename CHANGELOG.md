@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 -->
 
 
+## [UNRELEASED]
+
+### Bug fixes
+
+* A PDF returned by an MCP tool as a binary resource is now decoded before it's sent to the model, instead of reaching it still base64 encoded. (#576)
+
 ## [0.24.0] - 2026-12-22
 
 ### New features

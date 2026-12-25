@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import inspect
 import warnings
 from typing import (
@@ -583,7 +584,7 @@ def mcp_content_to_value(
         if isinstance(resource, TextResourceContents):
             blob = resource.text.encode("utf-8")
         else:
-            blob = resource.blob.encode("utf-8")
+            blob = base64.b64decode(resource.blob)
 
         mime_type = resource.mime_type
         if mime_type != "application/pdf":

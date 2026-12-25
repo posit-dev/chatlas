@@ -1,5 +1,6 @@
 """Test Tool.from_mcp() class method."""
 
+import base64
 import threading
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
@@ -227,6 +228,42 @@ class TestToolFromMCP:
         assert isinstance(val, ContentPDF)
         assert val.data == b"File contents here"
         assert val.content_type == "pdf"
+
+    @pytest.mark.asyncio
+    async def test_mcp_tool_call_resource_result_blob(self):
+        """A blob resource is base64 text, so ContentPDF gets the decoded bytes."""
+        from mcp.types import BlobResourceContents
+
+        mcp_tool = self.create_mock_mcp_tool(
+            name="get_file",
+            description="Get file contents",
+            input_schema={"type": "object", "properties": {}},
+        )
+
+        session = self.create_mock_session()
+        mock_result = MagicMock()
+        mock_result.is_error = False
+
+        pdf = b"%PDF-1.4\n\xe2\xe3\xcf\xd3\n"
+        mock_content = MagicMock()
+        mock_content.type = "resource"
+        mock_content.resource = BlobResourceContents(
+            blob=base64.b64encode(pdf).decode("ascii"),
+            uri="file://path/to/file.pdf",
+            mime_type="application/pdf",
+        )
+        mock_result.content = [mock_content]
+
+        session.call_tool.return_value = mock_result
+
+        tool = Tool.from_mcp(session, mcp_tool)
+
+        result = await tool.func()
+
+        assert isinstance(result, ContentToolResult)
+        val = result.value
+        assert isinstance(val, ContentPDF)
+        assert val.data == pdf
 
     @pytest.mark.asyncio
     async def test_mcp_tool_call_multiple_text_parts(self):
