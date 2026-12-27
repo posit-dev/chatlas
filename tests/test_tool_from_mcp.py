@@ -1,5 +1,6 @@
 """Test Tool.from_mcp() class method."""
 
+import json
 import threading
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
@@ -362,6 +363,77 @@ class TestToolFromMCP:
         tool = Tool.from_mcp(session, mcp_tool)
 
         with pytest.raises(RuntimeError, match="Unexpected content type: unknown_type"):
+            await tool.func()
+
+    @pytest.mark.asyncio
+    async def test_mcp_tool_call_text_resource_result(self):
+        from mcp.types import EmbeddedResource, TextResourceContents
+
+        session = self.create_mock_session()
+        session.call_tool.return_value = CallToolResult(
+            content=[
+                TextContent(type="text", text="successfully downloaded text file"),
+                EmbeddedResource(
+                    type="resource",
+                    resource=TextResourceContents(
+                        uri="repo://octo/demo/contents/README.md",
+                        mime_type="text/markdown",
+                        text="# Demo",
+                    ),
+                ),
+            ]
+        )
+        tool = Tool.from_mcp(session, self.create_mock_mcp_tool("get_file", "", {}))
+
+        result = await tool.func()
+
+        text, block = result.value.split("\n", 1)
+        assert text == "successfully downloaded text file"
+        assert json.loads(block) == {
+            "type": "resource",
+            "resource": {
+                "uri": "repo://octo/demo/contents/README.md",
+                "mimeType": "text/markdown",
+                "text": "# Demo",
+            },
+        }
+
+    @pytest.mark.asyncio
+    async def test_mcp_tool_call_resource_link_result(self):
+        from mcp.types import ResourceLink
+
+        session = self.create_mock_session()
+        session.call_tool.return_value = CallToolResult(
+            content=[
+                TextContent(type="text", text="Found 1 document."),
+                ResourceLink(
+                    type="resource_link",
+                    uri="file:///project/docs/setup.md",
+                    name="setup.md",
+                    mime_type="text/markdown",
+                ),
+            ]
+        )
+        tool = Tool.from_mcp(session, self.create_mock_mcp_tool("find_docs", "", {}))
+
+        result = await tool.func()
+
+        text, block = result.value.split("\n", 1)
+        assert text == "Found 1 document."
+        assert json.loads(block) == {
+            "type": "resource_link",
+            "uri": "file:///project/docs/setup.md",
+            "name": "setup.md",
+            "mimeType": "text/markdown",
+        }
+
+    @pytest.mark.asyncio
+    async def test_mcp_tool_call_error_without_content(self):
+        session = self.create_mock_session()
+        session.call_tool.return_value = CallToolResult(content=[], is_error=True)
+        tool = Tool.from_mcp(session, self.create_mock_mcp_tool("error_tool", "", {}))
+
+        with pytest.raises(RuntimeError, match="Error executing tool error_tool"):
             await tool.func()
 
     def test_mcp_tool_input_schema_conversion(self):

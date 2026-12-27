@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 -->
 
 
+## [UNRELEASED]
+
+### Bug fixes
+
+* An MCP tool that returns a text resource (e.g. a file from the GitHub MCP server) or a resource link no longer fails; these parts now reach the model as JSON. An MCP error with no content now reports the error instead of an `IndexError`. (#577)
+
 ## [0.24.0] - 2026-12-22
 
 ### New features
