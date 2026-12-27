@@ -253,12 +253,9 @@ class Tool:
             # stored in the `text` attribute of the content. Also, empirically, the error
             # message seems to include `Error executing tool {tool_name}: ...`, so
             if result.is_error:
-                err_msg = getattr(
-                    result.content[0],
-                    "text",
-                    f"Error executing tool {mcp_tool.name}.",
-                )
-                raise RuntimeError(err_msg)
+                texts = [getattr(c, "text", None) for c in result.content]
+                err_msg = "\n".join(t for t in texts if isinstance(t, str))
+                raise RuntimeError(err_msg or f"Error executing tool {mcp_tool.name}.")
 
             parts = [mcp_content_to_value(mcp_tool.name, c) for c in result.content]
 
@@ -586,10 +583,14 @@ def mcp_content_to_value(
             blob = resource.blob.encode("utf-8")
 
         mime_type = resource.mime_type
-        if mime_type != "application/pdf":
-            raise ValueError(f"Unsupported resource MIME type: {mime_type}")
+        if mime_type == "application/pdf":
+            return ContentPDF(data=blob, filename=f"{tool_name}-result.pdf")
+        if isinstance(resource, TextResourceContents):
+            return content.model_dump_json(by_alias=True, exclude_none=True)
+        raise ValueError(f"Unsupported resource MIME type: {mime_type}")
 
-        return ContentPDF(data=blob, filename=f"{tool_name}-result.pdf")
+    if content.type == "resource_link":
+        return content.model_dump_json(by_alias=True, exclude_none=True)
 
     raise RuntimeError(f"Unexpected content type: {content.type}")
 
